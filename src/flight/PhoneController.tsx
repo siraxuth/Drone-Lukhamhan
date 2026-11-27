@@ -327,9 +327,9 @@ export function PhoneController() {
       {pair && cameraView !== 'off' && <PhoneLiveView key={cameraView} code={pair.code} secret={pair.secret} view={cameraView} />}
       <header className={styles.toolbar}>
         <div className="flex min-w-0 items-center gap-2">
-          <Button size="icon-sm" variant="outline" nativeButton={false} className="shrink-0"
-            aria-label={backLabel} title={backLabel} render={<Link href={backHref} onNavigate={leave} />}>
-            <ArrowLeft aria-hidden />
+          <Button size="sm" variant="outline" nativeButton={false} className="min-h-9 shrink-0"
+            aria-label={backLabel} render={<Link href={backHref} onNavigate={leave} />}>
+            <ArrowLeft aria-hidden /> กลับสนาม
           </Button>
           <div className="min-w-0"><h1 className="text-sm font-bold">{mode}</h1>
             <p className="text-xs text-muted-foreground" role="status">{preview ? 'ทดลองรีโมทบนเครื่องนี้' : network ? 'เชื่อมกับคอมแล้ว' : 'กำลังเชื่อมกับคอมใหม่'}</p></div>

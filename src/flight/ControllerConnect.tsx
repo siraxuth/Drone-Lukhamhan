@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Aperture, ArrowLeft, ArrowRight, Camera, Gamepad2, ImagePlus, Keyboard, Monitor, ScanLine } from 'lucide-react';
+import { Aperture, ArrowLeft, ArrowRight, Camera, Gamepad2, House, ImagePlus, Keyboard, Monitor, ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import styles from './phone-controller.module.css';
 
@@ -173,11 +173,16 @@ export function ControllerConnect({ code, busy, error, backHref, backLabel, onCo
   }
 
   return <div className={styles.connectionPage}>
+    <nav className={styles.connectionNav} aria-label="ออกจากหน้ารีโมท">
+      <Button size="sm" variant="outline" className="min-h-10" nativeButton={false} render={<Link href={backHref} />}>
+        <ArrowLeft aria-hidden /> {backLabel}
+      </Button>
+      <Button size="sm" variant="ghost" className="min-h-10" nativeButton={false} render={<Link href="/" />}>
+        <House aria-hidden /> หน้าแรก
+      </Button>
+    </nav>
     <div className={styles.connectionStage}>
       <section className={styles.connectionIntro}>
-        <Button size="sm" variant="outline" nativeButton={false} render={<Link href={backHref} />}>
-          <ArrowLeft aria-hidden /> {backLabel}
-        </Button>
         <h1>เชื่อมรีโมท<br className="hidden sm:block" /> เข้าสนาม</h1>
         <p>ให้คอมเปิดสนามไว้ แล้วใช้มือถือเป็นรีโมท จะสแกน QR หรือกรอกรหัสก็ได้</p>
         <div className={styles.connectionDiagram} aria-hidden>

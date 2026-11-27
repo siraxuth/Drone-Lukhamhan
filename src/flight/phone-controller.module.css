@@ -158,13 +158,26 @@
 
 .connectionPage {
   display: grid;
+  grid-template-rows: auto 1fr;
+  gap: clamp(1rem, 3vw, 2rem);
   min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) clamp(1rem, 5vw, 4rem)
+    max(1rem, env(safe-area-inset-bottom));
+}
+
+.connectionNav {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding: clamp(1rem, 5vw, 4rem);
+  justify-content: space-between;
+  gap: .5rem;
+  width: min(100%, 64rem);
+  margin-inline: auto;
 }
 
 .connectionStage {
   width: min(100%, 64rem);
+  align-self: center;
   margin-inline: auto;
   display: grid;
   gap: clamp(1.25rem, 4vw, 4rem);
