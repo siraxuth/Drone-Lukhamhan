@@ -14,8 +14,13 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json bun.lock ./
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --frozen-lockfile
+RUN --mount=type=cache,id=drone-lukhamhan-bun-alpine-v2,target=/root/.bun/install/cache,sharing=locked \
+    if ! bun install --frozen-lockfile; then \
+      echo "Dependency install failed; retrying with a fresh Bun cache"; \
+      retry_cache="$(mktemp -d)" || exit 1; \
+      trap 'rm -rf "$retry_cache"' EXIT; \
+      bun install --frozen-lockfile --force --cache-dir "$retry_cache"; \
+    fi
 
 FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
