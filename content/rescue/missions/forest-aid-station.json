@@ -1,54 +1,66 @@
 {
   "id": "forest-aid-station",
-  "mapId": "forest-aid-station-layout",
+  "mapId": "mountain",
   "order": 12,
-  "type": "deliver",
+  "type": "multi-stage",
   "title": "เปิดจุดพยาบาลสำรอง",
-  "briefing": "ทีมแพทย์จะตั้งจุดพยาบาลสำรอง สำรวจลานแล้วกลับไปรับชุดตั้งเต็นท์มาส่ง",
+  "briefing": "หาคนเดินป่าที่ขอความช่วยเหลือ ส่งชุดปฐมพยาบาลให้ทีม แล้วตั้งจุดทวนสัญญาณเพื่อแจ้งการรับตัว",
+  "conditions": "mist",
   "objectives": [
     {
-      "kind": "observe",
-      "label": "สำรวจลานตั้งเต็นท์",
-      "target": "poi:clearing",
-      "radius": 3,
+      "kind": "find_target",
+      "label": "ค้นหาคนเดินป่า",
+      "target": "poi:east-lookout",
+      "radius": 3.4,
       "altitude": [
-        12,
-        16
+        7,
+        12
       ],
-      "key": 4
+      "key": 4,
+      "subject": "poi:hiker",
+      "subjectHeight": 1.6,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
     },
     {
       "kind": "pick_up",
-      "label": "รับชุดตั้งเต็นท์",
-      "target": "poi:tent-depot",
-      "radius": 3,
+      "label": "รับชุดปฐมพยาบาล",
+      "target": "poi:aid-cache",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
-    },
-    {
-      "kind": "pass_waypoint",
-      "label": "บินผ่านจุดสังเกตกลางทาง",
-      "target": "poi:landmark",
-      "radius": 3,
-      "altitude": [
-        5,
-        10
-      ],
-      "key": 5
+      "key": 2,
+      "massKg": 1.3
     },
     {
       "kind": "drop_off",
-      "label": "ส่งชุดให้ทีมแพทย์ที่ลาน",
+      "label": "ส่งให้ทีมแพทย์",
       "target": "poi:medical-team",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
+    },
+    {
+      "kind": "relay_hold",
+      "label": "ทวนสัญญาณแจ้งศูนย์",
+      "target": "poi:relay-pad",
+      "radius": 3.5,
+      "altitude": [
+        9,
+        17
+      ],
+      "receiver": "poi:radio-receiver",
+      "duration": 6,
+      "minSignal": 62
     },
     {
       "kind": "return_and_land",
@@ -58,7 +70,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 350,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

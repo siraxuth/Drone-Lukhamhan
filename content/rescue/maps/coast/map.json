@@ -1,0 +1,210 @@
+{
+  "id": "coast",
+  "name": "อ่าวและชายฝั่ง",
+  "flightHint": "แนวชายฝั่ง · เหนือผิวน้ำให้เผื่อความสูงและกลับลงฝั่ง",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -112,
+    "maxX": 112,
+    "minZ": -114,
+    "maxZ": 108,
+    "maxAltitude": 55
+  },
+  "poi": {
+    "water-cache": {
+      "x": -8,
+      "z": -6,
+      "surface": "ground"
+    },
+    "rest-area": {
+      "x": 12,
+      "z": -12,
+      "surface": "ground"
+    },
+    "blanket-cache": {
+      "x": -7,
+      "z": -8,
+      "surface": "ground"
+    },
+    "shelter": {
+      "x": -17,
+      "z": -14,
+      "surface": "ground"
+    },
+    "torch-cache": {
+      "x": 8,
+      "z": -7,
+      "surface": "ground"
+    },
+    "coast-team": {
+      "x": 20,
+      "z": -16,
+      "surface": "ground"
+    },
+    "shore-lookout": {
+      "x": -12,
+      "z": -21,
+      "surface": "ground"
+    },
+    "report-pad": {
+      "x": -4,
+      "z": -10,
+      "surface": "ground"
+    },
+    "washed-out-track": {
+      "x": -21,
+      "z": -25,
+      "surface": "ground"
+    },
+    "safe-path": {
+      "x": 9,
+      "z": -23,
+      "surface": "ground"
+    },
+    "patrol-lookout": {
+      "x": 15,
+      "z": -23,
+      "surface": "ground"
+    },
+    "field-relay": {
+      "x": 2,
+      "z": -20,
+      "surface": "ground"
+    },
+    "receiver": {
+      "x": 2,
+      "z": -6,
+      "surface": "ground"
+    },
+    "tide-a": {
+      "x": -13,
+      "z": -19,
+      "surface": "ground"
+    },
+    "tide-b": {
+      "x": 11,
+      "z": -21,
+      "surface": "ground"
+    },
+    "lab": {
+      "x": 7,
+      "z": -13,
+      "surface": "ground"
+    },
+    "sample-buoy": {
+      "x": 5,
+      "z": -33,
+      "surface": "water"
+    },
+    "missing-vessel": {
+      "x": -12,
+      "z": -34,
+      "surface": "water",
+      "marker": "vessel"
+    },
+    "marker-buoy": {
+      "x": 15,
+      "z": -35,
+      "surface": "water",
+      "marker": "buoy"
+    }
+  },
+  "region": {
+    "style": "coast",
+    "shore": {
+      "z": -29,
+      "level": -0.5
+    },
+    "hills": [
+      {
+        "x": -42,
+        "z": 4,
+        "height": 5,
+        "radius": 28
+      },
+      {
+        "x": 38,
+        "z": 9,
+        "height": 4,
+        "radius": 23
+      },
+      {
+        "x": -53,
+        "z": -18,
+        "height": 2,
+        "radius": 24
+      },
+      {
+        "x": 31,
+        "z": -6,
+        "height": 2.5,
+        "radius": 18
+      }
+    ],
+    "structures": [
+      {
+        "kind": "house",
+        "x": 23,
+        "z": -7,
+        "radius": 3.5,
+        "height": 4.8
+      },
+      {
+        "kind": "tent",
+        "x": -21,
+        "z": -11,
+        "radius": 1.7,
+        "height": 1.8
+      },
+      {
+        "kind": "house",
+        "x": -27,
+        "z": -15,
+        "radius": 3.5,
+        "height": 4
+      },
+      {
+        "kind": "tower",
+        "x": 35,
+        "z": -15,
+        "radius": 1.6,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": -10,
+        "z": -16,
+        "radius": 1.9,
+        "height": 5
+      },
+      {
+        "kind": "tree",
+        "x": -30,
+        "z": -18,
+        "radius": 1.8,
+        "height": 6
+      },
+      {
+        "kind": "tree",
+        "x": 17,
+        "z": -8,
+        "radius": 1.9,
+        "height": 6
+      }
+    ]
+  },
+  "asset": "/rescue/models/coast.glb",
+  "wind": {
+    "x": 2.6,
+    "z": 0.8
+  },
+  "visibility": 130,
+  "noFlyZones": [],
+  "landmark": {
+    "x": -11,
+    "z": -13
+  }
+}

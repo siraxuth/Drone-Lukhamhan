@@ -1,0 +1,58 @@
+{
+  "id": "industry-power-inspection",
+  "mapId": "industry",
+  "order": 19,
+  "type": "inspect",
+  "title": "ตรวจยอดเสาส่งไฟ",
+  "briefing": "ถ่ายยอดเสาจากด้านนอกแนวสายไฟ ให้กล้องเห็นรอยต่อที่ยอดเสาก่อนกลับ",
+  "conditions": "industrial-alert",
+  "objectives": [
+    {
+      "kind": "inspect_photo",
+      "label": "ถ่ายจุดยึดด้านยอดเสา",
+      "target": "poi:power-lookout",
+      "radius": 3.4,
+      "altitude": [
+        12,
+        16
+      ],
+      "key": 4,
+      "subject": "poi:power-mast",
+      "subjectHeight": 7,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

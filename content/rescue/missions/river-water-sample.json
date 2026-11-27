@@ -4,27 +4,29 @@
   "order": 7,
   "type": "sample",
   "title": "เก็บตัวอย่างน้ำ",
-  "briefing": "ห้องตรวจต้องการตัวอย่างจากแม่น้ำ หย่อนขวดข้างทุ่นสีส้ม ดึงกลับขึ้น แล้วนำไปส่งที่ห้องตรวจ",
+  "briefing": "หย่อนขวดข้างทุ่นสีส้ม ค้างให้ครบ 4 วินาทีแล้วดึงกลับขึ้นก่อนส่งห้องตรวจ",
+  "conditions": "clear",
   "objectives": [
     {
       "kind": "collect_sample",
       "label": "หย่อนขวดเก็บน้ำข้างทุ่นสีส้ม",
       "target": "poi:sample-buoy",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
-        1.5,
-        2.5
+        1.2,
+        3
       ],
-      "key": 8
+      "key": 8,
+      "hold": 4
     },
     {
       "kind": "drop_off",
-      "label": "ส่งขวดให้เจ้าหน้าที่ห้องตรวจ",
+      "label": "ส่งขวดให้ห้องตรวจ",
       "target": "poi:lab",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
@@ -36,7 +38,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

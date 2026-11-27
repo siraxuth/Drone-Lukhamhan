@@ -12,7 +12,6 @@ type Assets = { grass: Layers; earth: Layers; sand: Layers; water: THREE.Texture
 const root = '/rescue/river/';
 // Direction of the sun in daylight.hdr. Water highlights use the same bearing as the shadows.
 const sunDirection = new THREE.Vector3(.541, .743, .394);
-const skyHaze = '#b8c7c6';
 
 function useRiverAssets() {
   const { gl } = useThree();
@@ -55,12 +54,24 @@ function useRiverAssets() {
   return assets;
 }
 
-function Daylight({ sky, flight }: { sky?: THREE.Texture; flight: RefObject<RescueFlight> }) {
+type MissionConditions = RescueFlight['scenario']['mission']['conditions'];
+type MapStyle = 'river' | NonNullable<RescueFlight['scenario']['map']['region']>['style'];
+const lightingPresets = {
+  clear: { haze: '#b8c7c6', fog: .0054, light: '#fff0dc', exposure: .94, sun: 2.5, fill: .63 },
+  mist: { haze: '#c0ccc8', fog: .047, light: '#e9efee', exposure: .97, sun: 1.35, fill: .8 },
+  morning: { haze: '#b9c9d0', fog: .008, light: '#ffe1b4', exposure: .99, sun: 2.55, fill: .68 },
+  'industrial-alert': { haze: '#aab5bf', fog: .009, light: '#dfe9fc', exposure: .88, sun: 1.95, fill: .65 },
+};
+
+function Daylight({ sky, flight, conditions }: {
+  sky?: THREE.Texture; flight: RefObject<RescueFlight>; conditions: MissionConditions;
+}) {
   const { gl, scene } = useThree();
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const lastPose = useMemo(() => new THREE.Vector4(Infinity, Infinity, Infinity, Infinity), []);
   const shadowSize = useThree(state => state.size.width) < 640 ? 512 : 1024;
+  const preset = lightingPresets[conditions];
 
   useEffect(() => {
     const previous = {
@@ -69,9 +80,9 @@ function Daylight({ sky, flight }: { sky?: THREE.Texture; flight: RefObject<Resc
     };
     const pmrem = sky && new THREE.PMREMGenerator(gl);
     const environment = sky && pmrem?.fromEquirectangular(sky);
-    const background = sky ?? new THREE.Color(skyHaze);
+    const background = conditions === 'mist' ? new THREE.Color(preset.haze) : sky ?? new THREE.Color(preset.haze);
     const lighting = environment?.texture ?? null;
-    gl.toneMappingExposure = .94;
+    gl.toneMappingExposure = preset.exposure;
     scene.background = background;
     scene.backgroundIntensity = .8;
     scene.environment = lighting;
@@ -86,7 +97,7 @@ function Daylight({ sky, flight }: { sky?: THREE.Texture; flight: RefObject<Resc
       environment?.dispose();
       pmrem?.dispose();
     };
-  }, [gl, scene, sky]);
+  }, [gl, scene, sky, conditions, preset]);
 
   useFrame(() => {
     const source = light.current;
@@ -102,10 +113,10 @@ function Daylight({ sky, flight }: { sky?: THREE.Texture; flight: RefObject<Resc
   });
 
   return <>
-    <fogExp2 attach="fog" args={[skyHaze, .0054]} />
-    <hemisphereLight args={['#e8f1fe', '#8a7860', .63]} />
+    <fogExp2 attach="fog" args={[preset.haze, preset.fog]} />
+    <hemisphereLight args={['#e8f1fe', '#8a7860', preset.fill]} />
     <primitive object={target} />
-    <directionalLight ref={light} target={target} color="#fff0dc" intensity={2.5} castShadow
+    <directionalLight ref={light} target={target} color={preset.light} intensity={preset.sun} castShadow
       shadow-autoUpdate={false} shadow-mapSize={[shadowSize, shadowSize]}
       shadow-camera-near={2} shadow-camera-far={138} shadow-camera-left={-46} shadow-camera-right={46}
       shadow-camera-top={46} shadow-camera-bottom={-46} shadow-normalBias={.075} shadow-bias={-.0001} />
@@ -142,14 +153,20 @@ function terrainGeometry(field: Heightfield, bankDistance: Terrain['bankDistance
   return geometry;
 }
 
-function surfaceMaterial(assets?: Assets) {
-  if (!assets) return new THREE.MeshStandardMaterial({ color: '#797b50', roughness: .96 });
+function surfaceMaterial(style: MapStyle, assets?: Assets) {
+  const tones: Record<MapStyle, [number, number, number]> = {
+    river: [.90, 1, .96], mountain: [.80, 1.01, .91], industrial: [.84, .93, 1.13], coast: [1.10, .99, .87],
+  };
+  if (!assets) return new THREE.MeshStandardMaterial({ color: style === 'industrial' ? '#666970' : '#797b50', roughness: .96 });
   const { grass, earth, sand } = assets;
   const material = new THREE.MeshStandardMaterial({
     map: grass[0], normalMap: grass[1], aoMap: grass[2], roughnessMap: grass[2], metalnessMap: grass[2],
     normalScale: new THREE.Vector2(.7, .7), roughness: 1, metalness: 1,
   });
+  material.customProgramCacheKey = () => 'rescue-' + style;
   material.onBeforeCompile = shader => {
+    shader.uniforms.terrainTint = { value: new THREE.Vector3(...tones[style]) };
+    shader.uniforms.industrialTerrain = { value: style === 'industrial' ? 1 : 0 };
     [shader.uniforms.earthColor, shader.uniforms.earthNormal, shader.uniforms.earthPbr] = earth.map(value => ({ value }));
     [shader.uniforms.sandColor, shader.uniforms.sandNormal, shader.uniforms.sandPbr] = sand.map(value => ({ value }));
     shader.vertexShader = `
@@ -168,6 +185,8 @@ function surfaceMaterial(assets?: Assets) {
       varying vec2 terrainUv;
       varying float bankGap;
       varying float slope;
+      uniform vec3 terrainTint;
+      uniform float industrialTerrain;
       uniform sampler2D earthColor, earthNormal, earthPbr;
       uniform sampler2D sandColor, sandNormal, sandPbr;
       vec4 surfaceBlend(sampler2D grassTex, sampler2D earthTex, sampler2D sandTex,
@@ -191,7 +210,9 @@ function surfaceMaterial(assets?: Assets) {
           vec3 distantColor = mix(mix(vec3(.151,.179,.105),vec3(.186,.143,.085),weights.x),
             vec3(.213,.174,.105),weights.y);
           float distant = smoothstep(33.0,108.0,length(vViewPosition)) * .65;
-          diffuseColor.rgb = mix(diffuseColor.rgb,distantColor,distant) * (.92 + .15 * breakup);
+          diffuseColor.rgb = mix(diffuseColor.rgb,distantColor,distant) * (.92 + .15 * breakup) * terrainTint;
+          float brightness = dot(diffuseColor.rgb, vec3(.25,.62,.13));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(brightness*.82,brightness*.92,brightness), industrialTerrain*.95);
           vec4 terrainPbr = surfaceBlend(roughnessMap, earthPbr, sandPbr, grassUv, earthUv, sandUv, weights);
         `)
         .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll(
@@ -207,15 +228,15 @@ function surfaceMaterial(assets?: Assets) {
   return material;
 }
 
-function Ground({ terrain, field, assets }: { terrain: Terrain; field: Heightfield; assets?: Assets }) {
+function Ground({ terrain, field, style, assets }: { terrain: Terrain; field: Heightfield; style: MapStyle; assets?: Assets }) {
   const geometry = useMemo(() => terrainGeometry(field, terrain.bankDistance), [field, terrain]);
-  const material = useMemo(() => surfaceMaterial(assets), [assets]);
+  const material = useMemo(() => surfaceMaterial(style, assets), [style, assets]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
   return <mesh geometry={geometry} receiveShadow><primitive object={material} attach="material" /></mesh>;
 }
 
-function waterGeometry(terrain: Terrain, field: Heightfield) {
+function waterGeometry(terrain: Terrain, field: Heightfield, coast: boolean) {
   const positions: number[] = [];
   const depth: number[] = [];
   const indices: number[] = [];
@@ -225,7 +246,9 @@ function waterGeometry(terrain: Terrain, field: Heightfield) {
     const center = terrain.riverZ(x);
     const width = terrain.width(x) + 1.4;
     for (let row = 0; row <= across; row++) {
-      const z = center + (row / across * 2 - 1) * width;
+      const t = row / across;
+      const z = coast ? center + 2 - (center + 2 - field.startZ) * (1 - t) ** 2
+        : center + (t * 2 - 1) * width;
       positions.push(x, terrain.waterLevel + .013, z);
       depth.push(terrain.waterLevel - terrain.heightAt(x, z));
       if (col && row) {
@@ -288,8 +311,8 @@ const waterFragment = `
   }
 `;
 
-function RiverSurface({ terrain, field, assets }: { terrain: Terrain; field: Heightfield; assets?: Assets }) {
-  const geometry = useMemo(() => waterGeometry(terrain, field), [terrain, field]);
+function RiverSurface({ terrain, field, coast, assets }: { terrain: Terrain; field: Heightfield; coast: boolean; assets?: Assets }) {
+  const geometry = useMemo(() => waterGeometry(terrain, field, coast), [terrain, field, coast]);
   const uniforms = useMemo(() => ({
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     time: { value: 0 }, waves: { value: assets?.water }, sky: { value: assets?.sky }, sun: { value: sunDirection },
@@ -319,13 +342,15 @@ function LaunchPad({ terrain, x, z, assets }: { terrain: Terrain; x: number; z: 
   </group>;
 }
 
-export function Riverside({ terrain, field, flight }: { terrain: Terrain; field: Heightfield; flight: RefObject<RescueFlight> }) {
+export function RescueEnvironment({ terrain, field, flight }: { terrain: Terrain; field: Heightfield; flight: RefObject<RescueFlight> }) {
   const assets = useRiverAssets();
-  const { x, z } = flight.current.scenario.map.spawn;
+  const { map, mission } = flight.current.scenario;
+  const { x, z } = map.spawn;
+  const style = map.region?.style ?? 'river';
   return <>
-    <Daylight sky={assets?.sky} flight={flight} />
-    <Ground terrain={terrain} field={field} assets={assets} />
-    <RiverSurface terrain={terrain} field={field} assets={assets} />
+    <Daylight sky={assets?.sky} flight={flight} conditions={mission.conditions} />
+    <Ground terrain={terrain} field={field} style={style} assets={assets} />
+    {terrain.water && <RiverSurface terrain={terrain} field={field} coast={style === 'coast'} assets={assets} />}
     <LaunchPad terrain={terrain} x={x} z={z} assets={assets} />
   </>;
 }

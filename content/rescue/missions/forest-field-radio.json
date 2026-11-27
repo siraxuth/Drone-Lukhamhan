@@ -1,43 +1,24 @@
 {
   "id": "forest-field-radio",
-  "mapId": "forest-field-radio-layout",
+  "mapId": "mountain",
   "order": 3,
-  "type": "deliver",
-  "title": "วิทยุให้ทีมหน้า",
-  "briefing": "ทีมหน้าอยู่พ้นแนวเสาสัญญาณ รับวิทยุจากกองอำนวยการแล้วบินผ่านจุดนัดหมายไปส่ง",
+  "type": "relay",
+  "title": "เชื่อมวิทยุให้ทีมหน้า",
+  "briefing": "บินไปยังช่องว่างแนวสันเขา ให้เสาสื่อสารเห็นโดรนและรักษาสัญญาณจนส่งข้อความครบ",
+  "conditions": "clear",
   "objectives": [
     {
-      "kind": "pick_up",
-      "label": "รับวิทยุที่กองอำนวยการ",
-      "target": "poi:command-post",
-      "radius": 3,
+      "kind": "relay_hold",
+      "label": "ทวนสัญญาณข้ามหุบเขา",
+      "target": "poi:relay-pad",
+      "radius": 3.5,
       "altitude": [
-        1.5,
-        3
+        9,
+        17
       ],
-      "key": 2
-    },
-    {
-      "kind": "pass_waypoint",
-      "label": "บินผ่านแนวเสาสัญญาณ",
-      "target": "poi:radio-mast",
-      "radius": 3,
-      "altitude": [
-        5,
-        10
-      ],
-      "key": 5
-    },
-    {
-      "kind": "drop_off",
-      "label": "ส่งวิทยุให้หัวหน้าทีม",
-      "target": "poi:field-team",
-      "radius": 3,
-      "altitude": [
-        1.5,
-        3
-      ],
-      "key": 3
+      "receiver": "poi:radio-receiver",
+      "duration": 8,
+      "minSignal": 65
     },
     {
       "kind": "return_and_land",
@@ -47,7 +28,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 14,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

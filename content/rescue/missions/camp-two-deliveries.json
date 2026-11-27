@@ -1,52 +1,55 @@
 {
   "id": "camp-two-deliveries",
-  "mapId": "camp-two-deliveries-layout",
+  "mapId": "coast",
   "order": 11,
   "type": "deliver",
-  "title": "ขนของสองเที่ยว",
-  "briefing": "ทีมที่พักรอผ้าห่ม และทีมค้นหารอไฟฉาย รับและส่งของให้ครบทั้งสองเที่ยว",
+  "title": "ขนผ้าห่มและไฟฉายสองเที่ยว",
+  "briefing": "ส่งผ้าห่มให้จุดพักพิงก่อนกลับไปรับไฟฉายไปให้ทีมชายฝั่ง",
+  "conditions": "morning",
   "objectives": [
     {
       "kind": "pick_up",
-      "label": "รับผ้าห่มที่คลัง",
-      "target": "poi:blanket-depot",
-      "radius": 3,
+      "label": "รับผ้าห่ม",
+      "target": "poi:blanket-cache",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
+      "key": 2,
+      "massKg": 1.1
     },
     {
       "kind": "drop_off",
-      "label": "ส่งผ้าห่มให้ทีมที่พัก",
-      "target": "poi:shelter-team",
-      "radius": 3,
+      "label": "ส่งผ้าห่มให้ทีมพักพิง",
+      "target": "poi:shelter",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
     {
       "kind": "pick_up",
-      "label": "รับไฟฉายที่จุดชาร์จ",
-      "target": "poi:charging-point",
-      "radius": 3,
+      "label": "รับไฟฉาย",
+      "target": "poi:torch-cache",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
+      "key": 2,
+      "massKg": 0.55
     },
     {
       "kind": "drop_off",
-      "label": "ส่งไฟฉายให้ทีมค้นหา",
-      "target": "poi:search-team",
-      "radius": 3,
+      "label": "ส่งไฟฉายให้ทีมชายฝั่ง",
+      "target": "poi:coast-team",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
@@ -58,7 +61,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 20
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

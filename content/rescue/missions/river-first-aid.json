@@ -4,27 +4,29 @@
   "order": 1,
   "type": "deliver",
   "title": "ชุดปฐมพยาบาลริมฝั่ง",
-  "briefing": "เจ้าหน้าที่ริมฝั่งต้องใช้ชุดปฐมพยาบาล รับกล่องจากจุดพักของแล้วนำไปส่งให้ถึงมือทีมภาคสนาม",
+  "briefing": "รับกล่องยาแล้วข้ามไปส่งเจ้าหน้าที่อีกฝั่ง กล่องหนักขึ้นทำให้โดรนเร่งช้าลง",
+  "conditions": "clear",
   "objectives": [
     {
       "kind": "pick_up",
       "label": "รับชุดปฐมพยาบาล",
       "target": "poi:medical-cache",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
+      "key": 2,
+      "massKg": 1.4
     },
     {
       "kind": "drop_off",
       "label": "ส่งให้เจ้าหน้าที่ริมฝั่ง",
       "target": "poi:shore-team",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
@@ -36,7 +38,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 20
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

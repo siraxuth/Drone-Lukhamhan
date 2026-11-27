@@ -1,0 +1,389 @@
+{
+  "id": "mountain",
+  "name": "เขาและป่าสน",
+  "flightHint": "หุบเขาป่าสน · กระแสลมพัดขวางแนวสันเขา",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -112,
+    "maxX": 112,
+    "minZ": -114,
+    "maxZ": 108,
+    "maxAltitude": 55
+  },
+  "poi": {
+    "command": {
+      "x": -5,
+      "z": -7,
+      "surface": "ground"
+    },
+    "ridge": {
+      "x": -13,
+      "z": -20,
+      "surface": "ground"
+    },
+    "field-team": {
+      "x": 15,
+      "z": -28,
+      "surface": "ground"
+    },
+    "mast": {
+      "x": -3,
+      "z": -30,
+      "surface": "ground"
+    },
+    "battery": {
+      "x": 8,
+      "z": -8,
+      "surface": "ground"
+    },
+    "landing-clearing": {
+      "x": 22,
+      "z": -24,
+      "surface": "ground"
+    },
+    "aid-cache": {
+      "x": -10,
+      "z": -9,
+      "surface": "ground"
+    },
+    "medical-team": {
+      "x": 23,
+      "z": -34,
+      "surface": "ground"
+    },
+    "grid-start": {
+      "x": -14,
+      "z": -12,
+      "surface": "ground"
+    },
+    "east-lookout": {
+      "x": 15,
+      "z": -12,
+      "surface": "ground"
+    },
+    "hiker": {
+      "x": 15,
+      "z": -23,
+      "surface": "ground",
+      "marker": "hiker"
+    },
+    "weather-gauge": {
+      "x": -19,
+      "z": -27,
+      "surface": "ground"
+    },
+    "base-gauge": {
+      "x": -3,
+      "z": -12,
+      "surface": "ground"
+    },
+    "ridge-gauge": {
+      "x": 22,
+      "z": -18,
+      "surface": "ground"
+    },
+    "relay-pad": {
+      "x": 4,
+      "z": -17,
+      "surface": "ground"
+    },
+    "search-team": {
+      "x": 10,
+      "z": -9,
+      "surface": "ground"
+    },
+    "radio-receiver": {
+      "x": -4,
+      "z": -5,
+      "surface": "ground"
+    }
+  },
+  "region": {
+    "style": "mountain",
+    "hills": [
+      {
+        "x": -49,
+        "z": -39,
+        "height": 25,
+        "radius": 39
+      },
+      {
+        "x": 47,
+        "z": -59,
+        "height": 33,
+        "radius": 45
+      },
+      {
+        "x": -65,
+        "z": 17,
+        "height": 18,
+        "radius": 38
+      },
+      {
+        "x": 68,
+        "z": 17,
+        "height": 15,
+        "radius": 44
+      },
+      {
+        "x": -12,
+        "z": -74,
+        "height": 18,
+        "radius": 35
+      },
+      {
+        "x": 73,
+        "z": -92,
+        "height": 16,
+        "radius": 30
+      }
+    ],
+    "structures": [
+      {
+        "kind": "tree",
+        "x": -5,
+        "z": -18,
+        "radius": 1.5,
+        "height": 7
+      },
+      {
+        "kind": "tree",
+        "x": -8,
+        "z": -22,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -19,
+        "z": -10,
+        "radius": 1.4000000000000001,
+        "height": 6
+      },
+      {
+        "kind": "tree",
+        "x": -22,
+        "z": -8,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -30,
+        "z": -15,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": -40,
+        "z": -16,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -31,
+        "z": -25,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": 31,
+        "z": -19,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": 35,
+        "z": -28,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": 37,
+        "z": -35,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": 13,
+        "z": -43,
+        "radius": 1.8,
+        "height": 10
+      },
+      {
+        "kind": "tree",
+        "x": 4,
+        "z": -43,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -8,
+        "z": -44,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -17,
+        "z": -49,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": 36,
+        "z": -49,
+        "radius": 1.8,
+        "height": 10
+      },
+      {
+        "kind": "tree",
+        "x": 36,
+        "z": -57,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -41,
+        "z": -48,
+        "radius": 1.8,
+        "height": 10
+      },
+      {
+        "kind": "tree",
+        "x": -36,
+        "z": -48,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": 19,
+        "z": -49,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -53,
+        "z": -52,
+        "radius": 1.8,
+        "height": 10
+      },
+      {
+        "kind": "tree",
+        "x": 50,
+        "z": -32,
+        "radius": 1.8,
+        "height": 10
+      },
+      {
+        "kind": "tree",
+        "x": 18,
+        "z": 2,
+        "radius": 1.5,
+        "height": 7
+      },
+      {
+        "kind": "tree",
+        "x": 27,
+        "z": 4,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": -14,
+        "z": 9,
+        "radius": 1.4000000000000001,
+        "height": 6
+      },
+      {
+        "kind": "tree",
+        "x": -21,
+        "z": 4,
+        "radius": 1.5,
+        "height": 7
+      },
+      {
+        "kind": "tree",
+        "x": -26,
+        "z": 3,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": -17,
+        "z": -33,
+        "radius": 1.5,
+        "height": 7
+      },
+      {
+        "kind": "tree",
+        "x": 29,
+        "z": -39,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": 48,
+        "z": -46,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tree",
+        "x": 52,
+        "z": -22,
+        "radius": 1.7000000000000002,
+        "height": 9
+      },
+      {
+        "kind": "tree",
+        "x": -33,
+        "z": 16,
+        "radius": 1.6,
+        "height": 8
+      },
+      {
+        "kind": "tower",
+        "x": -3,
+        "z": -30,
+        "radius": 1.1,
+        "height": 6
+      },
+      {
+        "kind": "tent",
+        "x": -8,
+        "z": -4,
+        "radius": 1.7,
+        "height": 1.6
+      }
+    ]
+  },
+  "asset": "/rescue/models/mountain.glb",
+  "wind": {
+    "x": 3,
+    "z": -1
+  },
+  "visibility": 90,
+  "noFlyZones": [],
+  "landmark": {
+    "x": 9,
+    "z": -19
+  }
+}

@@ -1,4 +1,5 @@
-import type { RescueMap } from '@/rescue/content';
+import type { AssetCollider, RescueMap } from '@/rescue/content';
+import { buildRegion } from '@/rescue/region-terrain';
 import { buildRiverside, type Heightfield } from '@/rescue/river-terrain';
 
 type Riverside = NonNullable<RescueMap['riverside']>;
@@ -12,6 +13,7 @@ export type Terrain = {
   width: (x: number) => number;
   bankDistance: (x: number, z: number) => number;
   heightfield?: Heightfield;
+  style?: NonNullable<RescueMap['region']>['style'];
   heightAt: (x: number, z: number) => number;
   surfaceAt: (x: number, z: number) => number;
   wet: (x: number, z: number) => boolean;
@@ -19,6 +21,7 @@ export type Terrain = {
   bridge?: Riverside['bridge'];
   docks: Riverside['docks'];
   boats: Riverside['boats'];
+  assetColliders?: AssetCollider[];
 };
 
 const landscapes = new WeakMap<RescueMap, Terrain>();
@@ -26,9 +29,12 @@ const landscapes = new WeakMap<RescueMap, Terrain>();
 export function makeLandscape(map: RescueMap): Terrain {
   const cached = landscapes.get(map);
   if (cached) return cached;
-  const terrain = map.riverside ? buildRiverside(map, map.riverside)
+  const terrain: Terrain | undefined = map.riverside ? buildRiverside(map, map.riverside)
+    : map.region ? buildRegion(map, map.region)
     : map.legacyLayout && buildLegacyLandscape(map, map.legacyLayout);
   if (!terrain) throw new Error(`No terrain layout for ${map.id}`);
+  terrain.assetColliders = map.assetColliders;
+  terrain.style = map.region?.style;
   landscapes.set(map, terrain);
   return terrain;
 }
@@ -111,5 +117,6 @@ export function blocked(terrain: Terrain, x: number, z: number, h: number) {
     h < terrain.waterLevel + .88 &&
     Math.abs(x - dock.x) < dock.width / 2 + 1.1 && Math.abs(z - dock.z) < dock.length / 2 + 1.1
   )) return true;
+  if (terrain.assetColliders?.some(c => h < c.y + c.height && Math.hypot(x-c.x,z-c.z) < c.radius + .85)) return true;
   return terrain.solids.some(s => Math.hypot(x - s.x, z - s.z) < s.radius + 1.1 && h < solidTop(terrain, s));
 }

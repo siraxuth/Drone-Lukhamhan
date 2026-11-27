@@ -1,0 +1,52 @@
+{
+  "id": "industry-repeater",
+  "mapId": "industry",
+  "order": 20,
+  "type": "relay",
+  "title": "ทวนสัญญาณข้างอาคารผลิต",
+  "briefing": "รักษาแนวเห็นเครื่องรับโดยเลือกความสูงให้พ้นหลังคา แล้วถือสัญญาณตามเวลา",
+  "conditions": "industrial-alert",
+  "objectives": [
+    {
+      "kind": "relay_hold",
+      "label": "ทวนสัญญาณให้ห้องควบคุม",
+      "target": "poi:repeater",
+      "radius": 3.5,
+      "altitude": [
+        9,
+        17
+      ],
+      "receiver": "poi:receiver",
+      "duration": 11,
+      "minSignal": 68
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 14,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

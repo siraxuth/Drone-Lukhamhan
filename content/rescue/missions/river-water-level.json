@@ -2,42 +2,38 @@
   "id": "river-water-level",
   "mapId": "river",
   "order": 6,
-  "type": "observe",
+  "type": "monitor",
   "title": "เฝ้าระดับแม่น้ำ",
-  "briefing": "ทีมริมแม่น้ำต้องติดตามระดับน้ำ อ่านค่าที่ตลิ่งเหนือและปลายน้ำ แล้วเก็บภาพรวมสองฝั่ง",
+  "briefing": "อ่านค่าตลิ่งเหนือกับปลายน้ำตามรอบวัดแล้วกลับฐาน",
+  "conditions": "clear",
   "objectives": [
     {
-      "kind": "observe",
-      "label": "อ่านแนวน้ำที่ตลิ่งเหนือ",
+      "kind": "monitor_read",
+      "label": "อ่านมาตรวัดฝั่งเหนือ",
       "target": "poi:north-gauge",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         4,
-        7
+        9
       ],
-      "key": 6
+      "key": 6,
+      "value": 2.12,
+      "unit": "m",
+      "interval": 6
     },
     {
-      "kind": "observe",
-      "label": "สำรวจปลายน้ำ",
+      "kind": "monitor_read",
+      "label": "อ่านมาตรวัดปลายน้ำ",
       "target": "poi:downstream-gauge",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
-        6,
-        10
+        4,
+        9
       ],
-      "key": 6
-    },
-    {
-      "kind": "observe",
-      "label": "มองภาพรวมสองฝั่ง",
-      "target": "poi:river-overview",
-      "radius": 3,
-      "altitude": [
-        16,
-        24
-      ],
-      "key": 4
+      "key": 6,
+      "value": 1.85,
+      "unit": "m",
+      "interval": 12
     },
     {
       "kind": "return_and_land",
@@ -47,7 +43,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 350,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

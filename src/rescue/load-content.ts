@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { readSceneMetadata } from './scene-metadata';
 import { rescueMapSchema, rescueMissionSchema, resolveScenario, validateMap, type RescueMap } from './content';
 
 function readJson(file: string): unknown {
@@ -10,7 +11,7 @@ function readJson(file: string): unknown {
   }
 }
 
-export function loadRescueContent(root = resolve('content/rescue')) {
+export function loadRescueContent(root = resolve('content/rescue'), includeModels = true) {
   const mapRoot = join(root, 'maps');
   const missionRoot = join(root, 'missions');
   const maps = new Map<string, RescueMap>();
@@ -18,7 +19,7 @@ export function loadRescueContent(root = resolve('content/rescue')) {
     const map = rescueMapSchema.parse(readJson(join(mapRoot, folder.name, 'map.json')));
     if (map.id !== folder.name) throw new Error(`Rescue map folder ${folder.name} must match ID ${map.id}`);
     validateMap(map);
-    maps.set(map.id, map);
+    maps.set(map.id, includeModels ? readSceneMetadata(map) : map);
   }
   const order = new Set<number>();
   const scenarios = readdirSync(missionRoot).filter(file => file.endsWith('.json')).map(file => {

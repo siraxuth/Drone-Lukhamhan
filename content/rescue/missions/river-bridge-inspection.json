@@ -2,42 +2,29 @@
   "id": "river-bridge-inspection",
   "mapId": "river",
   "order": 8,
-  "type": "observe",
+  "type": "inspect",
   "title": "ตรวจสะพานก่อนเปิดทาง",
-  "briefing": "เจ้าหน้าที่กำลังเตรียมเปิดทางข้ามน้ำ ตรวจหัวสะพาน บินผ่านแนวสะพาน แล้วตรวจทางออกอีกฝั่ง",
+  "briefing": "เก็บภาพราวสะพานจากมุมเฉียงเพื่อดูแนวราวตลอดช่วง จากนั้นกลับฐาน",
+  "conditions": "clear",
   "objectives": [
     {
-      "kind": "observe",
-      "label": "ตรวจหัวสะพาน",
-      "target": "poi:bridge-entry",
-      "radius": 3,
+      "kind": "inspect_photo",
+      "label": "ถ่ายแนวราวสะพาน",
+      "target": "poi:bridge-view",
+      "radius": 3.4,
       "altitude": [
+        13,
+        19
+      ],
+      "key": 4,
+      "subject": "poi:bridge-rail",
+      "subjectHeight": 5.28,
+      "aimDeg": 35,
+      "range": [
         5,
-        9
+        31
       ],
-      "key": 7
-    },
-    {
-      "kind": "pass_waypoint",
-      "label": "บินตามแนวสะพาน",
-      "target": "poi:bridge-deck",
-      "radius": 3,
-      "altitude": [
-        5,
-        10
-      ],
-      "key": 5
-    },
-    {
-      "kind": "observe",
-      "label": "ตรวจทางออกอีกฝั่ง",
-      "target": "poi:bridge-exit",
-      "radius": 3,
-      "altitude": [
-        7,
-        11
-      ],
-      "key": 7
+      "tolerance": 22
     },
     {
       "kind": "return_and_land",
@@ -47,7 +34,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

@@ -1,43 +1,25 @@
 {
   "id": "forest-three-altitudes",
-  "mapId": "forest-three-altitudes-layout",
+  "mapId": "mountain",
   "order": 13,
-  "type": "observe",
-  "title": "สำรวจสามระดับ",
-  "briefing": "ทีมภาคสนามต้องการภาพพื้นที่สามระดับ เก็บภาพกว้าง ภาพแนวลาด และภาพป้ายจุดนัดพบ",
+  "type": "survey",
+  "title": "ทำแผนที่ลานพักบนเขา",
+  "briefing": "บินสลับแถวให้ครอบคลุมลานที่ทีมจะใช้ตั้งจุดพัก ดูเปอร์เซ็นต์จาก HUD",
+  "conditions": "clear",
   "objectives": [
     {
-      "kind": "observe",
-      "label": "ดูภาพรวมพื้นที่",
-      "target": "poi:area-overview",
-      "radius": 3,
+      "kind": "survey_grid",
+      "label": "เก็บภาพซ้อนตามแนวตาราง",
+      "target": "poi:grid-start",
+      "radius": 2,
       "altitude": [
-        22,
-        28
+        7,
+        16
       ],
-      "key": 4
-    },
-    {
-      "kind": "observe",
-      "label": "ตรวจแนวลาดริมฝั่ง",
-      "target": "poi:river-slope",
-      "radius": 3,
-      "altitude": [
-        10,
-        14
-      ],
-      "key": 4
-    },
-    {
-      "kind": "observe",
-      "label": "ตรวจป้ายจุดนัดพบ",
-      "target": "poi:rendezvous-sign",
-      "radius": 3,
-      "altitude": [
-        3,
-        5
-      ],
-      "key": 4
+      "columns": 4,
+      "rows": 2,
+      "spacing": 5,
+      "coverage": 1
     },
     {
       "kind": "return_and_land",
@@ -47,7 +29,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

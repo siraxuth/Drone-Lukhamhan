@@ -1,43 +1,58 @@
 {
   "id": "village-evacuation-route",
-  "mapId": "village-evacuation-route-layout",
+  "mapId": "industry",
   "order": 10,
-  "type": "route",
-  "title": "หาเส้นทางอพยพ",
-  "briefing": "ทีมอพยพกำลังเตรียมใช้ถนนฝั่งตะวันออก ตรวจจุดรวมพล แล้วบินตามเส้นทางไปดูลานปลายทาง",
+  "type": "evacuate-route",
+  "title": "สำรวจเส้นทางอพยพในนิคม",
+  "briefing": "ตรวจจุดรวมพล ทางลอดน้ำท่วม และประตูที่ปิด ก่อนส่งรายงานให้ศูนย์ควบคุม",
+  "conditions": "industrial-alert",
   "objectives": [
     {
-      "kind": "observe",
+      "kind": "mark_hazard",
       "label": "ตรวจจุดรวมพล",
-      "target": "poi:assembly-point",
-      "radius": 3,
-      "altitude": [
-        8,
-        12
-      ],
-      "key": 4
-    },
-    {
-      "kind": "pass_waypoint",
-      "label": "ตามแนวถนนฝั่งตะวันออก",
-      "target": "poi:east-road",
-      "radius": 3,
+      "target": "poi:assembly",
+      "radius": 2.6,
       "altitude": [
         5,
-        10
+        12
       ],
-      "key": 5
+      "key": 7,
+      "hazard": "clear"
     },
     {
-      "kind": "observe",
-      "label": "ตรวจลานปลายทาง",
-      "target": "poi:destination-square",
-      "radius": 3,
+      "kind": "mark_hazard",
+      "label": "ตรวจทางลอด",
+      "target": "poi:flooded-underpass",
+      "radius": 2.6,
       "altitude": [
-        12,
-        18
+        5,
+        12
       ],
-      "key": 4
+      "key": 7,
+      "hazard": "flooded"
+    },
+    {
+      "kind": "mark_hazard",
+      "label": "ตรวจประตูฝั่งตะวันตก",
+      "target": "poi:blocked-gate",
+      "radius": 2.6,
+      "altitude": [
+        5,
+        12
+      ],
+      "key": 7,
+      "hazard": "dead_end"
+    },
+    {
+      "kind": "send_report",
+      "label": "ส่งรายงานเส้นทางให้ศูนย์",
+      "target": "poi:report-pad",
+      "radius": 2.6,
+      "altitude": [
+        3,
+        9
+      ],
+      "key": 10
     },
     {
       "kind": "return_and_land",
@@ -47,7 +62,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

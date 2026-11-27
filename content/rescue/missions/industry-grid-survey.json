@@ -1,0 +1,53 @@
+{
+  "id": "industry-grid-survey",
+  "mapId": "industry",
+  "order": 18,
+  "type": "survey",
+  "title": "ทำผังลานโหลดสินค้า",
+  "briefing": "บินกวาดตามแนวตารางโดยหลบเขตถนนหลัก สำรวจทุกแถวก่อนกลับฐาน",
+  "conditions": "clear",
+  "objectives": [
+    {
+      "kind": "survey_grid",
+      "label": "กวาดลานโหลดสินค้า",
+      "target": "poi:sector-start",
+      "radius": 2,
+      "altitude": [
+        7,
+        16
+      ],
+      "columns": 2,
+      "rows": 3,
+      "spacing": 5,
+      "coverage": 1
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

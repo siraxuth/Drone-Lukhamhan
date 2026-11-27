@@ -24,11 +24,13 @@
     },
     "canal-mouth": {
       "x": -38,
-      "z": -35
+      "z": -35,
+      "surface": "water"
     },
     "river-bend": {
       "x": -61,
-      "z": -42
+      "z": -42,
+      "surface": "water"
     },
     "north-gauge": {
       "x": -39,
@@ -36,15 +38,18 @@
     },
     "downstream-gauge": {
       "x": 64,
-      "z": -23
+      "z": -23,
+      "surface": "water"
     },
     "river-overview": {
       "x": -8,
-      "z": -42
+      "z": -42,
+      "surface": "water"
     },
     "sample-buoy": {
       "x": -32,
-      "z": -42
+      "z": -42,
+      "surface": "water"
     },
     "lab": {
       "x": 33,
@@ -56,7 +61,8 @@
     },
     "bridge-deck": {
       "x": 15,
-      "z": -37
+      "z": -37,
+      "surface": "water"
     },
     "bridge-exit": {
       "x": 15,
@@ -68,11 +74,44 @@
     },
     "mooring": {
       "x": -54,
-      "z": -45
+      "z": -45,
+      "surface": "water"
     },
     "dock-crew": {
       "x": -57,
       "z": -21
+    },
+    "bridge-view": {
+      "x": 3,
+      "z": -20,
+      "surface": "ground"
+    },
+    "bridge-rail": {
+      "x": 15,
+      "z": -29,
+      "surface": "water",
+      "marker": "existing"
+    },
+    "canal-lookout": {
+      "x": -44,
+      "z": -32,
+      "surface": "ground"
+    },
+    "boat-visual": {
+      "x": -54,
+      "z": -42,
+      "surface": "water",
+      "marker": "existing"
+    },
+    "mooring-view": {
+      "x": -54,
+      "z": -28,
+      "surface": "ground"
+    },
+    "dock-receiver": {
+      "x": -57,
+      "z": -21,
+      "surface": "ground"
     }
   },
   "riverside": {
@@ -313,5 +352,16 @@
         "count": 15
       }
     ]
+  },
+  "asset": "/rescue/models/river.glb",
+  "wind": {
+    "x": 0.6,
+    "z": 0.9
+  },
+  "visibility": 145,
+  "noFlyZones": [],
+  "landmark": {
+    "x": -9,
+    "z": -15
   }
 }

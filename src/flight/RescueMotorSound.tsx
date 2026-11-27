@@ -13,11 +13,11 @@ function createMotorSound(flight: RefObject<RescueFlight>) {
   // Unequal rotor speeds create the slow beating of a multirotor in hover.
   const tone = context.createPeriodicWave(new Float32Array(8),
     new Float32Array([0, 1, 0.36, 0.22, 0.09, 0.11, 0.035, 0.05]));
-  const motors = Array.from({length: 6}, (_, i) => {
+  const motors = Array.from({length: 4}, (_, i) => {
     const osc = context.createOscillator();
     osc.setPeriodicWave(tone);
     const pan = context.createStereoPanner();
-    pan.pan.value = Math.sin(i * Math.PI / 3) * 0.48;
+    pan.pan.value = Math.sin(i * Math.PI / 2) * 0.48;
     osc.connect(pan).connect(volume);
     osc.start();
     return osc;
@@ -39,7 +39,7 @@ function createMotorSound(flight: RefObject<RescueFlight>) {
     const spin = f.phase === 'landing' ? Math.min(f.spin, 0.45 + f.h/3) : f.spin;
     const pitch = 42 + spin * (115 + f.vh * 23 + Math.hypot(f.vx,f.vz)*9);
     motors.forEach((motor,i) => {
-      const angle = i*Math.PI/3;
+      const angle = i*Math.PI/2;
       const trim = f.dynamics.roll*Math.sin(angle) + f.dynamics.pitch*Math.cos(angle);
       motor.frequency.setTargetAtTime(pitch*(0.982+i*0.007+trim*0.13),t,0.09);
     });

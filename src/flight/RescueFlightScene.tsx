@@ -4,14 +4,16 @@ import { PhoneSceneCamera } from '@/field/PhoneSceneCamera';
 import type { CapturePhoneFrame } from './phone-remote';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoundedBox, useTexture } from '@react-three/drei';
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { flightStep, type RescueFlight } from '@/rescue/flight';
 import { currentObjective, objectiveIndex } from '@/rescue/mission-engine';
-import { SAMPLE_LOWER_SECONDS } from '@/rescue/objectives';
+import { objectiveTarget, sampleHold, surveyCells } from '@/rescue/objectives';
 import { RescueTerrain } from './RescueTerrain';
 import type { Terrain } from './rescue-landscape';
-import { Riverside } from '@/rescue/rendering/Riverside';
+import { RescueEnvironment } from '@/rescue/rendering/Riverside';
+import { FactoryRoads, OperationalProps } from '@/rescue/rendering/OperationalProps';
+import { MapModel, RescueDrone } from '@/rescue/rendering/RescueModels';
 
 function SampleBottle() {
   return <group><mesh><cylinderGeometry args={[.12,.12,.28,16]}/><meshStandardMaterial color="#93d4d5" metalness={.2} roughness={.22}/></mesh>
@@ -23,26 +25,6 @@ function MedicalCase() {
     <RoundedBox args={[0.36,0.23,0.29]} radius={0.025}><meshStandardMaterial color="#d24832"/></RoundedBox>
     <mesh position-y={0.117}><boxGeometry args={[0.19,0.006,0.05]}/><meshStandardMaterial color="white"/></mesh>
     <mesh position-y={0.118}><boxGeometry args={[0.05,0.006,0.18]}/><meshStandardMaterial color="white"/></mesh>
-  </group>;
-}
-
-function Airframe() {
-  return <group position-y={0.52}>
-    <RoundedBox args={[0.57, 0.31, 0.94]} radius={0.09} castShadow><meshStandardMaterial color="#e4e2d7" roughness={0.45}/></RoundedBox>
-    <RoundedBox args={[0.41, 0.12, 0.65]} position-y={0.18} radius={0.035}><meshStandardMaterial color="#df541d"/></RoundedBox>
-    {[-1,1].map(side => <group key={side} position-x={side * 0.34}>
-      <mesh castShadow position-y={-0.46} rotation-x={Math.PI/2}><capsuleGeometry args={[0.055,0.85,4,12]}/><meshStandardMaterial color="#262c2e"/></mesh>
-      {[-0.3,0.3].map(z => <mesh key={z} position={[0,-0.27,z]} rotation-z={side*0.18}><cylinderGeometry args={[0.031,0.038,0.38,10]}/><meshStandardMaterial color="#454b4d"/></mesh>)}
-    </group>)}
-    <mesh position={[0,-0.21,-0.39]}><sphereGeometry args={[0.145,24,16]}/><meshStandardMaterial color="#404a50"/></mesh>
-    <mesh position={[0,-0.22,-0.51]} rotation-x={Math.PI/2}><cylinderGeometry args={[0.076,0.076,0.07,24]}/><meshStandardMaterial color="#132f39" metalness={0.6} roughness={0.14}/></mesh>
-    {Array.from({length:6}, (_,i) => <group key={i} rotation-y={(i+0.5)*Math.PI/3}>
-      <mesh castShadow position-z={0.48} rotation-x={Math.PI/2}><cylinderGeometry args={[0.047,0.06,0.88,12]}/><meshStandardMaterial color="#30383a"/></mesh>
-      <mesh castShadow position={[0,0.04,0.88]}><cylinderGeometry args={[0.085,0.073,0.15,20]}/><meshStandardMaterial color="#60696c" metalness={0.55}/></mesh>
-      <group name={'rotor'+i} position={[0,0.14,0.88]}>
-        {[-1,1].map(side=><mesh key={side} position-x={side*0.19} rotation-z={side*0.04} scale={[0.24,0.011,0.047]}><sphereGeometry args={[1,12,6]}/><meshStandardMaterial color="#252a2a"/></mesh>)}
-      </group>
-    </group>)}
   </group>;
 }
 
@@ -107,10 +89,19 @@ function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void})
   const { scenario, terrain } = flight.current;
   const stations = scenario.objectives;
   const stage = objectiveIndex(flight.current);
+  const current = currentObjective(flight.current);
+  const mapId = scenario.map.id;
+  const mapAsset = scenario.map.asset;
   const waterMission = stations.some(step => step.kind === 'collect_sample');
   const { spawn } = scenario.map;
   const drone=useRef<THREE.Group>(null), marker=useRef<THREE.Group>(null);
   const cameraGoal=useMemo(()=>new THREE.Vector3(),[]);
+  const photoCamera=useMemo(()=>new THREE.PerspectiveCamera(62,1,.04,500),[]);
+  function gimbalPose(camera: THREE.Camera, f: RescueFlight) {
+    const yaw = THREE.MathUtils.degToRad(f.yaw);
+    camera.position.set(f.x + Math.sin(yaw)*.31,f.h+.3,f.z - Math.cos(yaw)*.31);
+    camera.rotation.set(-THREE.MathUtils.degToRad(f.gimbalPitch),-yaw,0,'YXZ');
+  }
   const shadow=useRef<THREE.Mesh>(null);
   const last=useRef(0);
   useFrame(({camera,clock,gl,scene},delta)=>{
@@ -123,14 +114,20 @@ function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void})
     if(drone.current){
       drone.current.position.set(f.x,f.h+0.03,f.z);
       drone.current.rotation.set(f.phase==='flight'?-f.dynamics.pitch:0,yaw,f.phase==='flight'?-f.dynamics.roll:0,'YXZ');
-      for(let i=0;i<6;i++){const rotor=drone.current.getObjectByName('rotor'+i);if(rotor)rotor.rotation.y+=dt*f.spin*58*(i%2?1:-1);}
     }
-    const target = currentObjective(f).position;
+    const target = objectiveTarget(f, currentObjective(f));
     marker.current?.position.set(target.x,f.terrain.surfaceAt(target.x,target.z) + .04,target.z);
-    cameraGoal.set(f.x+5*Math.sin(yaw),f.h+2.8,f.z+5*Math.cos(yaw));
-    camera.position.lerp(cameraGoal,1-Math.exp(-dt*5)); camera.lookAt(f.x,f.h+0.6,f.z);
+    if (f.surveyCamera) gimbalPose(camera, f);
+    else {
+      cameraGoal.set(f.x+6.6*Math.sin(yaw),f.h+4.1,f.z+6.6*Math.cos(yaw));
+      camera.position.lerp(cameraGoal,1-Math.exp(-dt*5));
+      camera.lookAt(f.x-5*Math.sin(yaw), f.h+.68, f.z-5*Math.cos(yaw));
+    }
     if(f.pendingPhoto){
-      gl.render(scene,camera);
+      photoCamera.aspect = gl.domElement.width / gl.domElement.height;
+      photoCamera.updateProjectionMatrix();
+      gimbalPose(photoCamera, f);
+      gl.render(scene,photoCamera);
       const thumb=document.createElement('canvas');
       thumb.width=480;thumb.height=Math.max(1,Math.round(480*gl.domElement.height/gl.domElement.width));
       thumb.getContext('2d')?.drawImage(gl.domElement,0,0,thumb.width,thumb.height);
@@ -140,10 +137,10 @@ function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void})
     if(clock.elapsedTime-last.current>0.16){last.current=clock.elapsedTime;report();}
   });
   const cableLength = Math.max(0, flight.current.h - terrain.waterLevel) *
-    Math.min(1, flight.current.transfer / SAMPLE_LOWER_SECONDS);
+    Math.min(1, flight.current.transfer / sampleHold(current));
   return <>
     {terrain.heightfield
-      ? <Riverside terrain={terrain} field={terrain.heightfield} flight={flight} />
+      ? <RescueEnvironment terrain={terrain} field={terrain.heightfield} flight={flight} />
       : <LegacySurface spawn={spawn} />}
     {stations.map(({position:{x,z},kind,radius},i) => {
       const floor = terrain.surfaceAt(x, z);
@@ -157,10 +154,18 @@ function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void})
       {kind==='drop_off' && stage>i && <group position={[2.5,0.15,0]}>{waterMission?<SampleBottle/>:<MedicalCase/>}</group>}
     </group>;
     })}
-    <RescueTerrain terrain={terrain}/>
+    <RescueTerrain terrain={terrain} />
+    <FactoryRoads flight={flight.current} />
+    <OperationalProps flight={flight.current} />
+    {mapAsset && <Suspense fallback={null}><MapModel key={mapId} url={mapAsset}/></Suspense>}
+    {current.kind === 'survey_grid' && surveyCells(current).map(({x,z},i) => <mesh key={i}
+      position={[x,terrain.surfaceAt(x,z)+.052,z]} rotation-x={-Math.PI/2}>
+      <ringGeometry args={[.71,.84,18]} />
+      <meshBasicMaterial color={i < flight.current.gridCells.length ? '#8fba83' : '#e3c487'} depthWrite={false}/>
+    </mesh>)}
     <group ref={marker}><mesh position-y={4.8}><octahedronGeometry args={[0.65]}/><meshBasicMaterial color="#ffba38"/></mesh></group>
     {!terrain.heightfield && <mesh ref={shadow} rotation-x={-Math.PI/2}><circleGeometry args={[0.68,32]}/><meshBasicMaterial color="#262823" transparent opacity={0.2} depthWrite={false}/></mesh>}
-    <group ref={drone}><Airframe/>
+    <group ref={drone}><Suspense fallback={null}><RescueDrone flight={flight}/></Suspense>
     {waterMission && (flight.current.carrying || flight.current.bottleDown && flight.current.transfer>0) && <group position-y={flight.current.carrying?0.12:-cableLength + .17}>
       <SampleBottle/>
       {!flight.current.carrying && <mesh position-y={cableLength / 2}><cylinderGeometry args={[.009,.009,Math.max(.02,cableLength),5]}/><meshStandardMaterial color="#cec5ab"/></mesh>}
@@ -172,7 +177,7 @@ export default function RescueFlightScene(props:{flight:RefObject<RescueFlight>;
   return <Canvas shadows="percentage" camera={{position:[0,2.8,5],near:0.05,far:500,fov:55}} dpr={[1,1.6]} fallback={<p>ต้องเปิด WebGL เพื่อแสดงสนามบิน</p>}><World {...props}/>
     {props.capturePhone && <PhoneSceneCamera capture={props.capturePhone} scale={3} pose={() => {
       const f = props.flight.current;
-      return { x: f.x, y: f.h + .52, z: f.z, yaw: f.yaw, pitch: f.dynamics.pitch * 180 / Math.PI, roll: f.dynamics.roll * 180 / Math.PI };
+      return { x: f.x, y: f.h + .52, z: f.z, yaw: f.yaw, pitch: f.gimbalPitch - 7, roll: f.dynamics.roll * 180 / Math.PI };
     }} />}
   </Canvas>;
 }

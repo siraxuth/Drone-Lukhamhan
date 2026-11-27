@@ -1,0 +1,62 @@
+{
+  "id": "coast-water-sample",
+  "mapId": "coast",
+  "order": 22,
+  "type": "sample",
+  "title": "เก็บตัวอย่างน้ำหน้าอ่าว",
+  "briefing": "บินต่ำเหนือทุ่น เก็บน้ำค้าง 6 วินาที แล้วนำขวดกลับจุดตรวจบนฝั่ง",
+  "conditions": "morning",
+  "objectives": [
+    {
+      "kind": "collect_sample",
+      "label": "เก็บน้ำข้างทุ่นหน้าอ่าว",
+      "target": "poi:sample-buoy",
+      "radius": 2.6,
+      "altitude": [
+        1.2,
+        3
+      ],
+      "key": 8,
+      "hold": 6
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งตัวอย่างให้จุดตรวจ",
+      "target": "poi:lab",
+      "radius": 2.6,
+      "altitude": [
+        1.5,
+        3.5
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

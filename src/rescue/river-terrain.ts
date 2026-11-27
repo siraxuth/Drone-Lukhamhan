@@ -17,7 +17,7 @@ function smooth(min: number, max: number, value: number) {
   return t * t * (3 - 2 * t);
 }
 
-function sampleHeightfield(bounds: RescueMap['bounds'], height: (x: number, z: number) => number): Heightfield {
+export function sampleHeightfield(bounds: RescueMap['bounds'], height: (x: number, z: number) => number): Heightfield {
   const step = 2;
   const margin = 26;
   const startX = bounds.minX - margin;

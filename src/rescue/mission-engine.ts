@@ -1,8 +1,9 @@
 import type { RescueFlight } from './flight';
 import { keyActions } from './keys';
-import { objectives } from './objectives';
+import { objectives, objectiveTarget } from './objectives';
+import type { MissionFailure } from './content';
+export type { MissionFailure } from './content';
 
-export type MissionFailure = 'signal_lost';
 export type MissionState =
   | { status: 'idle' }
   | { status: 'briefing' }
@@ -35,8 +36,12 @@ export function currentObjective(flight: RescueFlight) {
   return steps[Math.min(objectiveIndex(flight), steps.length - 1)];
 }
 
-function advance(flight: RescueFlight) {
+function advance(flight: RescueFlight, quality: number) {
   if (flight.mission.status !== 'active') return;
+  flight.accuracy.push(quality);
+  flight.holdTime = 0;
+  flight.surveyCamera = false;
+  flight.gridCells.length = 0;
   const next = flight.mission.objectiveIndex + 1;
   flight.mission = next === flight.scenario.objectives.length
     ? { status: 'success' }
@@ -45,8 +50,9 @@ function advance(flight: RescueFlight) {
 
 export function approach(flight: RescueFlight) {
   const step = currentObjective(flight);
-  const dx = step.position.x - flight.x;
-  const dz = step.position.z - flight.z;
+  const target = objectiveTarget(flight, step);
+  const dx = target.x - flight.x;
+  const dz = target.z - flight.z;
   const distance = Math.hypot(dx, dz);
   const angle = Math.atan2(dx, -dz) * 180 / Math.PI - flight.yaw;
   const turn = ((angle % 360 + 540) % 360) - 180;
@@ -61,7 +67,7 @@ export function approach(flight: RescueFlight) {
 export function expectedKey(flight: RescueFlight) {
   if (flight.mission.status === 'success' || flight.mission.status === 'fail') return undefined;
   const step = currentObjective(flight);
-  return objectives[step.kind].key?.(flight, step) ?? step.key;
+  return objectives[step.kind].key?.(flight) ?? step.key;
 }
 
 export function pressMissionKey(flight: RescueFlight, key: number) {
@@ -69,27 +75,33 @@ export function pressMissionKey(flight: RescueFlight, key: number) {
   const step = currentObjective(flight);
   const expected = expectedKey(flight);
   if (!expected) return '';
-  if (key !== expected) return `จุดนี้ใช้ K${expected} · ${keyActions[expected]}`;
+  const plugin = objectives[step.kind];
+  if (key !== expected && !plugin.keys?.some(option => option === key)) return `จุดนี้ใช้ K${expected} · ${keyActions[expected]}`;
   const { distance, steady, requiresSteady, altitude } = approach(flight);
   if (distance > step.radius) return `เข้าใกล้เครื่องหมายให้เหลือไม่เกิน ${step.radius} เมตร แล้วกดอีกครั้ง`;
   const [min, max] = step.altitude;
   if (altitude < min || altitude > max) return `ปรับความสูงให้อยู่ที่ ${min}–${max} ม. แล้วกดอีกครั้ง`;
   if (requiresSteady && !steady) return 'ผ่อนก้านให้โดรนหยุดเคลื่อน แล้วกดอีกครั้ง';
 
-  const result = objectives[step.kind].press?.(flight, step);
+  const result = plugin.press?.(flight, step, key);
   if (result?.complete === false) return result.message ?? '';
-  advance(flight);
+  advance(flight, result?.quality ?? Math.round(100 - 22 * distance / step.radius));
   return `✓ ${step.label}แล้ว`;
 }
 
 export function tickObjective(flight: RescueFlight, seconds: number) {
   if (flight.mission.status !== 'active') return;
-  const plugin = objectives[currentObjective(flight).kind];
-  if (plugin.tick) plugin.tick(flight, seconds, approach(flight).ready);
+  const step = currentObjective(flight);
+  const result = objectives[step.kind].tick?.(flight, step, seconds, approach(flight).ready);
+  if (result?.complete) advance(flight, result.quality ?? 100);
 }
 
 export function completeTouchdown(flight: RescueFlight) {
   if (flight.mission.status !== 'active') return;
   const step = currentObjective(flight);
-  if (objectives[step.kind].touchdown?.(approach(flight).distance, step)) advance(flight);
+  if (step.kind !== 'return_and_land') return;
+  const { distance } = approach(flight);
+  if (distance <= step.radius && flight.touchdownSpeed <= (step.maxSpeed ?? Infinity)) {
+    advance(flight, Math.round(100 - distance / step.radius * 25));
+  }
 }

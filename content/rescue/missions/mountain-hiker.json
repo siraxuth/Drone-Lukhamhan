@@ -1,0 +1,58 @@
+{
+  "id": "mountain-hiker",
+  "mapId": "mountain",
+  "order": 16,
+  "type": "search",
+  "title": "ค้นหาคนเดินป่าในหมอก",
+  "briefing": "เปิดกล้องแล้วกวาดตามแนวลาน มองหาคนใส่เสื้อสีส้มเมื่ออยู่ในระยะมองเห็น",
+  "conditions": "mist",
+  "objectives": [
+    {
+      "kind": "find_target",
+      "label": "สแกนลานพักบนเขา",
+      "target": "poi:east-lookout",
+      "radius": 3.4,
+      "altitude": [
+        7,
+        12
+      ],
+      "key": 4,
+      "subject": "poi:hiker",
+      "subjectHeight": 1.6,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

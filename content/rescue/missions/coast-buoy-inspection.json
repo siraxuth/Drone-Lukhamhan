@@ -1,0 +1,58 @@
+{
+  "id": "coast-buoy-inspection",
+  "mapId": "coast",
+  "order": 24,
+  "type": "inspect",
+  "title": "ตรวจทุ่นเขตเรือเล็ก",
+  "briefing": "ถ่ายด้านบนของทุ่นให้เห็นแถบสีและจุดยึดสาย หลังตรวจเสร็จกลับเข้าฝั่ง",
+  "conditions": "morning",
+  "objectives": [
+    {
+      "kind": "inspect_photo",
+      "label": "ถ่ายหัวทุ่นจากฝั่ง",
+      "target": "poi:patrol-lookout",
+      "radius": 3.4,
+      "altitude": [
+        7,
+        13
+      ],
+      "key": 4,
+      "subject": "poi:marker-buoy",
+      "subjectHeight": 1.15,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

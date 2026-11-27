@@ -4,38 +4,48 @@
   "order": 14,
   "type": "deliver",
   "title": "ส่งแผนที่ให้ทีมเรือ",
-  "briefing": "ทีมเรือต้องใช้แผนที่ฉบับใหม่ รับแผนที่แล้วแจ้งพิกัดจุดจอดก่อนส่งให้คนประจำท่า",
+  "briefing": "รับซองแผนที่แล้วสังเกตเรือก่อนส่งให้เจ้าหน้าที่ที่หัวท่าบนฝั่ง",
+  "conditions": "clear",
   "objectives": [
     {
       "kind": "pick_up",
       "label": "รับแผนที่จากศูนย์",
       "target": "poi:map-depot",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
+      "key": 2,
+      "massKg": 0.5
     },
     {
-      "kind": "observe",
-      "label": "ยืนยันจุดจอดเรือ",
-      "target": "poi:mooring",
-      "radius": 3,
+      "kind": "find_target",
+      "label": "ยืนยันเรือก่อนส่งที่หัวท่า",
+      "target": "poi:mooring-view",
+      "radius": 3.4,
       "altitude": [
-        9,
+        7,
         13
       ],
-      "key": 10
+      "key": 4,
+      "subject": "poi:boat-visual",
+      "subjectHeight": 0.7,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
     },
     {
       "kind": "drop_off",
-      "label": "ส่งแผนที่ให้คนประจำท่า",
+      "label": "ส่งแผนที่ให้ทีมประจำท่า",
       "target": "poi:dock-crew",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
@@ -47,7 +57,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 20
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

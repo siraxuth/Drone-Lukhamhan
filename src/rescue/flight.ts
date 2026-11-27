@@ -21,7 +21,11 @@ export function newFlight(scenario: RescueScenario) {
     vx: 0, vz: 0, vh: 0, contact: 0, elapsed: 0, spin: 0,
     stick: NEUTRAL_STICK, dynamics: radioDynamics(),
     armSince: null as number | null, landingSince: null as number | null, controlsReleased: false,
-    carrying: false, bottleDown: false, transfer: 0,
+    carrying: false, payloadKg: 0, bottleDown: false, transfer: 0,
+    missionTime: 0, batteryPct: 100, touchdownSpeed: 0, gimbalPitch: 35, surveyCamera: false,
+    gridCells: [] as number[], holdTime: 0, hazardMistakes: 0, accuracy: [] as number[],
+    readings: [] as { time: number; label: string; value: number; unit: string }[],
+    hazards: [] as { label: string; hazard: 'flooded' | 'dead_end' | 'clear' }[],
     photos: [] as { label: string; image: string }[], pendingPhoto: '', report: '',
   };
 }
@@ -35,6 +39,7 @@ export function prepareFlight(scenario: RescueScenario) {
 }
 
 function beginLanding(flight: RescueFlight) {
+  flight.touchdownSpeed = Math.hypot(flight.vx * 5, flight.vz * 5);
   flight.phase = 'landing';
   flight.stick = NEUTRAL_STICK;
   flight.transfer = 0;
@@ -91,6 +96,18 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 export function flightStep(flight: RescueFlight, delta: number, now: number) {
   const dt = Math.min(delta, 0.05);
+  if (flight.mission.status === 'active') {
+    const { constraints } = flight.scenario.mission;
+    flight.missionTime += dt;
+    if (flight.phase !== 'ground') {
+      const demand = Math.abs(flight.stick.up) + .5 * Math.hypot(flight.stick.right, flight.stick.forward);
+      flight.batteryPct = Math.max(0, flight.batteryPct - dt * (.125 + demand * .075 + flight.payloadKg * .042));
+    }
+    if (flight.batteryPct <= 0) failMission(flight, 'battery_empty');
+    else if (constraints && flight.batteryPct < constraints.minBatteryPct) failMission(flight, 'low_battery');
+    if (constraints && flight.missionTime >= constraints.timeLimit) failMission(flight, 'timeout');
+  }
+  if (flight.mission.status === 'fail' && (flight.phase === 'flight' || flight.phase === 'launch')) beginLanding(flight);
   if (flight.phase === 'launch') {
     flight.elapsed += dt;
     flight.spin = Math.min(1, flight.elapsed / 3);
@@ -101,10 +118,17 @@ export function flightStep(flight: RescueFlight, delta: number, now: number) {
     const { terrain } = flight;
     const floor = terrain.surfaceAt(flight.x, flight.z);
     const { minX, maxX, minZ, maxZ, maxAltitude } = flight.scenario.map.bounds;
+    const payload = 1 / (1 + flight.payloadKg * .19);
+    const stick = {
+      forward: flight.stick.forward * payload, right: flight.stick.right * payload,
+      yaw: flight.stick.yaw, up: flight.stick.up > 0 ? flight.stick.up * payload : flight.stick.up,
+    };
     const velocity = stepRadio(
-      flight.dynamics, flight.stick, flight.yaw, { x: flight.vx, y: flight.vz, z: flight.vh },
-      dt, 1, 'easy', 100, (flight.h - floor) * 100, now, 0,
+      flight.dynamics, stick, flight.yaw, { x: flight.vx, y: flight.vz, z: flight.vh },
+      dt, 1, 'easy', flight.batteryPct, (flight.h - floor) * 100, now, 0,
     );
+    velocity.x += flight.scenario.map.wind.x * .035 * dt;
+    velocity.y += flight.scenario.map.wind.z * .035 * dt;
     flight.vx = velocity.x;
     flight.vz = velocity.y;
     flight.vh = velocity.z;
@@ -113,13 +137,15 @@ export function flightStep(flight: RescueFlight, delta: number, now: number) {
     const z = clamp(flight.z + velocity.y * dt * 5, minZ, maxZ);
     const h = clamp(flight.h + velocity.z * dt * 3, floor + 0.25, maxAltitude);
     flight.contact = Math.max(0, flight.contact - dt);
-    if (blocked(terrain, flight.x, flight.z, h)) {
+    const verticalCollision = blocked(terrain, flight.x, flight.z, h);
+    if (verticalCollision) {
       flight.vh = 0;
       flight.contact = 1;
     } else {
       flight.h = h;
     }
-    if (flight.h < terrain.surfaceAt(x, z) + 0.25 || blocked(terrain, x, z, flight.h)) {
+    const horizontalCollision = flight.h < terrain.surfaceAt(x, z) + .25 || blocked(terrain, x, z, flight.h);
+    if (horizontalCollision) {
       flight.vx = 0;
       flight.vz = 0;
       flight.contact = 1;
@@ -127,6 +153,9 @@ export function flightStep(flight: RescueFlight, delta: number, now: number) {
       flight.x = x;
       flight.z = z;
     }
+    if (flight.scenario.map.noFlyZones.some(zone => flight.x > zone.minX && flight.x < zone.maxX &&
+      flight.z > zone.minZ && flight.z < zone.maxZ && flight.h < zone.ceiling)) failMission(flight, 'enter_no_fly');
+    if ((horizontalCollision || verticalCollision) && Math.hypot(velocity.x, velocity.y) * 5 > 5.1) failMission(flight, 'crash');
     tickObjective(flight, dt);
   } else if (flight.phase === 'landing') {
     const surface = flight.terrain.surfaceAt(flight.x, flight.z);

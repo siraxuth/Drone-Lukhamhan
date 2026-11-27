@@ -4,8 +4,9 @@ import { resolveScenario } from '../src/rescue/content';
 import { applyStick, disconnectRemote, newFlight, prepareFlight, flightStep, type RescueFlight } from '../src/rescue/flight';
 import { loadRescueContent } from '../src/rescue/load-content';
 import { completeTouchdown, currentObjective, expectedKey, objectiveIndex, openBriefing, pressMissionKey, startMission, tickObjective } from '../src/rescue/mission-engine';
-import { SAMPLE_LOWER_SECONDS } from '../src/rescue/objectives';
+import { sampleHold, surveyCells } from '../src/rescue/objectives';
 import { NEUTRAL_STICK } from '../src/flight/radio-physics';
+import { flyMission, objectivePosition } from '../tools/rescue/flight-bot';
 import { blocked, makeLandscape } from '../src/flight/rescue-landscape';
 
 const scenarios = loadRescueContent();
@@ -25,30 +26,13 @@ function atObjective(flight: RescueFlight) {
   Object.assign(flight, position, { h: surface + (altitude[0] + altitude[1]) / 2, vx: 0, vz: 0, vh: 0 });
 }
 
-test('loads all 15 migrated missions and drives every objective through the mission rules', () => {
-  const migrated = scenarios.slice(0, 15);
-  assert.deepEqual(migrated.map(({ mission }) => mission.order), Array.from({ length: 15 }, (_, i) => i + 1));
-  for (const { mission, map, objectives } of migrated) {
-    const flight = airborne(mission.id);
-    for (const objective of objectives) {
-      assert.equal(currentObjective(flight), objective);
-      atObjective(flight);
-      if (objective.kind === 'return_and_land') {
-        assert.equal(objective.position, map.spawn);
-        flight.phase = 'landing';
-        flight.h = 0;
-        flightStep(flight, 0.05, 0);
-      } else {
-        assert.notEqual(pressMissionKey(flight, objective.key), '');
-        if (objective.kind === 'collect_sample') {
-          tickObjective(flight, SAMPLE_LOWER_SECONDS);
-          pressMissionKey(flight, 9);
-        }
-      }
-    }
-    assert.deepEqual(flight.mission.status, 'success');
-    assert.deepEqual(flight.phase, 'ground');
-    assert.equal(flight.carrying, false);
+test('flies all published missions through the same stick inputs and physics as the player', () => {
+  assert.equal(scenarios.length, 24);
+  assert.equal(new Set(scenarios.map(({ map }) => map.id)).size, 4);
+  assert.equal(new Set(scenarios.map(({ mission }) => mission.type)).size, 9);
+  for (const scenario of scenarios) {
+    const result = flyMission(scenario);
+    assert.equal(result.ok, true, `${scenario.mission.id}: ${result.ok ? '' : result.error}`);
   }
 });
 
@@ -80,10 +64,10 @@ test('requires briefing and the arm gesture before entering the active state', (
 test('checks key, radius, altitude and hover before picking up cargo', () => {
   const flight = airborne('river-first-aid');
   assert.ok(pressMissionKey(flight, 3).includes('K2'));
-  assert.ok(pressMissionKey(flight, 2).includes('3 เมตร'));
+  assert.ok(pressMissionKey(flight, 2).includes('2.6 เมตร'));
   atObjective(flight);
   flight.h = 5;
-  assert.ok(pressMissionKey(flight, 2).includes('1.5–3'));
+  assert.ok(pressMissionKey(flight, 2).includes('1.5–3.5'));
   atObjective(flight);
   flight.vz = 1;
   assert.ok(pressMissionKey(flight, 2).includes('หยุดเคลื่อน'));
@@ -96,45 +80,63 @@ test('checks key, radius, altitude and hover before picking up cargo', () => {
   assert.equal(flight.carrying, false);
 });
 
-test('a waypoint accepts forward speed and observe retains photo and report actions', () => {
-  const route = airborne('village-kitchen-access');
-  atObjective(route);
-  route.vx = 1;
-  assert.ok(pressMissionKey(route, 5).startsWith('✓'));
-  const photoLabel = currentObjective(route).label;
-  atObjective(route);
-  pressMissionKey(route, 4);
-  assert.equal(route.pendingPhoto, photoLabel);
+test('a camera objective rejects an off-axis photo and accepts the correctly framed subject', () => {
+  for (const id of ['river-missing-boat', 'river-bridge-inspection']) {
+    const flight = airborne(id);
+    const objective = currentObjective(flight);
+    const goal = objectivePosition(flight, objective);
+    Object.assign(flight, { x: goal.x, z: goal.z, h: goal.h, yaw: (goal.yaw ?? 0) + 90, gimbalPitch: goal.pitch });
+    assert.ok(pressMissionKey(flight, 4).includes('จัดเป้า'));
+    assert.equal(objectiveIndex(flight), 0);
+    flight.yaw = goal.yaw ?? 0;
+    assert.ok(pressMissionKey(flight, 4).startsWith('✓'));
+    assert.equal(flight.pendingPhoto, objective.label);
+  }
+});
 
-  const search = airborne('river-missing-boat');
-  atObjective(search);
-  pressMissionKey(search, 4);
-  atObjective(search);
-  pressMissionKey(search, 10);
-  assert.ok(search.report.includes(`X ${search.x.toFixed(1)} ม. / Z ${search.z.toFixed(1)} ม.`));
+test('legacy waypoints accept forward speed and observe retains the map-report action', () => {
+  const { map, mission } = scenarios[0];
+  const route = resolveScenario(map, { ...mission, type: 'route', objectives: [
+    { kind: 'pass_waypoint', target: 'poi:medical-cache', label: 'ผ่านจุด', radius: 3, altitude: [5,9], key: 5 },
+    { kind: 'observe', target: 'poi:medical-cache', label: 'ส่งพิกัด', radius: 3, altitude: [5,9], key: 10 },
+    mission.objectives.at(-1)!,
+  ] });
+  const flight = prepareFlight(route);
+  startMission(flight);
+  flight.phase = 'flight';
+  atObjective(flight);
+  flight.vx = 1;
+  assert.ok(pressMissionKey(flight, 5).startsWith('✓'));
+  atObjective(flight);
+  assert.ok(pressMissionKey(flight, 10).startsWith('✓'));
+  assert.ok(flight.report.includes('ส่งพิกัด'));
 });
 
 test('sampling requires K8, a steady hold and then K9', () => {
   const flight = airborne('river-water-sample');
+  const duration = sampleHold(currentObjective(flight));
   atObjective(flight);
   assert.equal(expectedKey(flight), 8);
   pressMissionKey(flight, 8);
   assert.equal(expectedKey(flight), 9);
-  assert.ok(pressMissionKey(flight, 9).includes('รอขวดแตะน้ำ'));
+  assert.ok(pressMissionKey(flight, 9).includes('รอเก็บตัวอย่าง'));
   flight.x += 4;
-  tickObjective(flight, SAMPLE_LOWER_SECONDS);
+  tickObjective(flight, duration);
   assert.equal(expectedKey(flight), 8);
   assert.equal(flight.transfer, 0);
   atObjective(flight);
   pressMissionKey(flight, 8);
-  tickObjective(flight, SAMPLE_LOWER_SECONDS);
+  tickObjective(flight, duration);
   assert.ok(pressMissionKey(flight, 9).startsWith('✓'));
   assert.equal(flight.carrying, true);
   assert.equal(flight.bottleDown, false);
 });
 
 test('landing outside home does not score and signal loss follows the mission policy', () => {
-  const flight = airborne('river-first-aid');
+  const { map, mission } = scenarios[0];
+  const flight = prepareFlight(resolveScenario(map, { ...mission, failConditions: [] }));
+  startMission(flight);
+  flight.phase = 'flight';
   for (const key of [2, 3]) {
     atObjective(flight);
     pressMissionKey(flight, key);
@@ -145,7 +147,6 @@ test('landing outside home does not score and signal loss follows the mission po
   assert.deepEqual(flight.phase, 'landing');
   assert.deepEqual(flight.mission.status, 'active');
 
-  const { mission, map } = scenarios[0];
   const strict = prepareFlight(resolveScenario(map, { ...mission, failConditions: ['signal_lost'] }));
   startMission(strict);
   strict.phase = 'flight';
@@ -221,4 +222,61 @@ test('flight stops at rising ground and a landing ends at the sampled surface', 
   flightStep(flight, .05, 200);
   assert.equal(flight.h, surface);
   assert.deepEqual(flight.phase, 'ground');
+});
+
+
+test('grid coverage advances by visited cell and reporting rejects a wrong classification', () => {
+  const survey = airborne('forest-three-altitudes');
+  const step = currentObjective(survey);
+  assert.equal(step.kind, 'survey_grid');
+  for (const point of surveyCells(step)) {
+    Object.assign(survey, point, { h: survey.terrain.surfaceAt(point.x,point.z)+10 });
+    tickObjective(survey,.05);
+  }
+  assert.equal(objectiveIndex(survey),1);
+
+  const route = airborne('village-evacuation-route');
+  atObjective(route);
+  assert.ok(pressMissionKey(route,6).includes('ลองมอง'));
+  assert.equal(route.hazardMistakes,1);
+  assert.ok(pressMissionKey(route,8).startsWith('✓'));
+});
+
+test('relay loses hold time on interruption and monitoring enforces the sampling cadence', () => {
+  const relay = airborne('forest-field-radio');
+  const target = objectivePosition(relay,currentObjective(relay));
+  Object.assign(relay,target);
+  tickObjective(relay,3);
+  assert.equal(relay.holdTime,3);
+  relay.x += 15;
+  tickObjective(relay,1);
+  assert.equal(relay.holdTime,0);
+  Object.assign(relay,target);
+  tickObjective(relay,9);
+  assert.equal(objectiveIndex(relay),1);
+
+  const monitor = airborne('river-water-level');
+  atObjective(monitor);
+  assert.ok(pressMissionKey(monitor,6).startsWith('✓'));
+  atObjective(monitor);
+  assert.ok(pressMissionKey(monitor,6).includes('รอรอบอ่านค่า'));
+  monitor.missionTime += 13;
+  assert.ok(pressMissionKey(monitor,6).startsWith('✓'));
+  assert.equal(monitor.readings.length,2);
+});
+
+test('mission failure enforces deadlines, charge and restricted airspace', () => {
+  const timeout = airborne('river-first-aid');
+  timeout.missionTime = timeout.scenario.mission.constraints!.timeLimit;
+  flightStep(timeout,.05,100);
+  assert.deepEqual(timeout.mission,{ status:'fail', objectiveIndex:0, reason:'timeout' });
+  const battery = airborne('river-first-aid');
+  battery.batteryPct = 1;
+  flightStep(battery,.05,100);
+  assert.deepEqual(battery.mission,{ status:'fail', objectiveIndex:0, reason:'low_battery' });
+  const industry = airborne('industry-grid-survey');
+  const zone = industry.scenario.map.noFlyZones[0];
+  Object.assign(industry,{ x:(zone.minX+zone.maxX)/2, z:(zone.minZ+zone.maxZ)/2,h:3 });
+  flightStep(industry,.05,100);
+  assert.deepEqual(industry.mission,{ status:'fail', objectiveIndex:0, reason:'enter_no_fly' });
 });

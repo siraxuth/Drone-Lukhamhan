@@ -1,0 +1,74 @@
+{
+  "id": "coast-safe-route",
+  "mapId": "coast",
+  "order": 23,
+  "type": "evacuate-route",
+  "title": "ตรวจทางอพยพเลียบอ่าว",
+  "briefing": "ดูว่าทางเลียบหาดถูกน้ำตัดขาดตรงไหน และยืนยันทางขึ้นสู่พื้นสูงก่อนส่งรายงาน",
+  "conditions": "morning",
+  "objectives": [
+    {
+      "kind": "mark_hazard",
+      "label": "ตรวจทางเลียบหาด",
+      "target": "poi:washed-out-track",
+      "radius": 2.6,
+      "altitude": [
+        5,
+        12
+      ],
+      "key": 7,
+      "hazard": "flooded"
+    },
+    {
+      "kind": "mark_hazard",
+      "label": "ตรวจทางขึ้นฝั่ง",
+      "target": "poi:safe-path",
+      "radius": 2.6,
+      "altitude": [
+        5,
+        12
+      ],
+      "key": 7,
+      "hazard": "clear"
+    },
+    {
+      "kind": "send_report",
+      "label": "ส่งรายงานเส้นทางให้ศูนย์",
+      "target": "poi:report-pad",
+      "radius": 2.6,
+      "altitude": [
+        3,
+        9
+      ],
+      "key": 10
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

@@ -1,41 +1,32 @@
 {
   "id": "forest-night-battery",
-  "mapId": "forest-night-battery-layout",
+  "mapId": "mountain",
   "order": 9,
   "type": "deliver",
-  "title": "แบตเตอรี่ผลัดดึก",
-  "briefing": "ทีมสื่อสารต้องมีแบตเตอรี่สำรองสำหรับผลัดดึก รับแบตแล้วบินผ่านจุดนัดพบก่อนส่งให้ทีม",
+  "title": "แบตเตอรี่สำรองบนเขา",
+  "briefing": "ขนแบตเตอรี่จากคลังไปยังลานรับของของทีมสื่อสาร คอยแก้ลมช่วงข้ามแนวเนิน",
+  "conditions": "mist",
   "objectives": [
     {
       "kind": "pick_up",
-      "label": "รับแบตเตอรี่สำรอง",
-      "target": "poi:battery-depot",
-      "radius": 3,
+      "label": "รับแบตเตอรี่",
+      "target": "poi:battery",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
-    },
-    {
-      "kind": "pass_waypoint",
-      "label": "ผ่านจุดนัดพบ",
-      "target": "poi:rendezvous",
-      "radius": 3,
-      "altitude": [
-        5,
-        10
-      ],
-      "key": 5
+      "key": 2,
+      "massKg": 2.5
     },
     {
       "kind": "drop_off",
-      "label": "ส่งแบตให้ทีมสื่อสาร",
-      "target": "poi:communications-team",
-      "radius": 3,
+      "label": "ส่งแบตเตอรี่ที่ลาน",
+      "target": "poi:landing-clearing",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
@@ -47,7 +38,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 20
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

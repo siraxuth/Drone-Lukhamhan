@@ -5,6 +5,7 @@ import { solidTop, type Terrain } from './rescue-landscape';
 
 function Grove({terrain}:{terrain:Terrain}){
   const trunks=useRef<T.InstancedMesh>(null), crowns=useRef<T.InstancedMesh>(null);
+  const pine = terrain.style === 'mountain';
   const trees=useMemo(()=>terrain.solids.filter(o=>o.kind==='tree'),[terrain]);
   useLayoutEffect(()=>{
     if(!trunks.current||!crowns.current)return;
@@ -14,18 +15,20 @@ function Grove({terrain}:{terrain:Terrain}){
       node.rotation.set(0,i,0);node.position.set(s.x,ground+s.height*0.32,s.z);node.scale.set(s.radius*0.115,s.height*0.64,s.radius*0.115);node.updateMatrix();trunks.current!.setMatrixAt(i,node.matrix);
       for(let j=0;j<3;j++){
         const theta=i+j*2.1,r=s.radius;
-        node.position.set(s.x+Math.cos(theta)*r*0.25,ground+s.height*(0.64+j*0.067),s.z+Math.sin(theta)*r*0.25);
+        node.position.set(s.x+Math.cos(theta)*r*(pine ? .055 : .25),
+          ground+s.height*(pine ? .36+j*.20 : 0.64+j*0.067),s.z+Math.sin(theta)*r*(pine ? .055 : .25));
         node.rotation.set(0,theta,0.13*Math.sin(theta));
-        node.scale.set(r*(.85+j*.065),s.height*(0.30-j*0.032),r*.92);
+        node.scale.set(r*(pine ? 1.07-j*.18 : .85+j*.065),
+          s.height*(pine ? .58-j*.09 : .30-j*.032),r*(pine ? 1-j*.17 : .92));
         node.updateMatrix();crowns.current!.setMatrixAt(i*3+j,node.matrix);
         crowns.current!.setColorAt(i*3+j,new T.Color(['#526644','#5e7047','#63784a','#465c44'][(i+j)%4]));
       }
     });
     for(const m of [trunks.current,crowns.current]){m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();}
     if(crowns.current.instanceColor)crowns.current.instanceColor.needsUpdate=true;
-  },[trees,terrain]);
+  },[trees,terrain,pine]);
   return <><instancedMesh ref={trunks} castShadow={Boolean(terrain.heightfield)} args={[undefined,undefined,trees.length]}><cylinderGeometry args={[0.65,1,1,7]}/><meshStandardMaterial color="#675340"/></instancedMesh>
-    <instancedMesh ref={crowns} castShadow={Boolean(terrain.heightfield)} receiveShadow args={[undefined,undefined,trees.length*3]}><icosahedronGeometry args={[1,1]}/><meshStandardMaterial roughness={1}/></instancedMesh></>;
+    <instancedMesh ref={crowns} castShadow={Boolean(terrain.heightfield)} receiveShadow args={[undefined,undefined,trees.length*3]}>{pine ? <coneGeometry args={[1,1,9]} /> : <icosahedronGeometry args={[1,1]}/>}<meshStandardMaterial roughness={1}/></instancedMesh></>;
 }
 
 function River({terrain:t}:{terrain:Terrain}){
@@ -166,18 +169,50 @@ function Bridge({ bridge }: { bridge: NonNullable<Terrain['bridge']> }) {
   </group>;
 }
 
+function Tower({ radius, height }: { radius: number; height: number }) {
+  return <>
+    <mesh position-y={height/2} castShadow><cylinderGeometry args={[.19,.31,height,8]} />
+      <meshStandardMaterial color="#6e7979" metalness={.55} roughness={.38} /></mesh>
+    {[.66,.82].map(fraction => <mesh key={fraction} position-y={height*fraction} castShadow>
+      <boxGeometry args={[radius*1.85,.13,.16]}/><meshStandardMaterial color="#5a6b70" metalness={.51}/>
+    </mesh>)}
+    <mesh position-y={height+.04}><sphereGeometry args={[.16,10,8]}/><meshStandardMaterial color="#aa6249"
+      emissive="#c9452e" emissiveIntensity={.46}/></mesh>
+  </>;
+}
+
+function Warehouse({ radius, height }: { radius: number; height: number }) {
+  return <>
+    <mesh position-y={height*.46} castShadow receiveShadow>
+      <boxGeometry args={[radius*1.46,height*.92,radius*1.36]}/>
+      <meshStandardMaterial color="#868e91" roughness={.83} metalness={.12}/>
+    </mesh>
+    <mesh position-y={height*.95} castShadow receiveShadow>
+      <boxGeometry args={[radius*1.53,height*.10,radius*1.44]}/>
+      <meshStandardMaterial color="#58636c" roughness={.72} metalness={.26}/>
+    </mesh>
+    <mesh position={[0,height*.33,radius*.685]}>
+      <boxGeometry args={[radius*.68,height*.53,.09]}/><meshStandardMaterial color="#3a4c54" roughness={.73}/>
+    </mesh>
+    <mesh position={[0,height*.70,radius*.686]}>
+      <boxGeometry args={[radius*1.12,.22,.075]}/><meshStandardMaterial color="#ae8654" roughness={.73}/>
+    </mesh>
+  </>;
+}
+
 export function RescueTerrain({ terrain }: { terrain: Terrain }) {
   const { boats, docks, bridge, heightfield, waterLevel } = terrain;
   return <>
     <Grove terrain={terrain} />
-    {heightfield ? <Reeds terrain={terrain} /> : terrain.water && <River terrain={terrain}/>}
+    {terrain.water && (heightfield ? <Reeds terrain={terrain} /> : <River terrain={terrain}/>)}
     {boats.map(boat => <Boat key={boat.x} boat={boat} water={waterLevel} />)}
     {docks.map(dock => <Dock key={dock.x} dock={dock} water={waterLevel} />)}
     {terrain.solids.filter(s => s.kind !== 'tree').map((s,i) => {
       const base = terrain.heightAt(s.x,s.z);
       const height = solidTop(terrain,s) - base;
       return <group key={i} position={[s.x,base,s.z]}>
-        {s.kind === 'pier'
+        {s.kind === 'tower' ? <Tower radius={s.radius} height={height} /> : s.kind === 'warehouse'
+          ? <Warehouse radius={s.radius} height={height} /> : s.kind === 'pier'
           ? <mesh position-y={height/2} castShadow receiveShadow><cylinderGeometry args={[s.radius,s.radius*1.1,height,10]}/><meshStandardMaterial color="#85847a" roughness={.92}/></mesh>
           : <>
             <mesh position-y={height*.32} castShadow receiveShadow><boxGeometry args={[s.radius*1.4,height*.64,s.radius*1.4]}/><meshStandardMaterial color={s.kind==='house'?'#bab09a':'#828368'} roughness={.89}/></mesh>

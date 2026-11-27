@@ -1,54 +1,53 @@
 {
   "id": "village-closeout",
-  "mapId": "village-closeout-layout",
+  "mapId": "industry",
   "order": 15,
-  "type": "deliver",
-  "title": "ปิดงานกู้ภัย",
-  "briefing": "ก่อนถอนกำลัง ให้ตรวจทางเข้า รับบันทึกจากทีมภาคสนาม ส่งต่อให้ฝ่ายประสานงาน แล้วตรวจลานรอบสุดท้าย",
+  "type": "monitor",
+  "title": "บันทึกสภาพนิคมก่อนปิดงาน",
+  "briefing": "อ่านอุณหภูมิสามจุดรอบอาคารตามรอบ แล้วส่งค่าที่วัดกลับฐาน",
+  "conditions": "industrial-alert",
   "objectives": [
     {
-      "kind": "pass_waypoint",
-      "label": "ตรวจทางเข้าศูนย์",
-      "target": "poi:center-entry",
-      "radius": 3,
+      "kind": "monitor_read",
+      "label": "วัดอุณหภูมิลาน",
+      "target": "poi:courtyard",
+      "radius": 2.6,
       "altitude": [
-        5,
-        10
+        4,
+        9
       ],
-      "key": 5
+      "key": 6,
+      "value": 31,
+      "unit": "°C",
+      "interval": 6
     },
     {
-      "kind": "pick_up",
-      "label": "รับบันทึกจากทีมภาคสนาม",
-      "target": "poi:field-team",
-      "radius": 3,
+      "kind": "monitor_read",
+      "label": "วัดทางดูดอากาศ",
+      "target": "poi:air-intake",
+      "radius": 2.6,
       "altitude": [
-        1.5,
-        3
+        4,
+        9
       ],
-      "key": 2
+      "key": 6,
+      "value": 35,
+      "unit": "°C",
+      "interval": 7
     },
     {
-      "kind": "drop_off",
-      "label": "ส่งบันทึกให้ฝ่ายประสานงาน",
-      "target": "poi:coordination-team",
-      "radius": 3,
+      "kind": "monitor_read",
+      "label": "วัดลมออก",
+      "target": "poi:exhaust-gauge",
+      "radius": 2.6,
       "altitude": [
-        1.5,
-        3
+        4,
+        9
       ],
-      "key": 3
-    },
-    {
-      "kind": "observe",
-      "label": "ตรวจลานก่อนถอนกำลัง",
-      "target": "poi:square",
-      "radius": 3,
-      "altitude": [
-        10,
-        15
-      ],
-      "key": 4
+      "key": 6,
+      "value": 42,
+      "unit": "°C",
+      "interval": 7
     },
     {
       "kind": "return_and_land",
@@ -58,7 +57,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

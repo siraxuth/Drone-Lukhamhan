@@ -1,30 +1,32 @@
 {
   "id": "camp-drinking-water",
-  "mapId": "camp-drinking-water-layout",
+  "mapId": "coast",
   "order": 5,
   "type": "deliver",
   "title": "น้ำดื่มสำหรับจุดพัก",
-  "briefing": "ทีมจัดจุดพักกำลังเตรียมพื้นที่ รับน้ำดื่มจากคลังแล้วนำไปส่งที่จุดพัก",
+  "briefing": "ทีมจัดจุดพักรอน้ำดื่ม รับจากคลังริมอ่าวแล้วส่งที่ลานพักบนฝั่ง",
+  "conditions": "morning",
   "objectives": [
     {
       "kind": "pick_up",
-      "label": "รับน้ำดื่มที่คลัง",
-      "target": "poi:supply-depot",
-      "radius": 3,
+      "label": "รับน้ำจากคลัง",
+      "target": "poi:water-cache",
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
-      "key": 2
+      "key": 2,
+      "massKg": 2.2
     },
     {
       "kind": "drop_off",
-      "label": "ส่งน้ำให้ทีมจัดจุดพัก",
+      "label": "ส่งน้ำให้ทีมจุดพัก",
       "target": "poi:rest-area",
-      "radius": 3,
+      "radius": 2.6,
       "altitude": [
         1.5,
-        3
+        3.5
       ],
       "key": 3
     },
@@ -36,7 +38,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 20
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }

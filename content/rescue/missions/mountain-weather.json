@@ -1,0 +1,81 @@
+{
+  "id": "mountain-weather",
+  "mapId": "mountain",
+  "order": 17,
+  "type": "monitor",
+  "title": "อ่านสถานีวัดความชื้นบนเขา",
+  "briefing": "เก็บค่าความชื้นฝั่งหุบเขา สันเขา และฐานเพื่อเทียบความต่าง",
+  "conditions": "clear",
+  "objectives": [
+    {
+      "kind": "monitor_read",
+      "label": "อ่านค่าหุบเขา",
+      "target": "poi:weather-gauge",
+      "radius": 2.6,
+      "altitude": [
+        4,
+        9
+      ],
+      "key": 6,
+      "value": 74,
+      "unit": "%",
+      "interval": 6
+    },
+    {
+      "kind": "monitor_read",
+      "label": "อ่านค่าสันเขา",
+      "target": "poi:ridge-gauge",
+      "radius": 2.6,
+      "altitude": [
+        4,
+        9
+      ],
+      "key": 6,
+      "value": 61,
+      "unit": "%",
+      "interval": 9
+    },
+    {
+      "kind": "monitor_read",
+      "label": "อ่านค่าที่ฐาน",
+      "target": "poi:base-gauge",
+      "radius": 2.6,
+      "altitude": [
+        4,
+        9
+      ],
+      "key": 6,
+      "value": 69,
+      "unit": "%",
+      "interval": 9
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 70,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

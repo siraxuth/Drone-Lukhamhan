@@ -1,0 +1,240 @@
+{
+  "id": "industry",
+  "name": "นิคมอุตสาหกรรม",
+  "flightHint": "นิคมอุตสาหกรรม · เว้นแนวถนนหลักและสายไฟ",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -112,
+    "maxX": 112,
+    "minZ": -114,
+    "maxZ": 108,
+    "maxAltitude": 55
+  },
+  "poi": {
+    "kitchen-lookout": {
+      "x": 6,
+      "z": -18,
+      "surface": "ground"
+    },
+    "kitchen-roof": {
+      "x": 6,
+      "z": -28,
+      "surface": "ground",
+      "marker": "existing"
+    },
+    "access-road": {
+      "x": 3,
+      "z": -13,
+      "surface": "ground"
+    },
+    "assembly": {
+      "x": -12,
+      "z": -11,
+      "surface": "ground"
+    },
+    "flooded-underpass": {
+      "x": -15,
+      "z": -25,
+      "surface": "ground"
+    },
+    "blocked-gate": {
+      "x": -21,
+      "z": -31,
+      "surface": "ground"
+    },
+    "report-pad": {
+      "x": -5,
+      "z": -9,
+      "surface": "ground"
+    },
+    "records": {
+      "x": 10,
+      "z": -8,
+      "surface": "ground"
+    },
+    "dispatch": {
+      "x": 16,
+      "z": -21,
+      "surface": "ground"
+    },
+    "courtyard": {
+      "x": 10,
+      "z": -25,
+      "surface": "ground"
+    },
+    "air-intake": {
+      "x": 4,
+      "z": -25,
+      "surface": "ground"
+    },
+    "sector-start": {
+      "x": -18,
+      "z": -10,
+      "surface": "ground"
+    },
+    "south-tank": {
+      "x": -14,
+      "z": -14,
+      "surface": "ground"
+    },
+    "north-tank": {
+      "x": -14,
+      "z": -32,
+      "surface": "ground"
+    },
+    "exhaust-gauge": {
+      "x": 14,
+      "z": -30,
+      "surface": "ground"
+    },
+    "repeater": {
+      "x": 18,
+      "z": -9,
+      "surface": "ground"
+    },
+    "receiver": {
+      "x": 15,
+      "z": 2,
+      "surface": "ground"
+    },
+    "power-lookout": {
+      "x": 12,
+      "z": -17,
+      "surface": "ground"
+    },
+    "power-mast": {
+      "x": 22,
+      "z": -17,
+      "surface": "ground",
+      "marker": "existing"
+    }
+  },
+  "region": {
+    "style": "industrial",
+    "hills": [],
+    "structures": [
+      {
+        "kind": "warehouse",
+        "x": 6,
+        "z": -30,
+        "radius": 2.5,
+        "height": 5.0
+      },
+      {
+        "kind": "warehouse",
+        "x": -30,
+        "z": -35,
+        "radius": 7,
+        "height": 11
+      },
+      {
+        "kind": "warehouse",
+        "x": 29,
+        "z": -27,
+        "radius": 7,
+        "height": 9
+      },
+      {
+        "kind": "warehouse",
+        "x": 38,
+        "z": -43,
+        "radius": 9,
+        "height": 14
+      },
+      {
+        "kind": "warehouse",
+        "x": -41,
+        "z": -5,
+        "radius": 7,
+        "height": 11
+      },
+      {
+        "kind": "warehouse",
+        "x": -40,
+        "z": -51,
+        "radius": 8,
+        "height": 12
+      },
+      {
+        "kind": "warehouse",
+        "x": 25,
+        "z": -45,
+        "radius": 8,
+        "height": 10
+      },
+      {
+        "kind": "warehouse",
+        "x": -3,
+        "z": -45,
+        "radius": 6,
+        "height": 9
+      },
+      {
+        "kind": "warehouse",
+        "x": 17,
+        "z": 14,
+        "radius": 5,
+        "height": 7
+      },
+      {
+        "kind": "warehouse",
+        "x": 29,
+        "z": 7,
+        "radius": 5,
+        "height": 7
+      },
+      {
+        "kind": "tower",
+        "x": 22,
+        "z": -17,
+        "radius": 1.4,
+        "height": 8
+      },
+      {
+        "kind": "tower",
+        "x": 34,
+        "z": -17,
+        "radius": 1.4,
+        "height": 8
+      },
+      {
+        "kind": "tower",
+        "x": 23,
+        "z": 6,
+        "radius": 1.4,
+        "height": 8
+      }
+    ]
+  },
+  "asset": "/rescue/models/industry.glb",
+  "wind": {
+    "x": 1,
+    "z": 1
+  },
+  "visibility": 150,
+  "noFlyZones": [
+    {
+      "id": "main-road",
+      "minX": -10,
+      "maxX": -7,
+      "minZ": -65,
+      "maxZ": -15,
+      "ceiling": 8
+    },
+    {
+      "id": "power-corridor",
+      "minX": 24,
+      "maxX": 33,
+      "minZ": -20,
+      "maxZ": -14,
+      "ceiling": 15
+    }
+  ],
+  "landmark": {
+    "x": 8,
+    "z": -14
+  }
+}

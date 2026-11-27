@@ -20,7 +20,7 @@ const config = {
   outputFileTracingIncludes: {
     '/sitemap.xml': ['./CHANGELOG.md'],
     '/changelog': ['./CHANGELOG.md'],
-    '/simulator/rescue': ['./content/rescue/**/*.json'],
+    '/simulator/rescue': ['./content/rescue/**/*.json', './public/rescue/models/*.glb'],
     // ท้ายเว็บอ่าน CHANGELOG.md เพื่อโชว์ "มีอะไรใหม่" ทุกหน้า
     '/**': ['./CHANGELOG.md'],
   },

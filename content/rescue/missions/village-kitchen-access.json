@@ -1,32 +1,30 @@
 {
   "id": "village-kitchen-access",
-  "mapId": "village-kitchen-access-layout",
+  "mapId": "industry",
   "order": 4,
-  "type": "route",
-  "title": "ตรวจทางเข้าโรงครัว",
-  "briefing": "ทีมขนเสบียงต้องใช้ถนนเข้าโรงครัว บินตามแนวถนนแล้วสำรวจทางเข้าจากมุมสูง",
+  "type": "inspect",
+  "title": "ตรวจหลังคาโรงครัว",
+  "briefing": "บินเหนือจุดถ่ายภาพและเอียงกล้องให้เห็นขอบหลังคากับทางเข้าในเฟรมเดียว",
+  "conditions": "clear",
   "objectives": [
     {
-      "kind": "pass_waypoint",
-      "label": "บินตามแนวถนน",
-      "target": "poi:access-road",
-      "radius": 3,
+      "kind": "inspect_photo",
+      "label": "ถ่ายหลังคาจากแนวทางเข้า",
+      "target": "poi:kitchen-lookout",
+      "radius": 3.4,
       "altitude": [
+        9,
+        14
+      ],
+      "key": 4,
+      "subject": "poi:kitchen-roof",
+      "subjectHeight": 5.25,
+      "aimDeg": 35,
+      "range": [
         5,
-        10
+        31
       ],
-      "key": 5
-    },
-    {
-      "kind": "observe",
-      "label": "ตรวจทางเข้าจากมุมสูง",
-      "target": "poi:kitchen-entrance",
-      "radius": 3,
-      "altitude": [
-        10,
-        16
-      ],
-      "key": 4
+      "tolerance": 22
     },
     {
       "kind": "return_and_land",
@@ -36,7 +34,25 @@
       "altitude": [
         0,
         1.2
-      ]
+      ],
+      "maxSpeed": 1
     }
+  ],
+  "constraints": {
+    "timeLimit": 320,
+    "minBatteryPct": 10
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
   ]
 }
