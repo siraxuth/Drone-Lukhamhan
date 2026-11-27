@@ -1,6 +1,6 @@
 {
   "id": "river-water-level",
-  "mapId": "river-water-level-layout",
+  "mapId": "river",
   "order": 6,
   "type": "observe",
   "title": "เฝ้าระดับแม่น้ำ",

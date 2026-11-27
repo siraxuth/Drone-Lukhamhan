@@ -53,8 +53,9 @@ export function approach(flight: RescueFlight) {
   const steady = Math.hypot(flight.vx, flight.vz) * 5 < 0.7 && Math.abs(flight.vh) * 3 < 0.45;
   const requiresSteady = objectives[step.kind].requireSteady !== false;
   const [min, max] = step.altitude;
-  const ready = distance <= step.radius && flight.h >= min && flight.h <= max && (!requiresSteady || steady);
-  return { distance, turn, steady, requiresSteady, ready };
+  const altitude = flight.h - flight.terrain.surfaceAt(flight.x, flight.z);
+  const ready = distance <= step.radius && altitude >= min && altitude <= max && (!requiresSteady || steady);
+  return { distance, turn, steady, requiresSteady, altitude, ready };
 }
 
 export function expectedKey(flight: RescueFlight) {
@@ -69,10 +70,10 @@ export function pressMissionKey(flight: RescueFlight, key: number) {
   const expected = expectedKey(flight);
   if (!expected) return '';
   if (key !== expected) return `จุดนี้ใช้ K${expected} · ${keyActions[expected]}`;
-  const { distance, steady, requiresSteady } = approach(flight);
+  const { distance, steady, requiresSteady, altitude } = approach(flight);
   if (distance > step.radius) return `เข้าใกล้เครื่องหมายให้เหลือไม่เกิน ${step.radius} เมตร แล้วกดอีกครั้ง`;
   const [min, max] = step.altitude;
-  if (flight.h < min || flight.h > max) return `ปรับความสูงให้อยู่ที่ ${min}–${max} ม. แล้วกดอีกครั้ง`;
+  if (altitude < min || altitude > max) return `ปรับความสูงให้อยู่ที่ ${min}–${max} ม. แล้วกดอีกครั้ง`;
   if (requiresSteady && !steady) return 'ผ่อนก้านให้โดรนหยุดเคลื่อน แล้วกดอีกครั้ง';
 
   const result = objectives[step.kind].press?.(flight, step);

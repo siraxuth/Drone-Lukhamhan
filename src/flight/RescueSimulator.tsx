@@ -32,7 +32,7 @@ export function RescueSimulator({ scenarios }: { scenarios: RescueScenario[] }) 
   const { map, mission, objectives } = f.scenario;
   const station = currentObjective(f);
   const stage = objectiveIndex(f);
-  const { distance, turn, steady, requiresSteady } = approach(f);
+  const { distance, turn, steady, requiresSteady, altitude } = approach(f);
   const [minAltitude, maxAltitude] = station.altitude;
   const done = f.mission.status === 'success';
   const failed = f.mission.status === 'fail';
@@ -46,8 +46,8 @@ export function RescueSimulator({ scenarios }: { scenarios: RescueScenario[] }) 
   const guide = distance > station.radius
     ? (Math.abs(turn)<12 ? 'ดันก้านขวาไปข้างหน้า' : 'โยกก้านซ้ายไปทาง'+(turn>0?'ขวา':'ซ้าย')+' เพื่อหันเข้าหาจุดหมาย')
     : station.kind==='return_and_land' ? 'ดึงก้านซ้ายลงสุดค้างไว้เพื่อจอดที่ฐาน'
-    : f.h>maxAltitude ? `ลดความสูงลงมาอยู่ที่ ${minAltitude}–${maxAltitude} ม.`
-    : f.h<minAltitude ? `ไต่ขึ้นให้อยู่ที่ ${minAltitude}–${maxAltitude} ม.`
+    : altitude>maxAltitude ? `ลดความสูงลงมาอยู่ที่ ${minAltitude}–${maxAltitude} ม.`
+    : altitude<minAltitude ? `ไต่ขึ้นให้อยู่ที่ ${minAltitude}–${maxAltitude} ม.`
     : requiresSteady && !steady ? 'ปล่อยก้านกลับกลางให้โดรนหยุดนิ่ง'
     : f.bottleDown && f.transfer < SAMPLE_LOWER_SECONDS ? 'กำลังหย่อนขวดลงน้ำ'
     : key ? `กด K${key} · ${keyActions[key]}` : '';
@@ -58,13 +58,15 @@ export function RescueSimulator({ scenarios }: { scenarios: RescueScenario[] }) 
       setFeedback({ text: '', until: 0 });
     } else if (result === 'over_water') {
       setMessage('ยังอยู่เหนือน้ำ บินกลับเข้าฝั่งเพื่อลงจอด');
+    } else if (result === 'blocked_landing') {
+      setMessage('มีสิ่งกีดขวางด้านล่าง ให้หาพื้นที่โล่งเพื่อลงจอด');
     }
   }
   function lost() {
     if (disconnectRemote(f)) setMessage('สัญญาณขาด กำลังลงจอด');
   }
   const connectionHint = touchControls === false ? 'เชื่อมมือถือหรือเสียบรีโมทเพื่อเริ่มบิน' : 'เชื่อมรีโมทมือถือเพื่อเริ่มบิน';
-  const status=f.phase==='ground'?(connected?'ดึงก้านซ้าย ↘ และก้านขวา ↙ ค้างพร้อมกัน':connectionHint):f.phase==='launch'?'กำลังขึ้นบิน ปล่อยก้านทั้งสองกลับตรงกลาง':f.phase==='landing'?'กำลังลงจอด':!f.controlsReleased?'ปล่อยก้านกลับตรงกลางก่อนบังคับ':f.landingSince?'ดึงก้านซ้ายลงสุดค้างไว้เพื่อจอด':f.contact>0?'แนวบินติดสิ่งกีดขวาง ถอยออกแล้วบินอ้อม หรือไต่เหนือยอด':f.terrain.wet(f.x,f.z)&&f.h<=LAND_HEIGHT?'เหนือน้ำ ลงจอดบนฝั่งเท่านั้น':guide;
+  const status=f.phase==='ground'?(connected?'ดึงก้านซ้าย ↘ และก้านขวา ↙ ค้างพร้อมกัน':connectionHint):f.phase==='launch'?'กำลังขึ้นบิน ปล่อยก้านทั้งสองกลับตรงกลาง':f.phase==='landing'?'กำลังลงจอด':!f.controlsReleased?'ปล่อยก้านกลับตรงกลางก่อนบังคับ':f.landingSince?'ดึงก้านซ้ายลงสุดค้างไว้เพื่อจอด':f.contact>0?'แนวบินติดสิ่งกีดขวาง ถอยออกแล้วบินอ้อม หรือไต่เหนือยอด':f.terrain.wet(f.x,f.z)&&altitude<=LAND_HEIGHT?'เหนือน้ำ ลงจอดบนฝั่งเท่านั้น':guide;
   const flightHint = f.phase === 'flight' && feedback.until > performance.now() ? feedback.text : status;
   return <main className="mx-auto grid max-w-[1600px] gap-4 p-4 text-foreground">
     <header className="flex items-center justify-between"><h1 className="text-xl font-bold">บินกู้ภัยริมแม่น้ำ</h1><Link href="/simulator/remote" className="text-sm underline">หน้ารีโมทเดิม</Link></header>
@@ -74,7 +76,7 @@ export function RescueSimulator({ scenarios }: { scenarios: RescueScenario[] }) 
         <RescueMotorSound flight={flight}/>
         <div className="pointer-events-none absolute left-3 right-32 top-3 w-fit grid gap-1 squircle-xl bg-surface/95 px-3 py-2 text-sm">
           <b>{done?'จบภารกิจ · กลับถึงฐานแล้ว':failed?'ภารกิจไม่สำเร็จ':station.label}</b>
-          <span>{!done && !failed && (distance<=station.radius?'ถึงจุดหมาย':Math.abs(turn)<12?'ตรงไป':turn>0?'เลี้ยวขวา':'เลี้ยวซ้าย')} · {distance.toFixed(0)} ม. · สูง {f.h.toFixed(1)} ม.</span>
+          <span>{!done && !failed && (distance<=station.radius?'ถึงจุดหมาย':Math.abs(turn)<12?'ตรงไป':turn>0?'เลี้ยวขวา':'เลี้ยวซ้าย')} · {distance.toFixed(0)} ม. · สูง {altitude.toFixed(1)} ม.</span>
         </div>
         <p className="absolute inset-x-3 bottom-3 squircle-xl bg-surface/95 px-3 py-2 text-sm">{flightHint}</p>
       </section>
@@ -131,8 +133,19 @@ export function RescueSimulator({ scenarios }: { scenarios: RescueScenario[] }) 
           onLost={() => { if (!phoneLinked.current) lost(); }}
           onConnectionChange={setUsbConnected} onCalibrationComplete={noop}
         />}
-        <p className="text-xs text-muted-foreground">พื้นผิวจาก <a className="underline" href="https://polyhaven.com/a/grass_path_2">Grass Path 2</a> และ <a className="underline" href="https://polyhaven.com/a/gravel_floor">Gravel Floor</a> ของ Poly Haven</p>
-        <a href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer" className="text-xs text-muted-foreground underline">ภาพถ่ายทางอากาศ USGS The National Map</a>
+        <details className="squircle-xl border border-line bg-surface px-3 py-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer font-medium text-foreground">เครดิตฉาก</summary>
+          {map.riverside ? <p className="mt-2">
+            วัสดุพื้นและภาพท้องฟ้า CC0 จาก Poly Haven · <a className="underline" href="https://polyhaven.com/a/grass_path_2">Grass Path 2</a>,{' '}
+            <a className="underline" href="https://polyhaven.com/a/forest_floor">Forest Floor</a>,{' '}
+            <a className="underline" href="https://polyhaven.com/a/coast_sand_01">Coast Sand 01</a> และ{' '}
+            <a className="underline" href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy">Kloofendal 48d Partly Cloudy</a>
+          </p> : <p className="mt-2">
+            พื้นผิวจาก Poly Haven · <a className="underline" href="https://polyhaven.com/a/grass_path_2">Grass Path 2</a> และ{' '}
+            <a className="underline" href="https://polyhaven.com/a/gravel_floor">Gravel Floor</a> ·{' '}
+            <a className="underline" href="https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer">ภาพถ่ายทางอากาศ USGS The National Map</a>
+          </p>}
+        </details>
       </aside>
     </div>
   </main>;

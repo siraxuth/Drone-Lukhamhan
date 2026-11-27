@@ -1,6 +1,6 @@
 {
   "id": "river-first-aid",
-  "mapId": "river-first-aid-layout",
+  "mapId": "river",
   "order": 1,
   "type": "deliver",
   "title": "ชุดปฐมพยาบาลริมฝั่ง",

@@ -13,6 +13,21 @@ const structure = point.extend({
   height: z.number().positive(),
 });
 
+const bridge = point.extend({
+  deckY: z.number(), width: z.number().positive(), length: z.number().positive(),
+});
+const riverside = z.object({
+  channel: z.object({
+    z: z.number(), level: z.number(), width: z.number().positive(),
+    meander: z.number(), wavelength: z.number().positive(), drift: z.number(),
+  }),
+  groves: z.array(point.extend({ radius: z.number().positive(), count: z.number().int().positive().max(60) })),
+  structures: z.array(structure),
+  bridge,
+  docks: z.array(point.extend({ width: z.number().positive(), length: z.number().positive() })),
+  boats: z.array(point.extend({ yaw: z.number() })),
+});
+
 export const rescueMapSchema = z.object({
   id,
   name: z.string().min(1),
@@ -32,12 +47,11 @@ export const rescueMapSchema = z.object({
       bend: z.object({ x: z.number(), width: z.number().positive(), offset: z.number() }).optional(),
     }).optional(),
     boat: id.optional(),
-    bridge: point.extend({
-      deckY: z.number(), width: z.number().positive(), length: z.number().positive(),
-    }).optional(),
+    bridge: bridge.optional(),
     structures: z.array(structure).optional(),
-  }),
-});
+  }).optional(),
+  riverside: riverside.optional(),
+}).refine(map => Boolean(map.legacyLayout) !== Boolean(map.riverside), 'Map must define exactly one layout');
 
 const poiTarget = z.string().regex(/^poi:[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const objective = z.object({
@@ -125,6 +139,7 @@ export function validateMap(map: RescueMap) {
       throw new Error(`${map.id}: ${name} is outside the flight bounds`);
     }
   }
+  if (!legacyLayout) return;
   for (const target of [...legacyLayout.route, legacyLayout.river?.anchor, legacyLayout.boat]) {
     if (target && !Object.hasOwn(poi, target)) throw new Error(`${map.id}: unknown layout POI ${target}`);
   }

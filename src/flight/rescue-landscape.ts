@@ -1,7 +1,40 @@
 import type { RescueMap } from '@/rescue/content';
+import { buildRiverside, type Heightfield } from '@/rescue/river-terrain';
 
-export function makeLandscape(map: RescueMap) {
-  const { kind, river, boat, bridge, route, structures } = map.legacyLayout;
+type Riverside = NonNullable<RescueMap['riverside']>;
+type Legacy = NonNullable<RescueMap['legacyLayout']>;
+type Solid = Riverside['structures'][number];
+
+export type Terrain = {
+  water: boolean;
+  waterLevel: number;
+  riverZ: (x: number) => number;
+  width: (x: number) => number;
+  bankDistance: (x: number, z: number) => number;
+  heightfield?: Heightfield;
+  heightAt: (x: number, z: number) => number;
+  surfaceAt: (x: number, z: number) => number;
+  wet: (x: number, z: number) => boolean;
+  solids: Solid[];
+  bridge?: Riverside['bridge'];
+  docks: Riverside['docks'];
+  boats: Riverside['boats'];
+};
+
+const landscapes = new WeakMap<RescueMap, Terrain>();
+
+export function makeLandscape(map: RescueMap): Terrain {
+  const cached = landscapes.get(map);
+  if (cached) return cached;
+  const terrain = map.riverside ? buildRiverside(map, map.riverside)
+    : map.legacyLayout && buildLegacyLandscape(map, map.legacyLayout);
+  if (!terrain) throw new Error(`No terrain layout for ${map.id}`);
+  landscapes.set(map, terrain);
+  return terrain;
+}
+
+function buildLegacyLandscape(map: RescueMap, layout: Legacy): Terrain {
+  const { kind, river, boat, bridge, route, structures } = layout;
   const water = !!river;
   const anchor = river && map.poi[river.anchor];
   const channel = (x: number) => river && anchor
@@ -13,13 +46,14 @@ export function makeLandscape(map: RescueMap) {
   const riverZ = (x: number) => channel(x) - launchBend * Math.exp(-((x / 15) ** 2))
     + (bend ? bend.offset * Math.exp(-(((x - bend.x) / bend.width) ** 2)) : 0);
   const width = (x: number) => 10 + 2 * Math.cos(x / 34);
-  const wet = (x: number, z: number) => water && Math.abs(z - riverZ(x)) < width(x);
+  const bankDistance = (x: number, z: number) => Math.abs(z - riverZ(x)) - width(x);
+  const wet = (x: number, z: number) => water && bankDistance(x, z) < 0;
 
-  const solids: NonNullable<RescueMap['legacyLayout']['structures']> = [];
+  const solids: Solid[] = [];
   const points = route.map(name => map.poi[name]);
   const clearings = [map.spawn, ...points];
   const { minX, maxX, minZ, maxZ } = map.bounds;
-  let seed = map.legacyLayout.seed;
+  let seed = layout.seed;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   function add(solid: (typeof solids)[number]) {
     const { x, z, radius } = solid;
@@ -56,15 +90,26 @@ export function makeLandscape(map: RescueMap) {
   for (const solid of structures ?? []) {
     if (solid.kind === 'pier') solids.push(solid);
   }
-  return { water, riverZ, width, wet, solids, boat: boat ? map.poi[boat] : undefined, bridge };
+  const flat = () => 0;
+  const mooring = boat ? map.poi[boat] : undefined;
+  const boats = mooring ? [{ x: mooring.x, z: riverZ(mooring.x), yaw: .4 }] : [];
+  return { water, waterLevel: 0, riverZ, width, bankDistance, heightAt: flat, surfaceAt: flat, wet, solids, boats, bridge, docks: [] };
 }
 
-export type Terrain = ReturnType<typeof makeLandscape>;
+export function solidTop(terrain: Terrain, solid: Solid) {
+  return solid.kind === 'pier' && terrain.heightfield && terrain.bridge
+    ? terrain.bridge.deckY - .3
+    : terrain.heightAt(solid.x, solid.z) + solid.height;
+}
 
 export function blocked(terrain: Terrain, x: number, z: number, h: number) {
   const bridge = terrain.bridge;
   if (bridge &&
     Math.abs(x - bridge.x) < bridge.width / 2 + 0.8 && Math.abs(z - bridge.z) < bridge.length / 2 + 1 &&
     h + 1.1 > bridge.deckY - 0.4 && h < bridge.deckY + 1.2) return true;
-  return terrain.solids.some(s => h < s.height && Math.hypot(x - s.x, z - s.z) < s.radius + 1.1);
+  if (terrain.docks.some(dock =>
+    h < terrain.waterLevel + .88 &&
+    Math.abs(x - dock.x) < dock.width / 2 + 1.1 && Math.abs(z - dock.z) < dock.length / 2 + 1.1
+  )) return true;
+  return terrain.solids.some(s => Math.hypot(x - s.x, z - s.z) < s.radius + 1.1 && h < solidTop(terrain, s));
 }

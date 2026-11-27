@@ -1,0 +1,317 @@
+{
+  "id": "river",
+  "name": "ชุมชนสองฝั่งแม่น้ำ",
+  "flightHint": "ชุมชนสองฝั่งแม่น้ำ · ระวังแนวสะพานและลงจอดบนฝั่ง",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -175,
+    "maxX": 175,
+    "minZ": -175,
+    "maxZ": 175,
+    "maxAltitude": 65
+  },
+  "poi": {
+    "medical-cache": {
+      "x": 8,
+      "z": -13
+    },
+    "shore-team": {
+      "x": 70,
+      "z": -70
+    },
+    "canal-mouth": {
+      "x": -38,
+      "z": -35
+    },
+    "river-bend": {
+      "x": -61,
+      "z": -42
+    },
+    "north-gauge": {
+      "x": -39,
+      "z": -55
+    },
+    "downstream-gauge": {
+      "x": 64,
+      "z": -23
+    },
+    "river-overview": {
+      "x": -8,
+      "z": -42
+    },
+    "sample-buoy": {
+      "x": -32,
+      "z": -42
+    },
+    "lab": {
+      "x": 33,
+      "z": -59
+    },
+    "bridge-entry": {
+      "x": 15,
+      "z": -13
+    },
+    "bridge-deck": {
+      "x": 15,
+      "z": -37
+    },
+    "bridge-exit": {
+      "x": 15,
+      "z": -62
+    },
+    "map-depot": {
+      "x": -13,
+      "z": -8
+    },
+    "mooring": {
+      "x": -54,
+      "z": -45
+    },
+    "dock-crew": {
+      "x": -57,
+      "z": -21
+    }
+  },
+  "riverside": {
+    "channel": {
+      "z": -36,
+      "level": -0.7,
+      "width": 12,
+      "meander": 7,
+      "wavelength": 36,
+      "drift": 0.065
+    },
+    "bridge": {
+      "x": 15,
+      "z": -36,
+      "deckY": 3.6,
+      "width": 6.2,
+      "length": 47
+    },
+    "docks": [
+      {
+        "x": -56,
+        "z": -30,
+        "width": 3.2,
+        "length": 13
+      },
+      {
+        "x": 59,
+        "z": -44,
+        "width": 3.4,
+        "length": 12
+      }
+    ],
+    "boats": [
+      {
+        "x": -54,
+        "z": -42,
+        "yaw": 1.4
+      },
+      {
+        "x": 61,
+        "z": -38,
+        "yaw": -1.15
+      }
+    ],
+    "structures": [
+      {
+        "kind": "house",
+        "x": -25,
+        "z": -11,
+        "radius": 3.4,
+        "height": 4.1
+      },
+      {
+        "kind": "house",
+        "x": -35,
+        "z": -15,
+        "radius": 4.1,
+        "height": 5.3
+      },
+      {
+        "kind": "house",
+        "x": 34,
+        "z": -71,
+        "radius": 4,
+        "height": 5.5
+      },
+      {
+        "kind": "house",
+        "x": 47,
+        "z": -66,
+        "radius": 4.5,
+        "height": 4.8
+      },
+      {
+        "kind": "house",
+        "x": 57,
+        "z": -72,
+        "radius": 4,
+        "height": 5.9
+      },
+      {
+        "kind": "house",
+        "x": 64,
+        "z": -64,
+        "radius": 3.2,
+        "height": 3.9
+      },
+      {
+        "kind": "house",
+        "x": -32,
+        "z": -73,
+        "radius": 3.5,
+        "height": 4.4
+      },
+      {
+        "kind": "house",
+        "x": -46,
+        "z": -76,
+        "radius": 4.4,
+        "height": 5.6
+      },
+      {
+        "kind": "house",
+        "x": -60,
+        "z": -72,
+        "radius": 4.1,
+        "height": 5.8
+      },
+      {
+        "kind": "house",
+        "x": 3,
+        "z": -75,
+        "radius": 3.3,
+        "height": 4.2
+      },
+      {
+        "kind": "pier",
+        "x": 15,
+        "z": -43,
+        "radius": 1.04,
+        "height": 3.6
+      },
+      {
+        "kind": "pier",
+        "x": 15,
+        "z": -31,
+        "radius": 1.04,
+        "height": 3.6
+      }
+    ],
+    "groves": [
+      {
+        "x": -15,
+        "z": -16,
+        "radius": 8,
+        "count": 8
+      },
+      {
+        "x": -43,
+        "z": -12,
+        "radius": 14,
+        "count": 13
+      },
+      {
+        "x": 30,
+        "z": -11,
+        "radius": 11,
+        "count": 11
+      },
+      {
+        "x": 48,
+        "z": -5,
+        "radius": 14,
+        "count": 13
+      },
+      {
+        "x": 86,
+        "z": -7,
+        "radius": 23,
+        "count": 22
+      },
+      {
+        "x": -81,
+        "z": -13,
+        "radius": 26,
+        "count": 25
+      },
+      {
+        "x": -114,
+        "z": -50,
+        "radius": 24,
+        "count": 20
+      },
+      {
+        "x": -103,
+        "z": -83,
+        "radius": 26,
+        "count": 31
+      },
+      {
+        "x": -80,
+        "z": -65,
+        "radius": 18,
+        "count": 15
+      },
+      {
+        "x": -26,
+        "z": -81,
+        "radius": 17,
+        "count": 13
+      },
+      {
+        "x": 1,
+        "z": -94,
+        "radius": 21,
+        "count": 20
+      },
+      {
+        "x": 33,
+        "z": -95,
+        "radius": 22,
+        "count": 22
+      },
+      {
+        "x": 72,
+        "z": -86,
+        "radius": 21,
+        "count": 20
+      },
+      {
+        "x": 114,
+        "z": -62,
+        "radius": 23,
+        "count": 22
+      },
+      {
+        "x": 141,
+        "z": -47,
+        "radius": 22,
+        "count": 18
+      },
+      {
+        "x": -123,
+        "z": 28,
+        "radius": 35,
+        "count": 35
+      },
+      {
+        "x": 88,
+        "z": 48,
+        "radius": 30,
+        "count": 26
+      },
+      {
+        "x": 0,
+        "z": 44,
+        "radius": 27,
+        "count": 15
+      }
+    ]
+  }
+}

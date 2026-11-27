@@ -1,6 +1,6 @@
 {
   "id": "river-bridge-inspection",
-  "mapId": "river-bridge-inspection-layout",
+  "mapId": "river",
   "order": 8,
   "type": "observe",
   "title": "ตรวจสะพานก่อนเปิดทาง",

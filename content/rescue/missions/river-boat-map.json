@@ -1,6 +1,6 @@
 {
   "id": "river-boat-map",
-  "mapId": "river-boat-map-layout",
+  "mapId": "river",
   "order": 14,
   "type": "deliver",
   "title": "ส่งแผนที่ให้ทีมเรือ",

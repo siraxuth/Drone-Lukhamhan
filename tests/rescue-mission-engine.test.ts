@@ -6,6 +6,7 @@ import { loadRescueContent } from '../src/rescue/load-content';
 import { completeTouchdown, currentObjective, expectedKey, objectiveIndex, openBriefing, pressMissionKey, startMission, tickObjective } from '../src/rescue/mission-engine';
 import { SAMPLE_LOWER_SECONDS } from '../src/rescue/objectives';
 import { NEUTRAL_STICK } from '../src/flight/radio-physics';
+import { blocked, makeLandscape } from '../src/flight/rescue-landscape';
 
 const scenarios = loadRescueContent();
 const scenario = (id: string) => scenarios.find(({ mission }) => mission.id === id)!;
@@ -20,7 +21,8 @@ function airborne(id: string) {
 
 function atObjective(flight: RescueFlight) {
   const { position, altitude } = currentObjective(flight);
-  Object.assign(flight, position, { h: (altitude[0] + altitude[1]) / 2, vx: 0, vz: 0, vh: 0 });
+  const surface = flight.terrain.surfaceAt(position.x, position.z);
+  Object.assign(flight, position, { h: surface + (altitude[0] + altitude[1]) / 2, vx: 0, vz: 0, vh: 0 });
 }
 
 test('loads all 15 migrated missions and drives every objective through the mission rules', () => {
@@ -109,7 +111,7 @@ test('a waypoint accepts forward speed and observe retains photo and report acti
   pressMissionKey(search, 4);
   atObjective(search);
   pressMissionKey(search, 10);
-  assert.ok(search.report.includes('X -71.0 ม. / Z -62.0 ม.'));
+  assert.ok(search.report.includes(`X ${search.x.toFixed(1)} ม. / Z ${search.z.toFixed(1)} ม.`));
 });
 
 test('sampling requires K8, a steady hold and then K9', () => {
@@ -156,12 +158,12 @@ test('landing waits for a held stick and refuses a water surface', () => {
   const flight = airborne('river-water-sample');
   atObjective(flight);
   flight.controlsReleased = true;
-  flight.h = 1.2;
+  flight.h = flight.terrain.surfaceAt(flight.x, flight.z) + 1.1;
   const land = { ...NEUTRAL_STICK, up: -1 };
   assert.equal(applyStick(flight, land, 100), undefined);
   assert.equal(applyStick(flight, land, 700), 'over_water');
   assert.deepEqual(flight.phase, 'flight');
-  Object.assign(flight, flight.scenario.map.spawn);
+  Object.assign(flight, flight.scenario.map.spawn, { h: 1.1 });
   applyStick(flight, land, 750);
   assert.deepEqual(flight.phase, 'landing');
 });
@@ -171,4 +173,52 @@ test('rejects invalid mission types, missing POIs, and delivery without pickup',
   assert.throws(() => resolveScenario(map, { ...mission, type: 'sample' }), { message: new RegExp('requires a collect_sample') });
   assert.throws(() => resolveScenario({ ...map, poi: {} }, mission), { message: new RegExp('unknown target poi:medical-cache') });
   assert.throws(() => resolveScenario(map, { ...mission, objectives: mission.objectives.slice(1) }), { message: new RegExp('has no cargo') });
+});
+
+
+test('all six riverside missions share a terrain and have reachable objective centers', () => {
+  const river = scenarios.filter(({ mission }) => mission.mapId === 'river');
+  assert.equal(river.length, 6);
+  const map = river[0].map;
+  const terrain = makeLandscape(map);
+  assert.ok(terrain.heightfield);
+  assert.equal(terrain.wet(map.spawn.x, map.spawn.z), false);
+  assert.equal(terrain.wet(map.poi['sample-buoy'].x, map.poi['sample-buoy'].z), true);
+  for (const scenario of river) {
+    assert.strictEqual(makeLandscape(scenario.map), terrain);
+    for (const objective of scenario.objectives) {
+      const { x, z } = objective.position;
+      const middle = (objective.altitude[0] + objective.altitude[1]) / 2;
+      assert.equal(blocked(terrain, x, z, terrain.surfaceAt(x, z) + middle), false, objective.label);
+      if (objective.kind === 'pick_up' || objective.kind === 'drop_off') {
+        assert.equal(terrain.wet(x, z), false, objective.label);
+      }
+    }
+  }
+  const { x, z, deckY } = terrain.bridge!;
+  assert.equal(blocked(terrain, x, z, deckY), true);
+  assert.equal(blocked(terrain, x, z, deckY + 4), false);
+});
+
+test('flight stops at rising ground and a landing ends at the sampled surface', () => {
+  const flight = airborne('river-first-aid');
+  const { terrain } = flight;
+  const point = flight.scenario.map.poi['bridge-entry'];
+  const probe = Array.from({ length: 41 }, (_, i) => point.z + i * .25)
+    .find(z => terrain.surfaceAt(point.x, z - .25) - terrain.surfaceAt(point.x, z) > .025);
+  assert.notEqual(probe, undefined);
+  const x = point.x;
+  const z = probe!;
+  Object.assign(flight, { x, z, h: terrain.surfaceAt(x, z) + .25, vz: -1, stick: { ...NEUTRAL_STICK, forward: 1 } });
+  flightStep(flight, .05, 100);
+  assert.equal(flight.z, z);
+  assert.equal(flight.contact, 1);
+
+  const land = flight.scenario.map.poi['shore-team'];
+  const surface = terrain.surfaceAt(land.x, land.z);
+  Object.assign(flight, land, { h: surface + .1, phase: 'landing' });
+  flightStep(flight, .05, 150);
+  flightStep(flight, .05, 200);
+  assert.equal(flight.h, surface);
+  assert.deepEqual(flight.phase, 'ground');
 });

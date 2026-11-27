@@ -1,6 +1,6 @@
 {
   "id": "river-missing-boat",
-  "mapId": "river-missing-boat-layout",
+  "mapId": "river",
   "order": 2,
   "type": "observe",
   "title": "ตามหาเรือหลงทาง",
