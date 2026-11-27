@@ -1,0 +1,53 @@
+{
+  "id": "river-water-level",
+  "mapId": "river-water-level-layout",
+  "order": 6,
+  "type": "observe",
+  "title": "เฝ้าระดับแม่น้ำ",
+  "briefing": "ทีมริมแม่น้ำต้องติดตามระดับน้ำ อ่านค่าที่ตลิ่งเหนือและปลายน้ำ แล้วเก็บภาพรวมสองฝั่ง",
+  "objectives": [
+    {
+      "kind": "observe",
+      "label": "อ่านแนวน้ำที่ตลิ่งเหนือ",
+      "target": "poi:north-gauge",
+      "radius": 3,
+      "altitude": [
+        4,
+        7
+      ],
+      "key": 6
+    },
+    {
+      "kind": "observe",
+      "label": "สำรวจปลายน้ำ",
+      "target": "poi:downstream-gauge",
+      "radius": 3,
+      "altitude": [
+        6,
+        10
+      ],
+      "key": 6
+    },
+    {
+      "kind": "observe",
+      "label": "มองภาพรวมสองฝั่ง",
+      "target": "poi:river-overview",
+      "radius": 3,
+      "altitude": [
+        16,
+        24
+      ],
+      "key": 4
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "id": "river-bridge-inspection-layout",
+  "name": "สะพานข้ามน้ำ",
+  "flightHint": "สะพานข้ามน้ำ · ไต่ให้พ้นราวก่อนบินตัดผ่าน",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -175,
+    "maxX": 175,
+    "minZ": -175,
+    "maxZ": 175,
+    "maxAltitude": 65
+  },
+  "poi": {
+    "bridge-entry": {
+      "x": 30,
+      "z": -36
+    },
+    "bridge-deck": {
+      "x": 30,
+      "z": -58
+    },
+    "bridge-exit": {
+      "x": 30,
+      "z": -81
+    }
+  },
+  "legacyLayout": {
+    "kind": "bridge",
+    "seed": 28156,
+    "route": [
+      "bridge-entry",
+      "bridge-deck",
+      "bridge-exit"
+    ],
+    "river": {
+      "anchor": "bridge-deck",
+      "slope": 0.12,
+      "meander": 0
+    },
+    "bridge": {
+      "x": 30,
+      "z": -58,
+      "deckY": 3.5,
+      "width": 7.6,
+      "length": 34
+    },
+    "structures": [
+      {
+        "kind": "pier",
+        "x": 30,
+        "z": -71,
+        "radius": 1,
+        "height": 4
+      },
+      {
+        "kind": "pier",
+        "x": 30,
+        "z": -45,
+        "radius": 1,
+        "height": 4
+      }
+    ]
+  }
+}

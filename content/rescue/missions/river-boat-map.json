@@ -1,0 +1,53 @@
+{
+  "id": "river-boat-map",
+  "mapId": "river-boat-map-layout",
+  "order": 14,
+  "type": "deliver",
+  "title": "ส่งแผนที่ให้ทีมเรือ",
+  "briefing": "ทีมเรือต้องใช้แผนที่ฉบับใหม่ รับแผนที่แล้วแจ้งพิกัดจุดจอดก่อนส่งให้คนประจำท่า",
+  "objectives": [
+    {
+      "kind": "pick_up",
+      "label": "รับแผนที่จากศูนย์",
+      "target": "poi:map-depot",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 2
+    },
+    {
+      "kind": "observe",
+      "label": "ยืนยันจุดจอดเรือ",
+      "target": "poi:mooring",
+      "radius": 3,
+      "altitude": [
+        9,
+        13
+      ],
+      "key": 10
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งแผนที่ให้คนประจำท่า",
+      "target": "poi:dock-crew",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

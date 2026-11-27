@@ -1,0 +1,53 @@
+{
+  "id": "village-evacuation-route",
+  "mapId": "village-evacuation-route-layout",
+  "order": 10,
+  "type": "route",
+  "title": "หาเส้นทางอพยพ",
+  "briefing": "ทีมอพยพกำลังเตรียมใช้ถนนฝั่งตะวันออก ตรวจจุดรวมพล แล้วบินตามเส้นทางไปดูลานปลายทาง",
+  "objectives": [
+    {
+      "kind": "observe",
+      "label": "ตรวจจุดรวมพล",
+      "target": "poi:assembly-point",
+      "radius": 3,
+      "altitude": [
+        8,
+        12
+      ],
+      "key": 4
+    },
+    {
+      "kind": "pass_waypoint",
+      "label": "ตามแนวถนนฝั่งตะวันออก",
+      "target": "poi:east-road",
+      "radius": 3,
+      "altitude": [
+        5,
+        10
+      ],
+      "key": 5
+    },
+    {
+      "kind": "observe",
+      "label": "ตรวจลานปลายทาง",
+      "target": "poi:destination-square",
+      "radius": 3,
+      "altitude": [
+        12,
+        18
+      ],
+      "key": 4
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

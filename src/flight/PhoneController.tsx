@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from '
 import Link from 'next/link';
 import { ArrowLeft, Maximize2, Minimize2, RotateCw, Unplug, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { keyActions } from './rescue-sortie';
+import { keyActions } from '@/rescue/keys';
 import { NEUTRAL_STICK } from './radio-physics';
 import { REMOTE_TIMEOUT_MS, RemoteError, remoteRequest, type PhoneDisplay, type PhoneKey, type PhoneView } from './phone-remote';
 import { PhoneLiveView, cameraLabels } from './PhoneLiveView';

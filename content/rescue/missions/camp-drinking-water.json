@@ -1,0 +1,42 @@
+{
+  "id": "camp-drinking-water",
+  "mapId": "camp-drinking-water-layout",
+  "order": 5,
+  "type": "deliver",
+  "title": "น้ำดื่มสำหรับจุดพัก",
+  "briefing": "ทีมจัดจุดพักกำลังเตรียมพื้นที่ รับน้ำดื่มจากคลังแล้วนำไปส่งที่จุดพัก",
+  "objectives": [
+    {
+      "kind": "pick_up",
+      "label": "รับน้ำดื่มที่คลัง",
+      "target": "poi:supply-depot",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 2
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งน้ำให้ทีมจัดจุดพัก",
+      "target": "poi:rest-area",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

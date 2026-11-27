@@ -47,7 +47,8 @@ function River({terrain:t}:{terrain:Terrain}){
     }`}/></mesh></>;
 }
 
-export function RescueTerrain({terrain:t, boat}:{terrain:Terrain; boat?:{x:number;z:number}}){
+export function RescueTerrain({terrain:t}:{terrain:Terrain}){
+  const { boat, bridge } = t;
   return <><Grove terrain={t}/>{t.water&&<River terrain={t}/>}
     {boat && <group position={[boat.x,.25,t.riverZ(boat.x)]} rotation-y={.4}>
       <mesh scale={[1.1,.48,2.9]}><sphereGeometry args={[1,16,8]}/><meshStandardMaterial color="#db683e"/></mesh>
@@ -60,7 +61,7 @@ export function RescueTerrain({terrain:t, boat}:{terrain:Terrain; boat?:{x:numbe
       <mesh position-y={s.height*.85} rotation-y={Math.PI/4}><coneGeometry args={[s.radius*1.12,s.height*.3,4]}/><meshStandardMaterial color={s.kind==='house'?'#925945':'#d4a05a'}/></mesh>
       <mesh position={[0,1,s.radius*.7+.02]}><planeGeometry args={[1.1,2]}/><meshStandardMaterial color="#484941"/></mesh></>}
     </group>)}
-    {t.kind==='bridge'&&<group position={[30,3.5,-58]}><mesh><boxGeometry args={[7.6,.65,34]}/><meshStandardMaterial color="#676967"/></mesh>
-      {[-3.7,3.7].map(x=><mesh key={x} position={[x,.55,0]}><boxGeometry args={[.24,.65,34]}/><meshStandardMaterial color="#e4d8b0"/></mesh>)}</group>}
+    {bridge && <group position={[bridge.x, bridge.deckY, bridge.z]}><mesh><boxGeometry args={[bridge.width,.65,bridge.length]}/><meshStandardMaterial color="#676967"/></mesh>
+      {[-1,1].map(side=><mesh key={side} position={[side * (bridge.width / 2 - .1),.55,0]}><boxGeometry args={[.24,.65,bridge.length]}/><meshStandardMaterial color="#e4d8b0"/></mesh>)}</group>}
   </>;
 }

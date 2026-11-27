@@ -1,0 +1,53 @@
+{
+  "id": "river-bridge-inspection",
+  "mapId": "river-bridge-inspection-layout",
+  "order": 8,
+  "type": "observe",
+  "title": "ตรวจสะพานก่อนเปิดทาง",
+  "briefing": "เจ้าหน้าที่กำลังเตรียมเปิดทางข้ามน้ำ ตรวจหัวสะพาน บินผ่านแนวสะพาน แล้วตรวจทางออกอีกฝั่ง",
+  "objectives": [
+    {
+      "kind": "observe",
+      "label": "ตรวจหัวสะพาน",
+      "target": "poi:bridge-entry",
+      "radius": 3,
+      "altitude": [
+        5,
+        9
+      ],
+      "key": 7
+    },
+    {
+      "kind": "pass_waypoint",
+      "label": "บินตามแนวสะพาน",
+      "target": "poi:bridge-deck",
+      "radius": 3,
+      "altitude": [
+        5,
+        10
+      ],
+      "key": 5
+    },
+    {
+      "kind": "observe",
+      "label": "ตรวจทางออกอีกฝั่ง",
+      "target": "poi:bridge-exit",
+      "radius": 3,
+      "altitude": [
+        7,
+        11
+      ],
+      "key": 7
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "village-closeout-layout",
+  "name": "ชุมชน",
+  "flightHint": "ชุมชน · เลือกช่องระหว่างอาคารก่อนลดระดับ",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -175,
+    "maxX": 175,
+    "minZ": -175,
+    "maxZ": 175,
+    "maxAltitude": 65
+  },
+  "poi": {
+    "center-entry": {
+      "x": 32,
+      "z": -26
+    },
+    "field-team": {
+      "x": 72,
+      "z": -78
+    },
+    "coordination-team": {
+      "x": -32,
+      "z": -98
+    },
+    "square": {
+      "x": -21,
+      "z": -40
+    }
+  },
+  "legacyLayout": {
+    "kind": "village",
+    "seed": 53153,
+    "route": [
+      "center-entry",
+      "field-team",
+      "coordination-team",
+      "square"
+    ]
+  }
+}

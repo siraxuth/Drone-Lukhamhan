@@ -1,0 +1,42 @@
+{
+  "id": "river-first-aid",
+  "mapId": "river-first-aid-layout",
+  "order": 1,
+  "type": "deliver",
+  "title": "ชุดปฐมพยาบาลริมฝั่ง",
+  "briefing": "เจ้าหน้าที่ริมฝั่งต้องใช้ชุดปฐมพยาบาล รับกล่องจากจุดพักของแล้วนำไปส่งให้ถึงมือทีมภาคสนาม",
+  "objectives": [
+    {
+      "kind": "pick_up",
+      "label": "รับชุดปฐมพยาบาล",
+      "target": "poi:medical-cache",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 2
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งให้เจ้าหน้าที่ริมฝั่ง",
+      "target": "poi:shore-team",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

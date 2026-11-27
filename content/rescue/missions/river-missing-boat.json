@@ -1,0 +1,42 @@
+{
+  "id": "river-missing-boat",
+  "mapId": "river-missing-boat-layout",
+  "order": 2,
+  "type": "observe",
+  "title": "ตามหาเรือหลงทาง",
+  "briefing": "เรือหลงทางใกล้ปากคลอง บินสำรวจแล้วส่งพิกัดจุดที่พบให้ทีมตามหา",
+  "objectives": [
+    {
+      "kind": "observe",
+      "label": "มองหาเรือที่ปากคลอง",
+      "target": "poi:canal-mouth",
+      "radius": 3,
+      "altitude": [
+        8,
+        14
+      ],
+      "key": 4
+    },
+    {
+      "kind": "observe",
+      "label": "ยืนยันตำแหน่งเรือที่โค้งน้ำ",
+      "target": "poi:river-bend",
+      "radius": 3,
+      "altitude": [
+        4,
+        8
+      ],
+      "key": 10
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

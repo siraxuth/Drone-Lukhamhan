@@ -1,0 +1,64 @@
+{
+  "id": "forest-aid-station",
+  "mapId": "forest-aid-station-layout",
+  "order": 12,
+  "type": "deliver",
+  "title": "เปิดจุดพยาบาลสำรอง",
+  "briefing": "ทีมแพทย์จะตั้งจุดพยาบาลสำรอง สำรวจลานแล้วกลับไปรับชุดตั้งเต็นท์มาส่ง",
+  "objectives": [
+    {
+      "kind": "observe",
+      "label": "สำรวจลานตั้งเต็นท์",
+      "target": "poi:clearing",
+      "radius": 3,
+      "altitude": [
+        12,
+        16
+      ],
+      "key": 4
+    },
+    {
+      "kind": "pick_up",
+      "label": "รับชุดตั้งเต็นท์",
+      "target": "poi:tent-depot",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 2
+    },
+    {
+      "kind": "pass_waypoint",
+      "label": "บินผ่านจุดสังเกตกลางทาง",
+      "target": "poi:landmark",
+      "radius": 3,
+      "altitude": [
+        5,
+        10
+      ],
+      "key": 5
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งชุดให้ทีมแพทย์ที่ลาน",
+      "target": "poi:medical-team",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

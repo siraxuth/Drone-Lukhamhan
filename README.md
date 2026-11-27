@@ -42,3 +42,13 @@ bun run dev                    # http://localhost:3000
 - กติกาและขนาดสนามอ้างอิงเอกสารการแข่งขัน ปี ๒๕๖๙ ของสมาคมกีฬาเครื่องบินจำลองและวิทยุบังคับ
 - ภาพจากคู่มือ RCSA EDU ในบทเรียนเป็นลิขสิทธิ์ของ RCSA ใช้เพื่อการศึกษาและใส่เครดิตไว้ที่แต่ละภาพ (รายการใน `docs-images.md`)
 - `humanizer-th` ดัดแปลงจาก [blader/humanizer](https://github.com/blader/humanizer) (MIT)
+
+## ภารกิจบินกู้ภัย
+
+หน้า `/simulator/rescue` อ่านแผนที่จาก `content/rescue/maps/<map-id>/map.json` และภารกิจจาก `content/rescue/missions/<mission-id>.json` ตอน build เพิ่มไฟล์แล้วใช้ `bun run build` เพื่อให้รายการบนเว็บอัปเดต
+
+1. ทำแผนที่จากตัวอย่าง เช่น `river-first-aid-layout` กำหนด `id` ให้ตรงกับชื่อโฟลเดอร์ ระบุจุดขึ้นบิน `spawn` ขอบเขต `bounds` และจุดสำคัญ `poi` พิกัด X/Z และความสูงใช้เมตร แผนที่ชุดแรกใช้ `legacyLayout` กำหนดแนวน้ำและการกระจายสิ่งกีดขวางเดิม
+2. ทำภารกิจโดยให้ `id` ตรงกับชื่อไฟล์ ใช้ `mapId` อ้างแผนที่และกำหนด `order` ให้ไม่ซ้ำ ขั้นภารกิจอ้าง `poi:<id>` และระบุรัศมีกับช่วงความสูง ขั้นสุดท้ายใช้ `return_and_land` ที่ `home`
+3. ใช้ `bun test tests/rescue-mission-engine.test.ts` เพื่อตรวจการโหลดข้อมูลและกติกา แล้วเข้า Rescue เลือกงาน อ่านสรุปก่อนขึ้นบิน และลองบินด้วยรีโมท USB หรือจับคู่มือถือ
+
+โมเดลโดรน RCSA EDU ของสนามเดิมมีวิธี export ใน [คู่มือ Blender](assets/blender/README.md)

@@ -1,0 +1,42 @@
+{
+  "id": "village-kitchen-access",
+  "mapId": "village-kitchen-access-layout",
+  "order": 4,
+  "type": "route",
+  "title": "ตรวจทางเข้าโรงครัว",
+  "briefing": "ทีมขนเสบียงต้องใช้ถนนเข้าโรงครัว บินตามแนวถนนแล้วสำรวจทางเข้าจากมุมสูง",
+  "objectives": [
+    {
+      "kind": "pass_waypoint",
+      "label": "บินตามแนวถนน",
+      "target": "poi:access-road",
+      "radius": 3,
+      "altitude": [
+        5,
+        10
+      ],
+      "key": 5
+    },
+    {
+      "kind": "observe",
+      "label": "ตรวจทางเข้าจากมุมสูง",
+      "target": "poi:kitchen-entrance",
+      "radius": 3,
+      "altitude": [
+        10,
+        16
+      ],
+      "key": 4
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

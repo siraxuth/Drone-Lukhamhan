@@ -1,0 +1,53 @@
+{
+  "id": "forest-three-altitudes",
+  "mapId": "forest-three-altitudes-layout",
+  "order": 13,
+  "type": "observe",
+  "title": "สำรวจสามระดับ",
+  "briefing": "ทีมภาคสนามต้องการภาพพื้นที่สามระดับ เก็บภาพกว้าง ภาพแนวลาด และภาพป้ายจุดนัดพบ",
+  "objectives": [
+    {
+      "kind": "observe",
+      "label": "ดูภาพรวมพื้นที่",
+      "target": "poi:area-overview",
+      "radius": 3,
+      "altitude": [
+        22,
+        28
+      ],
+      "key": 4
+    },
+    {
+      "kind": "observe",
+      "label": "ตรวจแนวลาดริมฝั่ง",
+      "target": "poi:river-slope",
+      "radius": 3,
+      "altitude": [
+        10,
+        14
+      ],
+      "key": 4
+    },
+    {
+      "kind": "observe",
+      "label": "ตรวจป้ายจุดนัดพบ",
+      "target": "poi:rendezvous-sign",
+      "radius": 3,
+      "altitude": [
+        3,
+        5
+      ],
+      "key": 4
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

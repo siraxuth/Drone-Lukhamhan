@@ -1,0 +1,34 @@
+{
+  "id": "camp-drinking-water-layout",
+  "name": "ค่ายพักพิง",
+  "flightHint": "ค่ายพักพิง · บินอ้อมแนวเต็นท์ก่อนเข้าจุดส่งของ",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -175,
+    "maxX": 175,
+    "minZ": -175,
+    "maxZ": 175,
+    "maxAltitude": 65
+  },
+  "poi": {
+    "supply-depot": {
+      "x": -28,
+      "z": -12
+    },
+    "rest-area": {
+      "x": -63,
+      "z": -49
+    }
+  },
+  "legacyLayout": {
+    "kind": "camp",
+    "seed": 17443,
+    "route": [
+      "supply-depot",
+      "rest-area"
+    ]
+  }
+}

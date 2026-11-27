@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
-import type { RescueFlight } from './rescue-sortie';
+import type { RescueFlight } from '@/rescue/flight';
 
 function createMotorSound(flight: RefObject<RescueFlight>) {
   const context = new AudioContext();

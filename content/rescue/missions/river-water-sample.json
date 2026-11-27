@@ -1,0 +1,42 @@
+{
+  "id": "river-water-sample",
+  "mapId": "river-water-sample-layout",
+  "order": 7,
+  "type": "sample",
+  "title": "เก็บตัวอย่างน้ำ",
+  "briefing": "ห้องตรวจต้องการตัวอย่างจากแม่น้ำ หย่อนขวดข้างทุ่นสีส้ม ดึงกลับขึ้น แล้วนำไปส่งที่ห้องตรวจ",
+  "objectives": [
+    {
+      "kind": "collect_sample",
+      "label": "หย่อนขวดเก็บน้ำข้างทุ่นสีส้ม",
+      "target": "poi:sample-buoy",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        2.5
+      ],
+      "key": 8
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งขวดให้เจ้าหน้าที่ห้องตรวจ",
+      "target": "poi:lab",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}

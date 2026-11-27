@@ -1,0 +1,44 @@
+{
+  "id": "river-water-level-layout",
+  "name": "ริมแม่น้ำ",
+  "flightHint": "แนวแม่น้ำ · มองหาตลิ่งและบินกลับฝั่งก่อนลงจอด",
+  "spawn": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "minX": -175,
+    "maxX": 175,
+    "minZ": -175,
+    "maxZ": 175,
+    "maxAltitude": 65
+  },
+  "poi": {
+    "north-gauge": {
+      "x": -38,
+      "z": -78
+    },
+    "downstream-gauge": {
+      "x": -85,
+      "z": 12
+    },
+    "river-overview": {
+      "x": -42,
+      "z": 25
+    }
+  },
+  "legacyLayout": {
+    "kind": "river",
+    "seed": 21014,
+    "route": [
+      "north-gauge",
+      "downstream-gauge",
+      "river-overview"
+    ],
+    "river": {
+      "anchor": "north-gauge",
+      "slope": 0.24,
+      "meander": 10
+    }
+  }
+}

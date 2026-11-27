@@ -1,0 +1,64 @@
+{
+  "id": "camp-two-deliveries",
+  "mapId": "camp-two-deliveries-layout",
+  "order": 11,
+  "type": "deliver",
+  "title": "ขนของสองเที่ยว",
+  "briefing": "ทีมที่พักรอผ้าห่ม และทีมค้นหารอไฟฉาย รับและส่งของให้ครบทั้งสองเที่ยว",
+  "objectives": [
+    {
+      "kind": "pick_up",
+      "label": "รับผ้าห่มที่คลัง",
+      "target": "poi:blanket-depot",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 2
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งผ้าห่มให้ทีมที่พัก",
+      "target": "poi:shelter-team",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "pick_up",
+      "label": "รับไฟฉายที่จุดชาร์จ",
+      "target": "poi:charging-point",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 2
+    },
+    {
+      "kind": "drop_off",
+      "label": "ส่งไฟฉายให้ทีมค้นหา",
+      "target": "poi:search-team",
+      "radius": 3,
+      "altitude": [
+        1.5,
+        3
+      ],
+      "key": 3
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ]
+    }
+  ]
+}
