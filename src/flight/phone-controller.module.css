@@ -175,17 +175,6 @@
   align-self: center;
 }
 
-.connectionBrand {
-  display: flex;
-  align-items: center;
-  gap: .55rem;
-  color: var(--muted-foreground);
-  font-weight: 700;
-  font-size: .875rem;
-}
-
-.connectionBrand svg { color: var(--brand-blue); }
-
 .connectionIntro h1 {
   margin-block: .6rem;
   font-size: clamp(2rem, 5.3vw, 4.4rem);

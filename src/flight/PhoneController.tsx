@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { Gamepad2, Maximize2, Minimize2, RotateCw, Unplug, Video, VideoOff } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, Maximize2, Minimize2, RotateCw, Unplug, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { keyActions } from './rescue-sortie';
 import { NEUTRAL_STICK } from './radio-physics';
@@ -95,6 +96,7 @@ function keyLabel(key: number, mode: PhoneDisplay['mode']) {
 export function PhoneController() {
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState(false);
+  const [fromRescue, setFromRescue] = useState(false);
   const [lastKey, setLastKey] = useState<number | null>(null);
   const [previewMode, setPreviewMode] = useState<'manual' | 'code'>('manual');
   const [keyboardStick, setKeyboardStick] = useState<typeof NEUTRAL_STICK | null>(null);
@@ -122,7 +124,9 @@ export function PhoneController() {
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    setPreview(new URLSearchParams(location.search).get('preview') === '1');
+    const params = new URLSearchParams(location.search);
+    setPreview(params.get('preview') === '1');
+    setFromRescue(params.get('from') === 'rescue');
     const readCode = () => {
       const fromQr = location.hash.slice(1).toUpperCase();
       if (PAIR_CODE.test(fromQr)) setCode(fromQr);
@@ -184,7 +188,7 @@ export function PhoneController() {
       setPair({ code: clean, secret: data.secret });
       nextId.current = 0;
       resetInput();
-      if (location.hash) history.replaceState(null, '', location.pathname);
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     } catch (cause) {
       setError(cause instanceof RemoteError ? cause.message : 'ติดต่อคอมไม่ได้ เช็กว่าอยู่ Wi-Fi วงเดียวกัน');
       void exitRemoteFullscreen().catch(() => {});
@@ -265,7 +269,9 @@ export function PhoneController() {
     if (preview) {
       setPreview(false);
       setLastKey(null);
-      if (location.search) history.replaceState(null, '', location.pathname);
+      const url = new URL(location.href);
+      url.searchParams.delete('preview');
+      history.replaceState(null, '', url);
     }
     void exitRemoteFullscreen().catch(() => {});
   }
@@ -310,14 +316,21 @@ export function PhoneController() {
   const hasPicture = !!pair && cameraView !== 'off';
   const kind = preview ? previewMode : display.mode;
   const mode = kind === 'rescue' ? 'ภารกิจกู้ภัย' : kind === 'manual' ? 'บังคับด้วยก้าน' : 'บินตามโค้ด';
+  const backToRescue = fromRescue || display.mode === 'rescue';
+  const backHref = backToRescue ? '/simulator/rescue' : '/simulator/remote';
+  const backLabel = backToRescue ? 'กลับสนามกู้ภัย' : 'กลับสนามรีโมท';
   return <main ref={root} className={styles.screen}>
     {!pair && !preview ? <ControllerConnect code={code} busy={joining} error={error} onCode={setCode} onJoin={join}
+      backHref={backHref} backLabel={backLabel}
       onPreview={() => { setPreview(true); setPreviewMode('manual'); resetInput(); }} />
       : <div className={styles.deck} data-picture={hasPicture}>
       {pair && cameraView !== 'off' && <PhoneLiveView key={cameraView} code={pair.code} secret={pair.secret} view={cameraView} />}
       <header className={styles.toolbar}>
         <div className="flex min-w-0 items-center gap-2">
-          <Gamepad2 className="hidden size-5 shrink-0 text-brand-blue sm:block" aria-hidden />
+          <Button size="icon-sm" variant="outline" nativeButton={false} className="shrink-0"
+            aria-label={backLabel} title={backLabel} render={<Link href={backHref} onNavigate={leave} />}>
+            <ArrowLeft aria-hidden />
+          </Button>
           <div className="min-w-0"><h1 className="text-sm font-bold">{mode}</h1>
             <p className="text-xs text-muted-foreground" role="status">{preview ? 'ทดลองรีโมทบนเครื่องนี้' : network ? 'เชื่อมกับคอมแล้ว' : 'กำลังเชื่อมกับคอมใหม่'}</p></div>
         </div>

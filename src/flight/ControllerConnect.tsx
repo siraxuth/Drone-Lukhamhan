@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Aperture, ArrowRight, Camera, Gamepad2, ImagePlus, Keyboard, Monitor, ScanLine } from 'lucide-react';
+import Link from 'next/link';
+import { Aperture, ArrowLeft, ArrowRight, Camera, Gamepad2, ImagePlus, Keyboard, Monitor, ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import styles from './phone-controller.module.css';
 
@@ -23,12 +24,14 @@ type ConnectProps = {
   code: string;
   busy: boolean;
   error: string;
+  backHref: string;
+  backLabel: string;
   onCode: (code: string) => void;
   onJoin: (event: FormEvent<HTMLFormElement>) => void;
   onPreview: () => void;
 };
 
-export function ControllerConnect({ code, busy, error, onCode, onJoin, onPreview }: ConnectProps) {
+export function ControllerConnect({ code, busy, error, backHref, backLabel, onCode, onJoin, onPreview }: ConnectProps) {
   const [method, setMethod] = useState<'code' | 'scan'>('code');
   const [camera, setCamera] = useState(false);
   const [liveCameraAvailable, setLiveCameraAvailable] = useState(true);
@@ -172,7 +175,9 @@ export function ControllerConnect({ code, busy, error, onCode, onJoin, onPreview
   return <div className={styles.connectionPage}>
     <div className={styles.connectionStage}>
       <section className={styles.connectionIntro}>
-        <div className={styles.connectionBrand}><Gamepad2 aria-hidden className="size-5" /> สนามโดรนจำลอง</div>
+        <Button size="sm" variant="outline" nativeButton={false} render={<Link href={backHref} />}>
+          <ArrowLeft aria-hidden /> {backLabel}
+        </Button>
         <h1>เชื่อมรีโมท<br className="hidden sm:block" /> เข้าสนาม</h1>
         <p>ให้คอมเปิดสนามไว้ แล้วใช้มือถือเป็นรีโมท จะสแกน QR หรือกรอกรหัสก็ได้</p>
         <div className={styles.connectionDiagram} aria-hidden>

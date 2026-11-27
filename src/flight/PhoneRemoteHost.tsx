@@ -137,7 +137,8 @@ export function PhoneRemoteHost({ display, locked, capture, onConnection, onStic
     };
   }, [capture, pair]);
 
-  if (touchControls) return <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/simulator/controller" />}>
+  const controllerHref = display.mode === 'rescue' ? '/simulator/controller?from=rescue' : '/simulator/controller';
+  if (touchControls) return <Button size="sm" variant="outline" nativeButton={false} render={<Link href={controllerHref} />}>
     <Smartphone aria-hidden /> ใช้มือถือเป็นรีโมท
   </Button>;
 
@@ -164,7 +165,7 @@ export function PhoneRemoteHost({ display, locked, capture, onConnection, onStic
           </div>
         </div>
         <Button variant="outline" onClick={() => {
-          window.open(`/simulator/controller#${pair.code}`, 'simulator-controller', 'popup,width=940,height=460,noopener,noreferrer');
+          window.open(`${controllerHref}#${pair.code}`, 'simulator-controller', 'popup,width=940,height=460,noopener,noreferrer');
           setOpen(false);
         }}><Monitor aria-hidden /> เปิดรีโมทบนคอมเครื่องนี้</Button>
         <details className="text-sm">
