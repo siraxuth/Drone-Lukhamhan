@@ -11,6 +11,7 @@ import { Lettering } from '@/sections/Lettering';
 import { Steps } from '@/sections/Steps';
 import { Field } from '@/sections/Field';
 import { Showcase } from '@/sections/Showcase';
+import { ClubTimeline } from '@/sections/ClubTimeline';
 import { Closing } from '@/sections/Closing';
 import { Tour } from '@/components/Tour';
 import { homeTour } from '@/lib/tours';
@@ -36,6 +37,7 @@ export default function Home() {
         <Lettering />
         <Ribbon words={['ผลงาน', 'ของพวกเรา', 'ทุกปี', 'ทุกรุ่น']} reverse />
         <Showcase />
+        <ClubTimeline />
         <Field />
         <Steps />
         <Closing />

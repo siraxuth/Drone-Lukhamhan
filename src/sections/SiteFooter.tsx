@@ -26,6 +26,7 @@ const COLUMNS = [
   {
     title: 'ชมรม',
     links: [
+      { href: '/about', label: 'เกี่ยวกับชมรม' },
       { href: '/works', label: 'ผลงานของเรา' },
       { href: '/team', label: 'ผู้จัดทำ' },
       { href: '/changelog', label: 'บันทึกการเปลี่ยนแปลง' },
