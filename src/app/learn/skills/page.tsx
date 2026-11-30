@@ -1,14 +1,14 @@
-import type { Metadata } from 'next';
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { ArrowRight, ClipboardCheck, RefreshCw } from 'lucide-react';
-import { requireUser } from '@/lib/auth';
 import { findUnit } from '@/learn/content';
 import { loadLearner, loadStats } from '@/learn/server';
 import { SkillRadar } from '@/learn/SkillRadar';
 import { ADVICE, BAND_LABEL, bandOf, effective, levelOfTrack, SHORT, SKILL_IDS, type Band } from '@/learn/skills';
 import { SKILLS } from '@/learn/types';
+import { requireUser } from '@/lib/auth';
 import { shareMetadata } from '@/lib/og';
+import { ArrowRight, ClipboardCheck, RefreshCw } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 const title = 'วิเคราะห์ทักษะการเรียนโดรนของฉัน';
 const description = 'ดูจุดแข็งและหัวข้อที่ควรทบทวนจากผลแบบฝึกหัดและบทเรียนที่ทำไปแล้ว';

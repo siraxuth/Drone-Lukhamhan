@@ -1,12 +1,12 @@
 'use client';
 
-import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Inline } from '@/learn/Inline';
 import { SkillRadar } from '@/learn/SkillRadar';
 import { BAND_LABEL, LETTERING_SKILLS, SHORT, SKILL_IDS } from '@/learn/skills';
+import { ArrowRight, X } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { placementFinish, placementNext, skipPlacement, type PlacementNext, type PlacementResult } from '../skill-actions';
 
 type Q = Extract<PlacementNext, { done: false; ok: true }>;

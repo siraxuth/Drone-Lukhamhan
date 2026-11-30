@@ -3,6 +3,7 @@
   "root": true,
   "pages": [
     "index",
+    "first-show",
     "install-blender",
     "rcsa-addon",
     "startup-collections",

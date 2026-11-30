@@ -51,6 +51,7 @@ const config = {
       { source: '/simulator/battle/:code', destination: '/battle/:code', permanent: true },
       { source: '/docs/code/write-a-mission', destination: '/docs/code/first-flight', permanent: true },
       { source: '/docs/protocol/layers', destination: '/docs/advanced/protocol', permanent: true },
+      { source: '/docs/lettering/:path*', destination: '/docs/dronelightshow/:path*', permanent: true },
     ];
   },
   images: {

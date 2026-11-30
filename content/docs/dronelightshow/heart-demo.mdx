@@ -11,12 +11,12 @@ description: ทำงานครบวงจรตั้งแต่แนบ�
 
 | ขั้น | ทำอะไร | บทที่เกี่ยวข้อง |
 | --- | --- | --- |
-| 1 | แนบภาพหัวใจ (เส้นขอบหนา พื้นขาว) เข้า Collection Pictures | [แนบภาพต้นฉบับ](/docs/lettering/reference-image) |
-| 2 | ปรับมุมเป็น Front Orthographic และขยายภาพให้พอดี | [มุมมอง](/docs/lettering/viewport) |
-| 3 | เพิ่มโดรน วางตามเส้นขอบ | [สร้างวัตถุ](/docs/lettering/objects-shortcuts) |
-| 4 | ตรวจระยะห่าง ความสูง | [Safety Check](/docs/lettering/safety-check) |
-| 5 | สร้าง Material แยกให้ทุกลำ | [พื้นผิว สี FPS](/docs/lettering/material-color-fps) |
-| 6 | ลงสี | [ลงสีและทำภาพเคลื่อนไหว](/docs/lettering/color-animation) |
+| 1 | แนบภาพหัวใจ (เส้นขอบหนา พื้นขาว) เข้า Collection Pictures | [แนบภาพต้นฉบับ](/docs/dronelightshow/reference-image) |
+| 2 | ปรับมุมเป็น Front Orthographic และขยายภาพให้พอดี | [มุมมอง](/docs/dronelightshow/viewport) |
+| 3 | เพิ่มโดรน วางตามเส้นขอบ | [สร้างวัตถุ](/docs/dronelightshow/objects-shortcuts) |
+| 4 | ตรวจระยะห่าง ความสูง | [Safety Check](/docs/dronelightshow/safety-check) |
+| 5 | สร้าง Material แยกให้ทุกลำ | [พื้นผิว สี FPS](/docs/dronelightshow/material-color-fps) |
+| 6 | ลงสี | [ลงสีและทำภาพเคลื่อนไหว](/docs/dronelightshow/color-animation) |
 
 ## ขั้น 1: แนบภาพหัวใจ
 
@@ -39,7 +39,7 @@ description: ทำงานครบวงจรตั้งแต่แนบ�
 เทคนิควางให้เร็ว
 
 1. วางโดรนสี่ลำที่จุดสำคัญก่อน (ล่างสุด ยอดสองข้าง และจุดบุ๋มด้านบน) แล้วค่อยเติมช่วงระหว่าง
-2. ทำเฉพาะครึ่งหนึ่งของหัวใจ แล้ว Shift + D ทำสำเนาทั้งซีก จากนั้นกลับด้านซ้ายขวา (ปุ่ม S → X → -1 → Enter) จะได้อีกครึ่งที่สมมาตร
+2. ถ้าต้องการวางให้สมมาตร ให้คู่ซ้ายและขวาใช้ Z เท่ากันและมี X ต่างเครื่องหมาย เช่น X = −2 กับ X = 2 ใช้จุดบนแนวกลาง X = 0 เพียงจุดเดียวต่อความสูง
 3. ดูตัวเลข **Min distance** ที่มุมซ้ายบนของ Viewport ทุกครั้งที่วางเสร็จ ต้องไม่ต่ำกว่าค่าที่ตั้งไว้
 
 ## ขั้น 4: ตรวจระยะ
@@ -55,5 +55,7 @@ description: ทำงานครบวงจรตั้งแต่แนบ�
 <LessonImage name="heart-red" caption="ผลลัพธ์ที่ลงสีแดงแล้ว" />
 
 ## ลองเอง
+
+ถ้าเพิ่งเริ่ม ให้ทำ [ใบงานหัวใจ 10 จุด](/docs/dronelightshow/first-show) ที่มีพิกัดครบทุกจุดก่อน
 
 เปลี่ยนจากหัวใจเป็นรูปทรงอื่นที่เส้นเดียวไม่ซับซ้อน เช่น ดาวห้าแฉก วงกลม หรือตัวอักษร O, L, V ให้ได้ภายใน 30 ลำ แล้วตรวจ Safety Check ให้ผ่านทั้งหมด

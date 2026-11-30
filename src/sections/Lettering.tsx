@@ -34,11 +34,11 @@ export function Lettering() {
             ))}
           </ul>
           <div data-reveal-item className="mt-8 flex flex-wrap gap-3">
-            <Button size="lg" className="h-12 px-6 text-base" render={<Link href="/docs/lettering" />} nativeButton={false}>เริ่มเรียนโดรนแปรอักษร <ArrowRight className="size-5" aria-hidden /></Button>
-            <Button size="lg" variant="outline" className="h-12 px-6 text-base" render={<Link href="/docs/lettering/heart-demo" />} nativeButton={false}>ดูตัวอย่างรูปหัวใจ</Button>
+            <Button size="lg" className="h-12 px-6 text-base" render={<Link href="/docs/dronelightshow" />} nativeButton={false}>เริ่มเรียนโดรนแปรอักษร <ArrowRight className="size-5" aria-hidden /></Button>
+            <Button size="lg" variant="outline" className="h-12 px-6 text-base" render={<Link href="/docs/dronelightshow/heart-demo" />} nativeButton={false}>ดูตัวอย่างรูปหัวใจ</Button>
           </div>
         </div>
-        <Link href="/docs/lettering" data-reveal-item aria-label="เปิดบทเรียนโดรนแปรอักษร" className="group block overflow-hidden squircle-3xl border border-line bg-surface p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">
+        <Link href="/docs/dronelightshow" data-reveal-item aria-label="เปิดบทเรียนโดรนแปรอักษร" className="group block overflow-hidden squircle-3xl border border-line bg-surface p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">
           <div className="relative aspect-[16/10] overflow-hidden squircle-2xl bg-surface-2">
             <Image src={`${media}/demo-result.webp`} alt="ตัวอย่างงานโดรนแปรอักษรใน Blender: ลายสิงโตกับข้อความ 2569 ประกอบจากจุดโดรน" fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover object-center transition-transform duration-700 group-hover:scale-[1.03]" />
           </div>
