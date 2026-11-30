@@ -21,12 +21,13 @@
     },
     {
       "kind": "drop_off",
+      "delivery": "land",
       "label": "ส่งแบตเตอรี่ที่ลาน",
       "target": "poi:landing-clearing",
       "radius": 2.6,
       "altitude": [
-        1.5,
-        3.5
+        0,
+        1.2
       ],
       "key": 3
     },

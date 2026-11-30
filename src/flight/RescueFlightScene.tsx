@@ -6,6 +6,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoundedBox, useTexture } from '@react-three/drei';
 import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
+import { fairleadHeight, caseHeight } from '@/rescue/airframe';
 import { flightStep, type RescueFlight } from '@/rescue/flight';
 import { currentObjective, objectiveIndex } from '@/rescue/mission-engine';
 import { objectiveTarget, sampleHold, surveyCells } from '@/rescue/objectives';
@@ -85,6 +86,8 @@ function ObjectiveRing({ terrain, x, z, floor, radius }: {
   return <mesh geometry={geometry}><meshBasicMaterial color="#ffd47f" depthWrite={false} /></mesh>;
 }
 
+const AIRCRAFT_LAYER = 1;
+
 function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void}) {
   const { scenario, terrain } = flight.current;
   const stations = scenario.objectives;
@@ -96,45 +99,57 @@ function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void})
   const { spawn } = scenario.map;
   const drone=useRef<THREE.Group>(null), marker=useRef<THREE.Group>(null);
   const cameraGoal=useMemo(()=>new THREE.Vector3(),[]);
-  const photoCamera=useMemo(()=>new THREE.PerspectiveCamera(62,1,.04,500),[]);
+  const photoCamera=useMemo(()=>new THREE.PerspectiveCamera(55,1,.04,500),[]);
   function gimbalPose(camera: THREE.Camera, f: RescueFlight) {
     const yaw = THREE.MathUtils.degToRad(f.yaw);
-    camera.position.set(f.x + Math.sin(yaw)*.31,f.h+.3,f.z - Math.cos(yaw)*.31);
+    camera.position.set(f.x, f.h + .3, f.z);
     camera.rotation.set(-THREE.MathUtils.degToRad(f.gimbalPitch),-yaw,0,'YXZ');
   }
   const shadow=useRef<THREE.Mesh>(null);
   const last=useRef(0);
   useFrame(({camera,clock,gl,scene},delta)=>{
     const f = flight.current;
+    const previousImpact = f.lastImpact;
     const dt = flightStep(f, delta, clock.elapsedTime * 1000);
     const height = f.terrain.surfaceAt(f.x, f.z);
     shadow.current?.position.set(f.x,height + .02,f.z);
     shadow.current?.scale.setScalar(1 + .012 * (f.h - height));
     const yaw=-THREE.MathUtils.degToRad(f.yaw);
     if(drone.current){
-      drone.current.position.set(f.x,f.h+0.03,f.z);
-      drone.current.rotation.set(f.phase==='flight'?-f.dynamics.pitch:0,yaw,f.phase==='flight'?-f.dynamics.roll:0,'YXZ');
+      drone.current.traverse(node => node.layers.set(AIRCRAFT_LAYER));
+      drone.current.position.set(f.x,f.h,f.z);
+      drone.current.rotation.set(f.phase==='flight'?-f.dynamics.pitch:0,yaw,f.phase==='flight' || (f.mission.status==='fail' && f.mission.reason==='crash')?-f.dynamics.roll:0,'YXZ');
     }
     const target = objectiveTarget(f, currentObjective(f));
     marker.current?.position.set(target.x,f.terrain.surfaceAt(target.x,target.z) + .04,target.z);
-    if (f.surveyCamera) gimbalPose(camera, f);
-    else {
-      cameraGoal.set(f.x+6.6*Math.sin(yaw),f.h+4.1,f.z+6.6*Math.cos(yaw));
+    if (f.surveyCamera) {
+      camera.layers.disable(AIRCRAFT_LAYER);
+      gimbalPose(camera, f);
+    } else {
+      camera.layers.enable(AIRCRAFT_LAYER);
+      cameraGoal.set(f.x+5.4*Math.sin(yaw),f.h+3.1,f.z+5.4*Math.cos(yaw));
       camera.position.lerp(cameraGoal,1-Math.exp(-dt*5));
-      camera.lookAt(f.x-5*Math.sin(yaw), f.h+.68, f.z-5*Math.cos(yaw));
+      camera.lookAt(f.x-1.8*Math.sin(yaw), f.h+.38, f.z-1.8*Math.cos(yaw));
     }
     if(f.pendingPhoto){
       photoCamera.aspect = gl.domElement.width / gl.domElement.height;
       photoCamera.updateProjectionMatrix();
       gimbalPose(photoCamera, f);
-      gl.render(scene,photoCamera);
+      if (marker.current) marker.current.visible=false;
+      try {
+        gl.render(scene, photoCamera);
+      } finally {
+        if (marker.current) marker.current.visible = true;
+      }
       const thumb=document.createElement('canvas');
-      thumb.width=480;thumb.height=Math.max(1,Math.round(480*gl.domElement.height/gl.domElement.width));
+      thumb.width=Math.min(1280,gl.domElement.width);thumb.height=Math.max(1,Math.round(thumb.width*gl.domElement.height/gl.domElement.width));
       thumb.getContext('2d')?.drawImage(gl.domElement,0,0,thumb.width,thumb.height);
-      f.photos.push({label:f.pendingPhoto,image:thumb.toDataURL('image/jpeg',0.85)});
+      f.previewImage=thumb.toDataURL('image/jpeg',0.9);
+      if (f.previewAccepted) f.photos.push({label:f.pendingPhoto,image:f.previewImage});
+      report();
       f.pendingPhoto='';
     }
-    if(clock.elapsedTime-last.current>0.16){last.current=clock.elapsedTime;report();}
+    if(f.lastImpact !== previousImpact || clock.elapsedTime-last.current>0.16){last.current=clock.elapsedTime;report();}
   });
   const cableLength = Math.max(0, flight.current.h - terrain.waterLevel) *
     Math.min(1, flight.current.transfer / sampleHold(current));
@@ -165,17 +180,17 @@ function World({flight,report}:{flight:RefObject<RescueFlight>;report:()=>void})
     </mesh>)}
     <group ref={marker}><mesh position-y={4.8}><octahedronGeometry args={[0.65]}/><meshBasicMaterial color="#ffba38"/></mesh></group>
     {!terrain.heightfield && <mesh ref={shadow} rotation-x={-Math.PI/2}><circleGeometry args={[0.68,32]}/><meshBasicMaterial color="#262823" transparent opacity={0.2} depthWrite={false}/></mesh>}
-    <group ref={drone}><Suspense fallback={null}><RescueDrone flight={flight}/></Suspense>
-    {waterMission && (flight.current.carrying || flight.current.bottleDown && flight.current.transfer>0) && <group position-y={flight.current.carrying?0.12:-cableLength + .17}>
+    <group ref={drone}>{flight.current.cable>0 && <mesh position-y={fairleadHeight-flight.current.cable/2}><cylinderGeometry args={[.005,.005,flight.current.cable,6]}/><meshStandardMaterial color="#ddd4bb"/></mesh>}<Suspense fallback={null}><RescueDrone flight={flight}/></Suspense>
+    {waterMission && (flight.current.carrying || flight.current.bottleDown && flight.current.transfer>0) && <group position-y={flight.current.carrying?fairleadHeight-.15-flight.current.cable:-cableLength + .17}>
       <SampleBottle/>
       {!flight.current.carrying && <mesh position-y={cableLength / 2}><cylinderGeometry args={[.009,.009,Math.max(.02,cableLength),5]}/><meshStandardMaterial color="#cec5ab"/></mesh>}
     </group>}
-    {!waterMission && flight.current.carrying && <group position={[0,0.22,0.13]}><MedicalCase/></group>}</group>
+    {!waterMission && flight.current.carrying && <group position={[0,fairleadHeight-caseHeight/2-flight.current.cable,0]}><MedicalCase/></group>}</group>
   </>;
 }
 export default function RescueFlightScene(props:{flight:RefObject<RescueFlight>;report:()=>void;capturePhone?:RefObject<CapturePhoneFrame|null>}) {
   return <Canvas shadows="percentage" camera={{position:[0,2.8,5],near:0.05,far:500,fov:55}} dpr={[1,1.6]} fallback={<p>ต้องเปิด WebGL เพื่อแสดงสนามบิน</p>}><World {...props}/>
-    {props.capturePhone && <PhoneSceneCamera capture={props.capturePhone} scale={3} pose={() => {
+    {props.capturePhone && <PhoneSceneCamera capture={props.capturePhone} scale={3} aircraftLayer={AIRCRAFT_LAYER} pose={() => {
       const f = props.flight.current;
       return { x: f.x, y: f.h + .52, z: f.z, yaw: f.yaw, pitch: f.gimbalPitch - 7, roll: f.dynamics.roll * 180 / Math.PI };
     }} />}

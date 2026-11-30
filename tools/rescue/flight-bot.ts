@@ -1,11 +1,11 @@
-import { blocked } from '../../src/flight/rescue-landscape';
+import { blocked, obstacleCeiling } from '../../src/flight/rescue-landscape';
 import type { ManualStick } from '../../src/flight/environment';
 import { NEUTRAL_STICK } from '../../src/flight/radio-physics';
 import type { RescueScenario, ResolvedObjective } from '../../src/rescue/content';
 import { applyStick, flightStep, prepareFlight, type RescueFlight } from '../../src/rescue/flight';
 import { currentObjective, expectedKey, objectiveIndex, pressMissionKey } from '../../src/rescue/mission-engine';
 import { CAMERA_PITCHES, cameraReading, objectiveTarget, relaySignal, sampleHold } from '../../src/rescue/objectives';
-import { missionResult } from '../../src/rescue/result';
+import { flightFailure, missionResult } from '../../src/rescue/result';
 
 type Point = { x: number; z: number };
 type Destination = Point & { h: number; yaw?: number; pitch?: number };
@@ -26,9 +26,9 @@ function clearance(flight: RescueFlight, target: Destination) {
   for (let d = 0; d <= Math.ceil(length); d++) {
     const t = length ? Math.min(1, d / length) : 0;
     const px = x + (target.x-x)*t, pz = z + (target.z-z)*t;
-    safe = Math.max(safe, terrain.surfaceAt(px,pz) + 1.35);
+    safe = Math.max(safe, terrain.surfaceAt(px,pz) + 1.35, obstacleCeiling(terrain,px,pz,.95) + 1);
     while (safe < flight.scenario.map.bounds.maxAltitude &&
-      (blocked(terrain, px, pz, safe - .9) || insideNoFly(flight, { x:px, z:pz, h:safe - 1 }))) safe += 1;
+      insideNoFly(flight, { x:px, z:pz, h:safe - 1 })) safe += 1;
   }
   return safe;
 }
@@ -76,7 +76,7 @@ export function flyMission(scenario: RescueScenario) {
     const now = steps++ * stepSeconds * 1000;
     applyStick(flight, stick, now);
     flightStep(flight, stepSeconds, now);
-    if (flight.mission.status === 'fail') throw new Error(`${flight.mission.reason} at ${flight.missionTime.toFixed(1)}s, ${currentObjective(flight).label} (${flight.x.toFixed(1)}, ${flight.z.toFixed(1)}, ${flight.h.toFixed(1)})`);
+    if (flight.mission.status === 'fail') throw new Error(`${flightFailure(flight)} at ${flight.missionTime.toFixed(1)}s, ${currentObjective(flight).label} (${flight.x.toFixed(1)}, ${flight.z.toFixed(1)}, ${flight.h.toFixed(1)})`);
   }
   function steer(goal: Destination) {
     const dx = goal.x - flight.x, dz = goal.z - flight.z;
@@ -107,20 +107,33 @@ export function flyMission(scenario: RescueScenario) {
     if (Math.hypot(flight.x-goal.x,flight.z-goal.z) >= .62) reach({ ...goal,h:safe },.62);
     reach(goal,.58);
   }
-  try {
+  function launch() {
     for (let i = 0; i < 18; i++) step({ right:-1,forward:-1,yaw:1,up:-1 });
     while (flight.phase === 'launch') step(NEUTRAL_STICK);
     step(NEUTRAL_STICK);
+  }
+  try {
+    launch();
     while (flight.mission.status === 'active') {
       const active = objectiveIndex(flight);
       const objective = currentObjective(flight);
       const goal = objectivePosition(flight,objective);
       if (goal.pitch !== undefined) flight.gimbalPitch = goal.pitch;
       visit(goal);
-      if (objective.kind === 'return_and_land') {
+      if (objective.kind === 'return_and_land' || (objective.kind === 'drop_off' && objective.delivery === 'land')) {
         for (let i = 0; i < 45; i++) {
           if (flight.phase === 'ground') break;
           step({ ...NEUTRAL_STICK,up:-1 });
+        }
+        if (objective.kind === 'drop_off') {
+          latestMessage = pressMissionKey(flight,3);
+          launch();
+        }
+      } else if (objective.kind === 'drop_off' && objective.delivery === 'winch') {
+        pressMissionKey(flight,3);
+        for (let i=0;i<14/stepSeconds && objectiveIndex(flight)===active;i++) {
+          steer(goal);
+          if (flight.winch === 'lower') pressMissionKey(flight,3);
         }
       } else if (objective.kind === 'survey_grid') {
         // A cell is recorded by the engine as the drone crosses it.

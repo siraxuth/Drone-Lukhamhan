@@ -7,8 +7,17 @@ export const failureReasons: Record<MissionFailure, string> = {
   battery_empty: 'แบตเตอรี่หมด',
   low_battery: 'แบตเตอรี่ต่ำกว่าเกณฑ์ภารกิจ',
   enter_no_fly: 'เข้าเขตห้ามบิน',
-  crash: 'ชนสิ่งกีดขวางด้วยความเร็วสูง',
+  crash: 'โดรนเสียหายจากการชน',
 };
+
+export function flightFailure(flight: RescueFlight) {
+  if (flight.mission.status !== 'fail') return '';
+  const { reason } = flight.mission;
+  const impact = flight.lastImpact;
+  return reason === 'crash' && impact
+    ? `ชน${impact.obstacle} · ความเร็วขณะชน ${impact.speed.toFixed(1)} ม./วิ`
+    : failureReasons[reason];
+}
 
 export function missionResult(flight: RescueFlight) {
   const { constraints, scoring } = flight.scenario.mission;

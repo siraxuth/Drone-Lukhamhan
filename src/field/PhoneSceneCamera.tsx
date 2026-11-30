@@ -9,10 +9,11 @@ type CameraPose = { x: number; y: number; z: number; yaw: number; pitch: number;
 const WIDTH = 480;
 const HEIGHT = 270;
 
-export function PhoneSceneCamera({ capture, pose, scale = 1 }: {
+export function PhoneSceneCamera({ capture, pose, scale = 1, aircraftLayer }: {
   capture: RefObject<CapturePhoneFrame | null>;
   pose: () => CameraPose;
   scale?: number;
+  aircraftLayer?: number;
 }) {
   const { gl, scene } = useThree();
   const poseRef = useRef(pose);
@@ -46,6 +47,10 @@ export function PhoneSceneCamera({ capture, pose, scale = 1 }: {
         forward.set(Math.sin(yaw), 0, -Math.cos(yaw));
         side.set(Math.cos(yaw), 0, Math.sin(yaw));
         camera.up.set(0, 1, 0);
+        if (aircraftLayer !== undefined) {
+          if (view === 'fpv') camera.layers.disable(aircraftLayer);
+          else camera.layers.enable(aircraftLayer);
+        }
         camera.fov = view === 'fpv' ? 78 : 56;
         camera.updateProjectionMatrix();
         if (view === 'fpv') {
@@ -86,6 +91,6 @@ export function PhoneSceneCamera({ capture, pose, scale = 1 }: {
       if (capture.current === frame) capture.current = null;
       if (!busy) target?.dispose();
     };
-  }, [capture, gl, scale, scene]);
+  }, [aircraftLayer, capture, gl, scale, scene]);
   return null;
 }

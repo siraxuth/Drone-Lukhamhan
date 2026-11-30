@@ -40,12 +40,13 @@
     },
     {
       "kind": "drop_off",
+      "delivery": "winch",
       "label": "ส่งแผนที่ให้ทีมประจำท่า",
       "target": "poi:dock-crew",
       "radius": 2.6,
       "altitude": [
-        1.5,
-        3.5
+        5,
+        8
       ],
       "key": 3
     },

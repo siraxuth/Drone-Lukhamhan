@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { RescueFlight } from '@/rescue/flight';
 
 function createMotorSound(flight: RefObject<RescueFlight>) {
@@ -57,19 +56,20 @@ function createMotorSound(flight: RefObject<RescueFlight>) {
 
 export function RescueMotorSound({flight}:{flight:RefObject<RescueFlight>}) {
   const audio = useRef<ReturnType<typeof createMotorSound> | null>(null);
-  const [enabled,setEnabled] = useState(false);
-  const [failed,setFailed] = useState(false);
-  useEffect(()=>()=>{audio.current?.close();audio.current=null;},[]);
-  async function toggle() {
-    if(audio.current){audio.current.close();audio.current=null;setEnabled(false);return;}
-    try {
-      const sound = createMotorSound(flight);
-      audio.current = sound;
-      await sound.context.resume();
-      if(audio.current===sound){setEnabled(true);setFailed(false);}
-    } catch { audio.current?.close();audio.current=null;setEnabled(false);setFailed(true); }
-  }
-  return <Button type="button" variant="outline" size="sm" className="absolute right-3 top-3" aria-pressed={enabled} onClick={()=>void toggle()}>
-    {failed?'ลองเปิดเสียงอีกครั้ง':enabled?'ปิดเสียงโดรน':'เปิดเสียงโดรน'}
-  </Button>;
+  useEffect(()=>{
+    function activate() {
+      try {
+        audio.current ??= createMotorSound(flight);
+        void audio.current.context.resume().catch(()=>{});
+      } catch { /* Retry on the next gesture when audio is available. */ }
+    }
+    window.addEventListener('pointerdown',activate);
+    window.addEventListener('keydown',activate);
+    return ()=>{
+      window.removeEventListener('pointerdown',activate);
+      window.removeEventListener('keydown',activate);
+      audio.current?.close(); audio.current=null;
+    };
+  },[flight]);
+  return null;
 }

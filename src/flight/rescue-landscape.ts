@@ -108,15 +108,105 @@ export function solidTop(terrain: Terrain, solid: Solid) {
     : terrain.heightAt(solid.x, solid.z) + solid.height;
 }
 
-export function blocked(terrain: Terrain, x: number, z: number, h: number) {
+type Obstacle = {
+  name: string; x: number; z: number; bottom: number; top: number;
+  tapered?: boolean;
+  shape: {radius:number} | {halfWidth:number;halfLength:number};
+};
+const obstaclesByTerrain = new WeakMap<Terrain, Obstacle[]>();
+const solidNames = {tree:'ต้นไม้',house:'บ้าน',tent:'เต็นท์',pier:'เสา',tower:'หอคอย',warehouse:'อาคาร'};
+
+function obstacles(terrain:Terrain) {
+  const cached=obstaclesByTerrain.get(terrain);
+  if(cached) return cached;
+  const result: Obstacle[] = [];
+  for (const s of terrain.solids) {
+    const name = solidNames[s.kind];
+    const bottom = terrain.heightAt(s.x, s.z);
+    const top = solidTop(terrain, s);
+    if (s.kind === 'tree') {
+      result.push({ name, x: s.x, z: s.z, bottom, top: bottom + s.height * .64, shape: { radius: s.radius * .115 } });
+      result.push({ name, x: s.x, z: s.z, bottom: bottom + s.height * .34, top, tapered: true, shape: { radius: s.radius } });
+    } else {
+      const shape = s.kind === 'house' || s.kind === 'tent'
+        ? { halfWidth: s.radius * .79, halfLength: s.radius * .79 }
+        : s.kind === 'warehouse'
+          ? { halfWidth: s.radius * .765, halfLength: s.radius * .72 }
+          : { radius: s.kind === 'tower' ? .31 : s.radius };
+      result.push({ name, x: s.x, z: s.z, bottom, top, shape });
+    }
+  }
   const bridge = terrain.bridge;
-  if (bridge &&
-    Math.abs(x - bridge.x) < bridge.width / 2 + 0.8 && Math.abs(z - bridge.z) < bridge.length / 2 + 1 &&
-    h + 1.1 > bridge.deckY - 0.4 && h < bridge.deckY + 1.2) return true;
-  if (terrain.docks.some(dock =>
-    h < terrain.waterLevel + .88 &&
-    Math.abs(x - dock.x) < dock.width / 2 + 1.1 && Math.abs(z - dock.z) < dock.length / 2 + 1.1
-  )) return true;
-  if (terrain.assetColliders?.some(c => h < c.y + c.height && Math.hypot(x-c.x,z-c.z) < c.radius + .85)) return true;
-  return terrain.solids.some(s => Math.hypot(x - s.x, z - s.z) < s.radius + 1.1 && h < solidTop(terrain, s));
+  if (bridge) {
+    result.push({ name: 'พื้นสะพาน', x: bridge.x, z: bridge.z, bottom: bridge.deckY - .29, top: bridge.deckY + .32,
+      shape: { halfWidth: bridge.width / 2, halfLength: bridge.length / 2 } });
+    for (const side of [-1, 1]) result.push({
+      name: 'ราวสะพาน', x: bridge.x + side * (bridge.width / 2 - .13), z: bridge.z,
+      bottom: bridge.deckY + .32, top: bridge.deckY + .88,
+      shape: { halfWidth: .075, halfLength: bridge.length / 2 },
+    });
+  }
+  for (const dock of terrain.docks) result.push({ name: 'ท่าเรือ', x: dock.x, z: dock.z, top: terrain.waterLevel + .88, bottom: terrain.waterLevel - .14,
+    shape: { halfWidth: dock.width / 2, halfLength: dock.length / 2 } });
+  for (const asset of terrain.assetColliders ?? []) result.push({
+    name: 'โครงสร้างภาคสนาม', x: asset.x, z: asset.z, bottom: asset.y, top: asset.y + asset.height,
+    shape: { radius: asset.radius },
+  });
+  obstaclesByTerrain.set(terrain,result);
+  return result;
+}
+
+function footprintRadius(obstacle: Obstacle, height: number) {
+  if (!('radius' in obstacle.shape)) return 0;
+  if (!obstacle.tapered) return obstacle.shape.radius;
+  const relative = Math.max(-1, Math.min(1, (height - obstacle.bottom) / (obstacle.top - obstacle.bottom) * 2 - 1));
+  return obstacle.shape.radius * Math.sqrt(1 - relative ** 2);
+}
+
+export function obstacleAt(terrain: Terrain, x: number, z: number, h: number, margin = 0) {
+  return obstacles(terrain).find(obstacle => {
+    const { x: cx, z: cz, bottom, top, shape } = obstacle;
+    if (h >= top || h <= bottom) return false;
+    if ('radius' in shape) return (x - cx) ** 2 + (z - cz) ** 2 < (footprintRadius(obstacle, h) + margin) ** 2;
+    return Math.abs(x - cx) < shape.halfWidth + margin && Math.abs(z - cz) < shape.halfLength + margin;
+  });
+}
+
+export function obstacleCeiling(terrain: Terrain, x: number, z: number, clearance: number) {
+  return obstacles(terrain).reduce((highest, { x: cx, z: cz, top, shape }) => {
+    const inside = 'radius' in shape
+      ? Math.hypot(x - cx, z - cz) < shape.radius + clearance
+      : Math.abs(x - cx) < shape.halfWidth + clearance && Math.abs(z - cz) < shape.halfLength + clearance;
+    return inside ? Math.max(highest, top) : highest;
+  }, -Infinity);
+}
+
+export function blocked(terrain: Terrain, x: number, z: number, h: number) {
+  return !!obstacleAt(terrain, x, z, h);
+}
+export function proximity(terrain:Terrain,x:number,z:number,h:number,yaw:number,vx:number,vz:number) {
+  let closest=Infinity;
+  let warning:{danger:boolean;text:string}|undefined;
+  for(const obstacle of obstacles(terrain)){
+    const {shape}=obstacle;
+    let dx=obstacle.x-x, dz=obstacle.z-z;
+    if('radius' in shape){
+      const scale=Math.max(0,1-footprintRadius(obstacle,h)/Math.max(.001,Math.hypot(dx,dz)));
+      dx*=scale;dz*=scale;
+    } else {
+      dx=Math.sign(dx)*Math.max(0,Math.abs(dx)-shape.halfWidth);
+      dz=Math.sign(dz)*Math.max(0,Math.abs(dz)-shape.halfLength);
+    }
+    const dy=Math.max(0,h-obstacle.top,obstacle.bottom-h);
+    const distance=Math.hypot(dx,dz,dy);
+    const closingSpeed=Math.max(0,(dx*vx+dz*vz)*5/Math.max(.001,distance));
+    const clearance=distance-closingSpeed*.4;
+    if(clearance>3.5 || clearance>=closest) continue;
+    closest=clearance;
+    const bearing=Math.atan2(dx,-dz)*180/Math.PI-yaw;
+    const side=((Math.round(bearing/90)%4)+4)%4;
+    const direction=dy>Math.hypot(dx,dz)?(h>obstacle.top?'ด้านล่าง':'ด้านบน'):['ด้านหน้า','ด้านขวา','ด้านหลัง','ด้านซ้าย'][side];
+    warning={danger:clearance<1.2,text:obstacle.name+direction};
+  }
+  return warning;
 }

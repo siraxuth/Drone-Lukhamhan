@@ -26,16 +26,17 @@ const views: { id: View; label: string; key: string }[] = [
 const ORDER: Kind[] = ['beam', 'bolt', 'bracket', 'pin', 'leg', 'leglock', 'motor', 'mscrew', 'battery', 'plug'];
 const COACH_KEY = 'parts-coach-v1';
 
-export function PartsLab() {
+export function PartsLab({ mounted, onFit }: { mounted?: string[]; onFit?: (id:string)=>void } = {}) {
   const gl = useWebGL();
   const [crashed, setCrashed] = useState(false);
-  const [assemble, setAssemble] = useState(false);
+  const [assemble, setAssemble] = useState(Boolean(onFit));
   const [powered, setPowered] = useState(false);
   const [view, setView] = useState<View>('free');
   const [lid, setLid] = useState(0);
   const [part, setPart] = useState<PartId | null>(null);
   const [focus, setFocus] = useState<PartId | null>(null);
-  const [fitted, setFitted] = useState<string[]>([]);
+  const [localFitted, setFitted] = useState<string[]>([]);
+  const fitted = mounted ?? localFitted;
   const [held, setHeld] = useState<Kind | null>(null);
   const [motorType, setMotorType] = useState<'white' | 'black'>('white');
   const [turn, setTurn] = useState(0);
@@ -103,7 +104,7 @@ export function PartsLab() {
       setHint(motorType === 'white' ? 'ปลั๊กขาวต้องอยู่มุมที่มีจุดขาว' : 'ปลั๊กดำต้องอยู่มุมที่ไม่มีจุดขาว'); return;
     }
     if (turn && !['bolt', 'mscrew'].includes(kind)) { setHint('แนวชิ้นยังไม่ตรง หมุนกลับเป็น 0° แล้วลองใหม่'); return; }
-    setFitted(old => [...old, id]);
+    if (onFit) onFit(id); else setFitted(old => [...old, id]);
     const stillOpen = sockets.some(socket => kindOf(socket) === kind && socket !== id && !fitted.includes(socket));
     if (!stillOpen) setHeld(null);
     setHint(id === 'battery' ? 'วางแบตแล้ว จับหัวสายที่อยู่กับแบตไปเสียบพอร์ตไฟ' : id === 'plug' ? 'เสียบแบตแล้ว กดเปิดเครื่องได้' : kind === 'motor' ? 'ติดตั้งชุดมอเตอร์ครบทั้งสาย ปลั๊ก ใบพัด และกรงครอบแล้ว' : stillOpen ? 'ติดตั้งแล้ว แตะ + จุดถัดไปได้เลย' : 'ติดตั้งครบชนิดนี้แล้ว เลือกชิ้นต่อไปได้');
@@ -218,7 +219,7 @@ export function PartsLab() {
           <section className="space-y-2"><div className="flex items-center justify-between"><h2 className="text-sm font-bold">ถาดชิ้นส่วน</h2><span className="text-xs text-muted-foreground">หยิบแล้วใส่บนโมเดล</span></div><div className="grid grid-cols-2 gap-2">{(Object.keys(labels) as Kind[]).filter(kind => kind !== 'plug').flatMap(kind => kind === 'motor' ? [trayButton('motor', 'ชุดมอเตอร์ · ตามเข็ม', 'motor-cw', motorRemaining('black'), 'black'), trayButton('motor', 'ชุดมอเตอร์ · ทวนเข็ม', 'motor-ccw', motorRemaining('white'), 'white')] : [trayButton(kind, labels[kind], kind, remaining(kind))])}</div></section>
           {held && !['plug', 'motor', 'pin', 'leglock'].includes(held) && <button type="button" className={button + ' w-full'} onClick={() => setTurn(value => (value + 1) % 4)}>หมุนชิ้นที่ถือ · {turn * 90}°</button>}
           {assemblyComplete && <section role="status" className="space-y-3 squircle-xl border border-brand-blue/40 bg-brand-blue/10 p-4"><div><p className="text-xs font-bold text-brand-blue">ประกอบสำเร็จ</p><h3 className="mt-1 text-lg font-extrabold">โดรนพร้อมแล้ว</h3><p className="mt-1 text-sm leading-5 text-muted-foreground">ต่อไปลองเขียนโปรแกรมควบคุม แล้วสั่งให้โดรนทำภารกิจแรก</p></div><Link href="/simulator" className={button + ' w-full bg-emphasis text-emphasis-foreground hover:opacity-90'}>ไปฝึกเขียนโค้ด</Link></section>}
-          <div className="grid grid-cols-2 gap-2"><button type="button" className={button} aria-pressed={remove} onClick={() => { setRemove(!remove); setHeld(null); setHint(remove ? 'เลือกชิ้นจากถาด' : 'แตะชิ้นที่ติดตั้งเพื่อถอด'); }}>ถอดชิ้นส่วน</button><button type="button" className={button} disabled={!fitted.includes('plug')} aria-pressed={powered} onClick={() => { setPowered(!powered); setHint(powered ? 'ปิดเครื่องแล้ว' : 'ไฟสถานะติด เครื่องพร้อมทำงาน'); }}><PlugZap className="size-4" aria-hidden />{powered ? 'ปิดเครื่อง' : 'เปิดเครื่อง'}</button></div>
+          <div className="grid grid-cols-2 gap-2"><button type="button" className={button} disabled={Boolean(onFit)} aria-pressed={remove} onClick={() => { setRemove(!remove); setHeld(null); setHint(remove ? 'เลือกชิ้นจากถาด' : 'แตะชิ้นที่ติดตั้งเพื่อถอด'); }}>ถอดชิ้นส่วน</button><button type="button" className={button} disabled={!fitted.includes('plug')} aria-pressed={powered} onClick={() => { setPowered(!powered); setHint(powered ? 'ปิดเครื่องแล้ว' : 'ไฟสถานะติด เครื่องพร้อมทำงาน'); }}><PlugZap className="size-4" aria-hidden />{powered ? 'ปิดเครื่อง' : 'เปิดเครื่อง'}</button></div>
         </>}
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-3"><button type="button" className={button} onClick={() => setManual(true)}><BookOpen className="size-4" aria-hidden /> ภาพคู่มือ</button><button type="button" className={button} onClick={() => setShortcuts(true)}><Keyboard className="size-4" aria-hidden /> คีย์ลัด ?</button></div>
       </div>

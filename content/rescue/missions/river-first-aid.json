@@ -21,12 +21,13 @@
     },
     {
       "kind": "drop_off",
+      "delivery": "winch",
       "label": "ส่งให้เจ้าหน้าที่ริมฝั่ง",
       "target": "poi:shore-team",
       "radius": 2.6,
       "altitude": [
-        1.5,
-        3.5
+        5,
+        8
       ],
       "key": 3
     },

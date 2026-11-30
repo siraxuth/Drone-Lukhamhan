@@ -1,3 +1,4 @@
+import { maxPayloadKg } from './airframe';
 import { z } from 'zod';
 
 const id = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -90,8 +91,8 @@ const failure = z.enum(['signal_lost', 'timeout', 'battery_empty', 'low_battery'
 const gameplayType = z.enum(['deliver','search','inspect','survey','sample','relay','monitor','evacuate-route','multi-stage','observe','route']);
 
 const objectiveSchema = z.discriminatedUnion('kind', [
-  objective.extend({ kind: z.literal('pick_up'), key: z.literal(2), massKg: z.number().positive().max(4).optional() }),
-  objective.extend({ kind: z.literal('drop_off'), key: z.literal(3) }),
+  objective.extend({ kind: z.literal('pick_up'), key: z.literal(2), massKg: z.number().positive().max(maxPayloadKg).optional() }),
+  objective.extend({ kind: z.literal('drop_off'), key: z.literal(3), delivery: z.enum(['land','winch']).optional() }),
   objective.extend({ kind: z.literal('observe'), key: z.union([z.literal(4), z.literal(6), z.literal(7), z.literal(10)]) }),
   objective.extend({ kind: z.literal('pass_waypoint'), key: z.literal(5) }),
   objective.extend({ kind: z.literal('collect_sample'), key: z.literal(8), hold: z.number().positive().max(15).optional() }),
@@ -156,20 +157,18 @@ const requiredObjective = {
   relay: 'relay_hold',
   monitor: 'monitor_read',
   'evacuate-route': 'send_report',
-  'multi-stage': 'relay_hold',
 } as const;
 
 export function resolveScenario(map: RescueMap, mission: RescueMission): RescueScenario {
   if (map.id !== mission.mapId) throw new Error(`${mission.id}: expected map ${mission.mapId}, got ${map.id}`);
   const { objectives, id, type } = mission;
-  if (!objectives.some(step => step.kind === requiredObjective[type])) {
-    throw new Error(`${id}: mission type ${type} requires a ${requiredObjective[type]} objective`);
-  }
   if (type === 'multi-stage') {
-    const find = objectives.findIndex(step => step.kind === 'find_target');
-    const delivery = objectives.findIndex(step => step.kind === 'drop_off');
-    const relay = objectives.findIndex(step => step.kind === 'relay_hold');
-    if (find < 0 || find >= delivery || delivery >= relay) throw new Error(`${id}: multi-stage requires search, delivery and relay in order`);
+    const jobKinds = new Set(objectives.map(step => step.kind));
+    jobKinds.delete('return_and_land');
+    jobKinds.delete('pick_up');
+    if (jobKinds.size < 2) throw new Error(`${id}: multi-stage requires at least two kinds of work`);
+  } else if (!objectives.some(step => step.kind === requiredObjective[type])) {
+    throw new Error(`${id}: mission type ${type} requires a ${requiredObjective[type]} objective`);
   }
   if (type === 'evacuate-route' && !objectives.some(step => step.kind === 'mark_hazard')) {
     throw new Error(`${id}: an evacuation report requires route observations`);

@@ -48,6 +48,8 @@
 	--color-line: var(--line);
 	--color-emphasis: var(--emphasis);
 	--color-brand-blue: var(--brand-blue);
+	--color-flight-caution: oklch(0.88 0.16 91);
+	--color-flight-ink: oklch(0.24 0.04 76);
 	--color-brand-red: var(--brand-red);
 	--color-emphasis-foreground: var(--emphasis-foreground);
 	--color-foreground: var(--foreground);

@@ -33,7 +33,7 @@ const credentials = { code: codeSchema, secret: secretSchema };
 const cameraSchema = z.enum(PHONE_VIEWS);
 const axis = z.number().min(-1).max(1);
 const stickSchema = z.object({ yaw: axis, up: axis, right: axis, forward: axis });
-const display = z.object({ mode: z.enum(['manual','code','rescue']), hint: z.string().max(180) });
+const display = z.object({ mode: z.enum(['manual','code','rescue']), hint: z.string().max(180), context:z.enum(['menu','photo','hazard','workshop']).optional() });
 const packet = z.discriminatedUnion('op', [
   z.object({ op: z.literal('create') }),
   z.object({ op: z.literal('join'), code: codeSchema }),

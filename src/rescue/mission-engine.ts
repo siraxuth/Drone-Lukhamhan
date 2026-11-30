@@ -40,7 +40,6 @@ function advance(flight: RescueFlight, quality: number) {
   if (flight.mission.status !== 'active') return;
   flight.accuracy.push(quality);
   flight.holdTime = 0;
-  flight.surveyCamera = false;
   flight.gridCells.length = 0;
   const next = flight.mission.objectiveIndex + 1;
   flight.mission = next === flight.scenario.objectives.length
@@ -71,8 +70,11 @@ export function expectedKey(flight: RescueFlight) {
 }
 
 export function pressMissionKey(flight: RescueFlight, key: number) {
-  if (flight.phase !== 'flight' || flight.mission.status !== 'active') return '';
+  if (flight.mission.status !== 'active') return '';
   const step = currentObjective(flight);
+  const groundDelivery = step.kind === 'drop_off' && step.delivery === 'land';
+  if (groundDelivery && flight.phase !== 'ground') return 'ลงจอดและรอมอเตอร์หยุดก่อนส่งของ';
+  if (!groundDelivery && flight.phase !== 'flight') return '';
   const expected = expectedKey(flight);
   if (!expected) return '';
   const plugin = objectives[step.kind];

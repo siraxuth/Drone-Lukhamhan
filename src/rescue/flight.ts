@@ -1,5 +1,6 @@
+import { maxPayloadKg } from './airframe';
 import type { ManualStick } from '@/flight/environment';
-import { blocked, makeLandscape } from '@/flight/rescue-landscape';
+import { blocked, makeLandscape, obstacleAt } from '@/flight/rescue-landscape';
 import { NEUTRAL_STICK, radioDynamics, stepRadio } from '@/flight/radio-physics';
 import type { RescueScenario } from './content';
 import { completeTouchdown, failMission, openBriefing, startMission, tickObjective, type MissionState } from './mission-engine';
@@ -18,15 +19,18 @@ export function newFlight(scenario: RescueScenario) {
     mission: { status: 'idle' } as MissionState,
     phase: 'ground' as FlightPhase,
     x, z, h: terrain.surfaceAt(x, z), yaw: 0,
-    vx: 0, vz: 0, vh: 0, contact: 0, elapsed: 0, spin: 0,
+    vx: 0, vz: 0, vh: 0, contact: 0, contactReason: '', lastImpact: null as { obstacle: string; speed: number } | null, elapsed: 0, spin: 0,
     stick: NEUTRAL_STICK, dynamics: radioDynamics(),
     armSince: null as number | null, landingSince: null as number | null, controlsReleased: false,
+    paused:false, propeller:100, motor:100,
+    impacts: [] as {part:"motor"|"propeller"; damage:number}[],
+    cable:0, winch:"idle" as "idle"|"lower"|"raise",
     carrying: false, payloadKg: 0, bottleDown: false, transfer: 0,
-    missionTime: 0, batteryPct: 100, touchdownSpeed: 0, gimbalPitch: 35, surveyCamera: false,
+    missionTime: 0, batteryPct: 100, touchdownSpeed: 0, gimbalPitch: 0, surveyCamera: false,
     gridCells: [] as number[], holdTime: 0, hazardMistakes: 0, accuracy: [] as number[],
     readings: [] as { time: number; label: string; value: number; unit: string }[],
     hazards: [] as { label: string; hazard: 'flooded' | 'dead_end' | 'clear' }[],
-    photos: [] as { label: string; image: string }[], pendingPhoto: '', report: '',
+    photos: [] as { label: string; image: string }[], pendingPhoto: '', previewImage:'', previewResult:'', previewAccepted:false, report: '',
   };
 }
 
@@ -95,13 +99,14 @@ export function disconnectRemote(flight: RescueFlight) {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export function flightStep(flight: RescueFlight, delta: number, now: number) {
+  if (flight.paused) return 0;
   const dt = Math.min(delta, 0.05);
   if (flight.mission.status === 'active') {
     const { constraints } = flight.scenario.mission;
     flight.missionTime += dt;
     if (flight.phase !== 'ground') {
       const demand = Math.abs(flight.stick.up) + .5 * Math.hypot(flight.stick.right, flight.stick.forward);
-      flight.batteryPct = Math.max(0, flight.batteryPct - dt * (.125 + demand * .075 + flight.payloadKg * .042));
+      flight.batteryPct = Math.max(0, flight.batteryPct - dt * (.125 + demand * .075 + (flight.payloadKg / maxPayloadKg) * .18));
     }
     if (flight.batteryPct <= 0) failMission(flight, 'battery_empty');
     else if (constraints && flight.batteryPct < constraints.minBatteryPct) failMission(flight, 'low_battery');
@@ -118,9 +123,9 @@ export function flightStep(flight: RescueFlight, delta: number, now: number) {
     const { terrain } = flight;
     const floor = terrain.surfaceAt(flight.x, flight.z);
     const { minX, maxX, minZ, maxZ, maxAltitude } = flight.scenario.map.bounds;
-    const payload = 1 / (1 + flight.payloadKg * .19);
+    const payload = (0.65 + flight.motor * .0035) / (1 + (flight.payloadKg / maxPayloadKg) * .75);
     const stick = {
-      forward: flight.stick.forward * payload, right: flight.stick.right * payload,
+      forward: flight.stick.forward * payload, right: flight.stick.right * payload + Math.sin(now*.011)*(100-flight.propeller)*.0018,
       yaw: flight.stick.yaw, up: flight.stick.up > 0 ? flight.stick.up * payload : flight.stick.up,
     };
     const velocity = stepRadio(
@@ -137,32 +142,58 @@ export function flightStep(flight: RescueFlight, delta: number, now: number) {
     const z = clamp(flight.z + velocity.y * dt * 5, minZ, maxZ);
     const h = clamp(flight.h + velocity.z * dt * 3, floor + 0.25, maxAltitude);
     flight.contact = Math.max(0, flight.contact - dt);
-    const verticalCollision = blocked(terrain, flight.x, flight.z, h);
-    if (verticalCollision) {
-      flight.vh = 0;
-      flight.contact = 1;
-    } else {
-      flight.h = h;
-    }
-    const horizontalCollision = flight.h < terrain.surfaceAt(x, z) + .25 || blocked(terrain, x, z, flight.h);
-    if (horizontalCollision) {
+    const freshContact = flight.contact === 0;
+    // The reference height follows the landing skids. Test the aircraft body above them.
+    const obstacle = (px: number, pz: number, ph: number) => obstacleAt(terrain, px, pz, ph + .55, .32);
+    const before = obstacle(flight.x, flight.z, flight.h);
+    const vertical = h !== flight.h ? obstacle(flight.x, flight.z, h) : undefined;
+    const verticalHit = vertical && vertical !== before ? vertical : undefined;
+    if (verticalHit) flight.vh = 0;
+    else flight.h = h;
+
+    const moving = x !== flight.x || z !== flight.z;
+    const here = obstacle(flight.x, flight.z, flight.h);
+    const ahead = moving ? obstacle(x, z, flight.h) : undefined;
+    const horizontalHit = ahead && ahead !== here ? ahead : undefined;
+    const risingGround = moving && flight.h < terrain.surfaceAt(x, z) + .25;
+    if (horizontalHit || risingGround) {
       flight.vx = 0;
       flight.vz = 0;
-      flight.contact = 1;
     } else {
       flight.x = x;
       flight.z = z;
     }
+    const hit = horizontalHit ?? verticalHit;
+    if (hit || risingGround) {
+      flight.contact = 1;
+      flight.contactReason = hit ? 'แตะ' + hit.name + ' · ถอยออกแล้วบินอ้อม' : 'พื้นสูงขึ้นด้านหน้า · ไต่ขึ้นก่อนบินต่อ';
+    }
     if (flight.scenario.map.noFlyZones.some(zone => flight.x > zone.minX && flight.x < zone.maxX &&
       flight.z > zone.minZ && flight.z < zone.maxZ && flight.h < zone.ceiling)) failMission(flight, 'enter_no_fly');
-    if ((horizontalCollision || verticalCollision) && Math.hypot(velocity.x, velocity.y) * 5 > 5.1) failMission(flight, 'crash');
+    if (hit && freshContact) {
+      const speed = Math.max(horizontalHit ? Math.hypot(velocity.x, velocity.y) * 5 : 0, verticalHit ? Math.abs(velocity.z) * 3 : 0);
+      if (speed > .65) {
+        const part = speed > 5.1 ? 'motor' : 'propeller';
+        const damage = speed > 5.1 ? 85 : Math.min(45, Math.ceil(speed * 7));
+        flight[part] = Math.max(0, flight[part] - damage);
+        flight.impacts.push({ part, damage });
+        flight.lastImpact = { obstacle: hit.name, speed };
+        if (flight[part] <= 25 || speed > 5.1) failMission(flight, 'crash');
+      }
+    }
     tickObjective(flight, dt);
   } else if (flight.phase === 'landing') {
     const surface = flight.terrain.surfaceAt(flight.x, flight.z);
-    flight.h = Math.max(surface, flight.h - dt * 1.5);
+    const crashed=flight.mission.status==='fail' && flight.mission.reason==='crash';
+    if(crashed) {
+      flight.spin=Math.max(0,flight.spin-dt*2);
+      flight.vh=Math.min(0,flight.vh)-dt*9.8;
+      flight.dynamics.roll=Math.min(1.3,flight.dynamics.roll+dt*2.5);
+    }
+    flight.h = Math.max(surface, flight.h - dt * (crashed ? -flight.vh : 1.5));
     if (flight.h === surface) {
       completeTouchdown(flight);
-      Object.assign(flight, { phase: 'ground', bottleDown: false, spin: 0, transfer: 0, landingSince: null });
+      Object.assign(flight, { phase: 'ground', vx:0, vz:0, vh:0, bottleDown: false, spin: 0, transfer: 0, landingSince: null });
     }
   }
   return dt;

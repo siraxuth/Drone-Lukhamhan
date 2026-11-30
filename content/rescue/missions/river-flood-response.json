@@ -1,0 +1,110 @@
+{
+  "id": "river-flood-response",
+  "mapId": "river",
+  "order": 25,
+  "type": "multi-stage",
+  "title": "น้ำหลาก · ค้นหาเรือและส่งชุดปฐมพยาบาล",
+  "briefing": "ค้นหาเรือจากกล้อง ส่งชุดปฐมพยาบาล แล้วอ่านมาตรวัดแม่น้ำก่อนกลับฐาน",
+  "conditions": "mist",
+  "objectives": [
+    {
+      "kind": "find_target",
+      "label": "ค้นหาเรือบริเวณปากคลอง",
+      "target": "poi:canal-lookout",
+      "radius": 3.4,
+      "altitude": [
+        6,
+        12
+      ],
+      "key": 4,
+      "subject": "poi:boat-visual",
+      "subjectHeight": 0.7,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
+    },
+    {
+      "kind": "pick_up",
+      "label": "รับชุดปฐมพยาบาล",
+      "target": "poi:medical-cache",
+      "radius": 2.6,
+      "altitude": [
+        1.5,
+        3.5
+      ],
+      "key": 2,
+      "massKg": 1.4
+    },
+    {
+      "kind": "drop_off",
+      "delivery": "winch",
+      "label": "ส่งให้เจ้าหน้าที่ริมฝั่ง",
+      "target": "poi:shore-team",
+      "radius": 2.6,
+      "altitude": [
+        5,
+        8
+      ],
+      "key": 3
+    },
+    {
+      "kind": "monitor_read",
+      "label": "อ่านมาตรวัดฝั่งเหนือ",
+      "target": "poi:north-gauge",
+      "radius": 2.6,
+      "altitude": [
+        4,
+        9
+      ],
+      "key": 6,
+      "value": 2.12,
+      "unit": "m",
+      "interval": 6
+    },
+    {
+      "kind": "monitor_read",
+      "label": "อ่านมาตรวัดปลายน้ำ",
+      "target": "poi:downstream-gauge",
+      "radius": 2.6,
+      "altitude": [
+        4,
+        9
+      ],
+      "key": 6,
+      "value": 1.85,
+      "unit": "m",
+      "interval": 12
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 400,
+    "minBatteryPct": 12
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

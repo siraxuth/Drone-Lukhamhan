@@ -1,3 +1,4 @@
+import { flightUrl } from '../airframe';
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, type RefObject } from 'react';
 import { LOD, MathUtils, Mesh, MeshStandardMaterial, TextureLoader, type Object3D, type WebGLRenderer } from 'three';
@@ -73,7 +74,7 @@ export function MapModel({ url }: { url: string }) {
 }
 
 export function RescueDrone({ flight }: { flight: RefObject<RescueFlight> }) {
-  const lod = useModel('/rescue/models/quadcopter.glb', droneDistances);
+  const lod = useModel(flightUrl, droneDistances);
   const { propellers, gimbals, leds } = useMemo(() => {
     const propellers: { node: Object3D; direction: number }[] = [];
     const gimbals: Object3D[] = [];
@@ -89,7 +90,12 @@ export function RescueDrone({ flight }: { flight: RefObject<RescueFlight> }) {
   }, [lod]);
   useFrame(({ clock }, delta) => {
     const current = flight.current;
-    for (const { node, direction } of propellers) node.rotation.y += Math.min(delta, .05) * current.spin * 74 * direction;
+    for (const { node, direction } of propellers) {
+      const damagedRotor=node.name.startsWith('PROP_0_');
+      node.visible=!damagedRotor || current.propeller>25;
+      const efficiency=damagedRotor ? current.motor/100 : 1;
+      node.rotation.y += Math.min(delta,.05)*current.spin*74*direction*efficiency;
+    }
     for (const gimbal of gimbals) gimbal.rotation.x = -MathUtils.degToRad(current.gimbalPitch);
     for (const led of leds) led.emissiveIntensity = current.spin && Math.sin(clock.elapsedTime * 9) > .15 ? 1.8 : .24;
   });

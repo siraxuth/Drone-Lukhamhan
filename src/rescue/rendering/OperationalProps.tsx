@@ -23,6 +23,21 @@ export function OperationalProps({ flight }: { flight: RescueFlight }) {
 }
 
 function ObjectiveProp({ step, flight }: { step: ResolvedObjective; flight: RescueFlight }) {
+  if (step.kind==='drop_off') {
+    const {x,z}=step.position;
+    const floor=flight.terrain.surfaceAt(x,z);
+    const offset=step.radius+2;
+    const delivered=flight.accuracy.length>flight.scenario.objectives.indexOf(step) ||
+      (flight.winch==='raise' && flight.scenario.objectives[flight.accuracy.length]===step);
+    return <group position={[x,floor,z]}>
+      <mesh rotation-x={-Math.PI/2} position-y={.04}><ringGeometry args={[step.radius-.14,step.radius,32]}/><meshBasicMaterial color="#ddd4b4"/></mesh>
+      <group position={[offset,flight.terrain.surfaceAt(x+offset,z)-floor,0]}>
+        <mesh position-y={.82}><capsuleGeometry args={[.23,.8,4,10]}/><meshStandardMaterial color="#d78131"/></mesh>
+        <mesh position-y={1.5}><sphereGeometry args={[.17,10,8]}/><meshStandardMaterial color="#bf9575"/></mesh>
+      </group>
+      {delivered && <mesh position-y={.14}><boxGeometry args={[.4,.28,.32]}/><meshStandardMaterial color="#b47b42"/></mesh>}
+    </group>;
+  }
   if (step.kind === 'mark_hazard') {
     const { x, z } = step.position;
     const y = flight.terrain.surfaceAt(x,z);

@@ -7,7 +7,7 @@ import { completeTouchdown, currentObjective, expectedKey, objectiveIndex, openB
 import { sampleHold, surveyCells } from '../src/rescue/objectives';
 import { NEUTRAL_STICK } from '../src/flight/radio-physics';
 import { flyMission, objectivePosition } from '../tools/rescue/flight-bot';
-import { blocked, makeLandscape } from '../src/flight/rescue-landscape';
+import { blocked, makeLandscape, proximity } from '../src/flight/rescue-landscape';
 
 const scenarios = loadRescueContent();
 const scenario = (id: string) => scenarios.find(({ mission }) => mission.id === id)!;
@@ -27,7 +27,7 @@ function atObjective(flight: RescueFlight) {
 }
 
 test('flies all published missions through the same stick inputs and physics as the player', () => {
-  assert.equal(scenarios.length, 24);
+  assert.equal(scenarios.length, 27);
   assert.equal(new Set(scenarios.map(({ map }) => map.id)).size, 4);
   assert.equal(new Set(scenarios.map(({ mission }) => mission.type)).size, 9);
   for (const scenario of scenarios) {
@@ -77,7 +77,14 @@ test('checks key, radius, altitude and hover before picking up cargo', () => {
   assert.equal(flight.carrying, true);
   atObjective(flight);
   pressMissionKey(flight, 3);
-  assert.equal(flight.carrying, false);
+  assert.equal(flight.carrying, true);
+  assert.equal(flight.winch,'lower');
+  tickObjective(flight,10);
+  pressMissionKey(flight,3);
+  assert.equal(flight.carrying,false);
+  assert.equal(flight.winch,'raise');
+  tickObjective(flight,10);
+  assert.equal(flight.winch,'idle');
 });
 
 test('a camera objective rejects an off-axis photo and accepts the correctly framed subject', () => {
@@ -177,9 +184,9 @@ test('rejects invalid mission types, missing POIs, and delivery without pickup',
 });
 
 
-test('all six riverside missions share a terrain and have reachable objective centers', () => {
+test('all riverside missions share a terrain and have reachable objective centers', () => {
   const river = scenarios.filter(({ mission }) => mission.mapId === 'river');
-  assert.equal(river.length, 6);
+  assert.equal(river.length, 7);
   const map = river[0].map;
   const terrain = makeLandscape(map);
   assert.ok(terrain.heightfield);
@@ -214,6 +221,9 @@ test('flight stops at rising ground and a landing ends at the sampled surface', 
   flightStep(flight, .05, 100);
   assert.equal(flight.z, z);
   assert.equal(flight.contact, 1);
+  assert.match(flight.contactReason, /พื้นสูงขึ้น/);
+  assert.equal(flight.impacts.length, 0);
+  assert.equal(flight.mission.status, 'active');
 
   const land = flight.scenario.map.poi['shore-team'];
   const surface = terrain.surfaceAt(land.x, land.z);
@@ -272,11 +282,81 @@ test('mission failure enforces deadlines, charge and restricted airspace', () =>
   assert.deepEqual(timeout.mission,{ status:'fail', objectiveIndex:0, reason:'timeout' });
   const battery = airborne('river-first-aid');
   battery.batteryPct = 1;
+  battery.h += 4;
   flightStep(battery,.05,100);
   assert.deepEqual(battery.mission,{ status:'fail', objectiveIndex:0, reason:'low_battery' });
+  assert.equal(battery.phase, 'landing');
+  assert.equal(battery.lastImpact, null);
+  assert.equal(battery.impacts.length, 0);
   const industry = airborne('industry-grid-survey');
   const zone = industry.scenario.map.noFlyZones[0];
   Object.assign(industry,{ x:(zone.minX+zone.maxX)/2, z:(zone.minZ+zone.maxZ)/2,h:3 });
   flightStep(industry,.05,100);
   assert.deepEqual(industry.mission,{ status:'fail', objectiveIndex:0, reason:'enter_no_fly' });
+});
+
+test('tree proximity, grazing damage, and a high-speed motor crash use the same collider', () => {
+  for (const speed of [0.38, 1.6]) {
+    const flight = airborne('river-first-aid');
+    flight.terrain = { ...flight.terrain, heightAt: () => 0, surfaceAt: () => 0,
+      solids: [{ x: 0, z: 0, radius: 1, height: 8, kind: 'tree' }],
+      bridge: undefined, docks: [], assetColliders: [] };
+    Object.assign(flight, { x: -1.3, z: 0, h: 4, vx: speed, stick: { ...NEUTRAL_STICK, right: 1 } });
+    const alert = proximity(flight.terrain, flight.x, flight.z, flight.h, 0, speed, 0);
+    assert.equal(alert?.danger, true);
+    assert.equal(alert?.text,'ต้นไม้ด้านขวา');
+    flightStep(flight, .05, 1000);
+    assert.equal(flight.impacts.length, 1);
+    assert.equal(flight.lastImpact?.obstacle, 'ต้นไม้');
+    assert.equal(flight.impacts[0].part, speed > 1 ? 'motor' : 'propeller');
+    assert.equal(flight.mission.status, speed > 1 ? 'fail' : 'active');
+    flightStep(flight, .05, 1050);
+    assert.equal(flight.impacts.length, 1);
+  }
+});
+
+test('heavier rescue loads climb more slowly and use more battery on the same stick input', () => {
+  const flights = [0, 7.5, 15].map(mass => {
+    const f = airborne('river-first-aid');
+    f.h += 3;
+    f.payloadKg = mass;
+    f.stick = { ...NEUTRAL_STICK, up:.75, forward:.35 };
+    for (let i=0;i<22;i++) flightStep(f,.05,i*50);
+    return f;
+  });
+  for (let i=1;i<flights.length;i++) {
+    assert.ok(flights[i].h < flights[i-1].h);
+    assert.ok(flights[i].batteryPct < flights[i-1].batteryPct);
+    assert.ok(Math.abs(flights[i].vz) < Math.abs(flights[i-1].vz));
+  }
+});
+
+test('pickup enforces the rescue load limit without changing the current objective', () => {
+  const flight = airborne('river-first-aid');
+  const objective = currentObjective(flight);
+  assert.ok(objective.kind === 'pick_up');
+  flight.scenario = { ...flight.scenario, objectives: flight.scenario.objectives.map((step,i) =>
+    i === 0 ? {...objective,massKg:15.1} : step) };
+  atObjective(flight);
+  assert.match(pressMissionKey(flight,2), /15 กก/);
+  assert.equal(flight.carrying, false);
+  assert.equal(objectiveIndex(flight), 0);
+  const pickup = currentObjective(flight);
+  assert.ok(pickup.kind === 'pick_up');
+  pickup.massKg = 15;
+  pressMissionKey(flight,2);
+  assert.equal(flight.payloadKg, 15);
+});
+
+
+test('flying beside a tree below the crown does not hit the old invisible margin', () => {
+  const flight = airborne('river-first-aid');
+  flight.terrain = { ...flight.terrain, heightAt: () => 0, surfaceAt: () => 0,
+    solids: [{ x: 0, z: 0, radius: 1, height: 8, kind: 'tree' }],
+    bridge: undefined, docks: [], assetColliders: [] };
+  Object.assign(flight, { x: -1.7, z: 0, h: 1, vx: 1.6, stick: { ...NEUTRAL_STICK, right: 1 } });
+  flightStep(flight, .05, 100);
+  assert.ok(flight.x > -1.7);
+  assert.equal(flight.impacts.length, 0);
+  assert.equal(flight.mission.status, 'active');
 });

@@ -1,10 +1,11 @@
+import { maxPayloadKg, cargoBottomHeight } from './airframe';
 import { blocked } from '@/flight/rescue-landscape';
 import type { ResolvedObjective } from './content';
 import type { RescueFlight } from './flight';
 import type { MissionKey } from './keys';
 
 export const SAMPLE_LOWER_SECONDS = 1.4;
-export const CAMERA_PITCHES = [15, 35, 55] as const;
+export const CAMERA_PITCHES = [0, 15, 35, 55] as const;
 export const HAZARDS = { flooded: 'น้ำท่วม', dead_end: 'ทางตัน', clear: 'ผ่านได้' } as const;
 type CameraTask = Extract<ResolvedObjective, { kind: 'find_target' | 'inspect_photo' }>;
 type GridTask = Extract<ResolvedObjective, { kind: 'survey_grid' }>;
@@ -96,13 +97,34 @@ const camera: Plugin = {
 export const objectives: Record<ResolvedObjective['kind'], Plugin> = {
   pick_up: {
     press(flight, step) {
+      if (step.kind !== 'pick_up') return rejected('เลือกจุดรับสัมภาระ');
+      const mass = step.massKg ?? 0;
+      if (mass > maxPayloadKg) return rejected('สัมภาระเกินพิกัด 15 กก.');
       flight.carrying = true;
-      flight.payloadKg = step.kind === 'pick_up' ? step.massKg ?? 0 : 0;
+      flight.payloadKg = mass;
       return complete;
     },
   },
   drop_off: {
-    press(flight) {
+    status(flight,step) {
+      if (step.kind !== 'drop_off') return '';
+      if (step.delivery === 'land') return 'ลงจอดบนลาน รอมอเตอร์หยุด แล้วกด K3 ส่งของ';
+      const clearance=Math.max(0,flight.h+cargoBottomHeight-flight.terrain.surfaceAt(flight.x,flight.z)-flight.cable);
+      return flight.winch === 'idle' ? 'กด K3 หย่อนของลงลานรับ' : 'รักษาตำแหน่ง · ของสูงจากพื้น '+clearance.toFixed(1)+' ม. · '+(flight.winch === 'raise'?'กำลังเก็บสาย':clearance < .05?'กด K3 ปลดของ':'กำลังลดสาย');
+    },
+    tick(flight,step,dt,ready) {
+      if (step.kind !== 'drop_off' || step.delivery !== 'winch' || flight.winch === 'idle') return;
+      if (flight.winch === 'raise' || !ready) {
+        flight.cable=Math.max(0,flight.cable-dt*2.5);
+        if (!flight.cable) { flight.winch='idle'; if (!flight.carrying) return complete; }
+      } else flight.cable=Math.min(flight.h+cargoBottomHeight-flight.terrain.surfaceAt(flight.x,flight.z),flight.cable+dt*1.5);
+    },
+    press(flight,step) {
+      if (step.kind === 'drop_off' && step.delivery === 'winch') {
+        if (flight.winch === 'idle') { flight.winch='lower'; return rejected('กำลังหย่อนของ'); }
+        if (flight.winch === 'raise' || flight.h+cargoBottomHeight-flight.terrain.surfaceAt(flight.x,flight.z)-flight.cable > .05) return rejected('รักษาตำแหน่งจนของถึงลาน');
+        flight.carrying=false; flight.payloadKg=0; flight.winch='raise'; return rejected('ส่งของแล้ว กำลังเก็บสาย');
+      }
       flight.carrying = false;
       flight.payloadKg = 0;
       return complete;

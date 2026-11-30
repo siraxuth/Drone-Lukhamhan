@@ -40,12 +40,13 @@
     },
     {
       "kind": "drop_off",
+      "delivery": "winch",
       "label": "ส่งให้ทีมแพทย์",
       "target": "poi:medical-team",
       "radius": 2.6,
       "altitude": [
-        1.5,
-        3.5
+        5,
+        8
       ],
       "key": 3
     },

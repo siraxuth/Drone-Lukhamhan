@@ -21,12 +21,13 @@
     },
     {
       "kind": "drop_off",
+      "delivery": "land",
       "label": "ส่งผ้าห่มให้ทีมพักพิง",
       "target": "poi:shelter",
       "radius": 2.6,
       "altitude": [
-        1.5,
-        3.5
+        0,
+        1.2
       ],
       "key": 3
     },
@@ -44,12 +45,13 @@
     },
     {
       "kind": "drop_off",
+      "delivery": "winch",
       "label": "ส่งไฟฉายให้ทีมชายฝั่ง",
       "target": "poi:coast-team",
       "radius": 2.6,
       "altitude": [
-        1.5,
-        3.5
+        5,
+        8
       ],
       "key": 3
     },

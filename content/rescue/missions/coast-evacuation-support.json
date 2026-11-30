@@ -1,0 +1,117 @@
+{
+  "id": "coast-evacuation-support",
+  "mapId": "coast",
+  "order": 26,
+  "type": "multi-stage",
+  "title": "อ่าว · ค้นหาเรือและสำรวจทางอพยพ",
+  "briefing": "ใช้กล้องหาเรือเล็ก ส่งน้ำที่จุดรับ แล้วตรวจทางขึ้นฝั่งและส่งรายงานก่อนกลับฐาน",
+  "conditions": "morning",
+  "objectives": [
+    {
+      "kind": "find_target",
+      "label": "สแกนช่องออกอ่าว",
+      "target": "poi:shore-lookout",
+      "radius": 3.4,
+      "altitude": [
+        7,
+        13
+      ],
+      "key": 4,
+      "subject": "poi:missing-vessel",
+      "subjectHeight": 0.7,
+      "aimDeg": 35,
+      "range": [
+        5,
+        31
+      ],
+      "tolerance": 22
+    },
+    {
+      "kind": "pick_up",
+      "label": "รับน้ำจากคลัง",
+      "target": "poi:water-cache",
+      "radius": 2.6,
+      "altitude": [
+        1.5,
+        3.5
+      ],
+      "key": 2,
+      "massKg": 2.2
+    },
+    {
+      "kind": "drop_off",
+      "delivery": "land",
+      "label": "ส่งน้ำให้ทีมจุดพัก",
+      "target": "poi:rest-area",
+      "radius": 2.6,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "key": 3
+    },
+    {
+      "kind": "mark_hazard",
+      "label": "ตรวจทางเลียบหาด",
+      "target": "poi:washed-out-track",
+      "radius": 2.6,
+      "altitude": [
+        5,
+        12
+      ],
+      "key": 7,
+      "hazard": "flooded"
+    },
+    {
+      "kind": "mark_hazard",
+      "label": "ตรวจทางขึ้นฝั่ง",
+      "target": "poi:safe-path",
+      "radius": 2.6,
+      "altitude": [
+        5,
+        12
+      ],
+      "key": 7,
+      "hazard": "clear"
+    },
+    {
+      "kind": "send_report",
+      "label": "ส่งรายงานเส้นทางให้ศูนย์",
+      "target": "poi:report-pad",
+      "radius": 2.6,
+      "altitude": [
+        3,
+        9
+      ],
+      "key": 10
+    },
+    {
+      "kind": "return_and_land",
+      "label": "กลับลงจอดที่ฐาน",
+      "target": "home",
+      "radius": 3,
+      "altitude": [
+        0,
+        1.2
+      ],
+      "maxSpeed": 1
+    }
+  ],
+  "constraints": {
+    "timeLimit": 400,
+    "minBatteryPct": 12
+  },
+  "scoring": {
+    "accuracy": 80,
+    "time": 12,
+    "battery": 15
+  },
+  "failConditions": [
+    "timeout",
+    "battery_empty",
+    "low_battery",
+    "enter_no_fly",
+    "crash",
+    "signal_lost"
+  ]
+}

@@ -84,7 +84,15 @@ function Gimbal({ label, horizontal, vertical, onMove, stop, keyboard }: {
   </div>;
 }
 
-function keyLabel(key: number, mode: PhoneDisplay['mode']) {
+function keyLabel(key: number, mode: PhoneDisplay['mode'], context?:PhoneDisplay['context']) {
+  if(mode==='rescue'){
+    if(context==='menu')return key===4?'เลือก':key===8 || key===1?'กลับ':'';
+    if(context==='photo')return key===8?'ปิดภาพ':'';
+    if(context==='workshop')return '';
+    if(key===1)return 'เมนู';
+    if(key===10)return 'เปลี่ยนกล้อง';
+    if(context==='hazard' && key>=6 && key<=8)return ['น้ำท่วม','ทางตัน','ผ่านได้'][key-6];
+  }
   if (mode === 'rescue') return keyActions[key as keyof typeof keyActions] ?? 'ตามโจทย์';
   if (key === 1) return mode === 'manual' ? 'เข้าโหมดโค้ด' : 'กลับมาบังคับ';
   if (mode === 'code') return '';
@@ -220,7 +228,7 @@ export function PhoneController() {
         lastReply = performance.now();
         if (!live) { live = true; setNetwork(true); }
         keys.current = keys.current.filter(event => event.id > data.accepted);
-        setDisplay(previous => previous.mode === data.display.mode && previous.hint === data.display.hint ? previous : data.display);
+        setDisplay(previous => previous.mode === data.display.mode && previous.context === data.display.context && previous.hint === data.display.hint ? previous : data.display);
       } catch (cause) {
         if (stopped) return;
         if (cause instanceof RemoteError && [403,404].includes(cause.status)) {
@@ -368,8 +376,8 @@ export function PhoneController() {
             if (event.button === 0) { event.preventDefault(); press(key); }
           }} onClick={event => { if (event.detail === 0) press(key); }}
             className={styles.key} data-main={key === 1 || key === 2 || key === 8} data-preview-pressed={preview && lastKey === key}
-            aria-label={`K${key} ${keyLabel(key, kind)}`}>
-            <strong>K{key}</strong>{keyLabel(key, kind) && <small>{keyLabel(key, kind)}</small>}
+            aria-label={`K${key} ${keyLabel(key, kind, display.context)}`}>
+            <strong>K{key}</strong>{keyLabel(key, kind, display.context) && <small>{keyLabel(key, kind, display.context)}</small>}
           </button>)}
         </section>
         <Gimbal label="ก้านขวา" vertical="หน้า / ถอย" horizontal="เลื่อนซ้าย / ขวา" stop={stop} keyboard={keyboardStick ? { x: keyboardStick.right, y: keyboardStick.forward } : undefined}
