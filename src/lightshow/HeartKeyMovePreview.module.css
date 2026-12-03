@@ -1,0 +1,18 @@
+.travel {
+  opacity: 0;
+}
+
+details[open] .travel {
+  animation: move-keys 2s ease-in-out both;
+}
+
+@keyframes move-keys {
+  0%, 20% { opacity: 0; transform: translate(0, 0); }
+  30% { opacity: 1; transform: translate(0, 0); }
+  75% { opacity: 1; transform: translate(18px, 49px); }
+  100% { opacity: 0; transform: translate(18px, 49px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  details[open] .travel { animation: none; }
+}

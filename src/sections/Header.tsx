@@ -33,7 +33,8 @@ const courseSets: readonly Sub[] = [
 ];
 
 const simulatorSet: readonly Sub[] = [
-  { href: '/simulator', label: 'ฝึกเขียนโค้ด', hint: 'จำลองโดรนบินในสนามแข่ง พร้อมแสดงผลลัพธ์โค้ด', icon: Plane, on: (p) => matchesRoute(p, '/simulator') },
+  { href: '/simulator', label: 'ฝึกเขียนโค้ด', hint: 'จำลองโดรนบินในสนามแข่ง พร้อมแสดงผลลัพธ์โค้ด', icon: Plane, on: (p) => matchesRoute(p, '/simulator') && !matchesRoute(p, '/simulator/dronelightshow') },
+  { href: '/simulator/dronelightshow', label: 'สตูดิโอโดรนแปรอักษร', hint: 'จัดรูป 3 มิติ ทำคีย์เฟรมและสีไฟ แล้วเปิดต่อใน Blender', icon: Sparkles, on: (p) => matchesRoute(p, '/simulator/dronelightshow') },
   { href: '/battle', label: 'จำลองการแข่งขัน', hint: 'จำลองโดรนแข่งกันหลายตัวในสนามแข่ง', icon: Sparkles, on: (p) => matchesRoute(p, '/battle') },
   { href: '/field', label: 'จำลองสนามแข่งขัน', hint: 'หมุนดูสนามแข่ง 3 มิติ พร้อมวัดระยะและมุมกล้อง', icon: Wrench, on: (p) => matchesRoute(p, '/field') },
 ];

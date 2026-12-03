@@ -1,0 +1,17 @@
+.diagonal { --from: -13px, -11px; --to: 13px, 11px; }
+.horizontal { --from: -18px, 0; --to: 18px, 0; }
+.down { --from: 0, -12px; --to: 0, 12px; }
+.up { --from: 0, 12px; --to: 0, -12px; }
+.pinchLeft { --from: -7px, 0; --to: -23px, 0; transform: translate(-23px); }
+.pinchRight { --from: 7px, 0; --to: 23px, 0; transform: translate(23px); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .diagonal, .horizontal, .down, .up, .pinchLeft, .pinchRight {
+    animation: gesture 1.7s ease-in-out 3 both;
+  }
+}
+
+@keyframes gesture {
+  0%, 14% { transform: translate(var(--from)); }
+  65%, 100% { transform: translate(var(--to)); }
+}
