@@ -74,6 +74,7 @@ type Props = {
   /** คำที่ใช้บนปุ่ม */
   playLabel?: string;
   previewKey?: number;
+  blockCommandCounts?: Readonly<Partial<Record<number, number>>>;
   remoteKeys?: number[];
   initialView?: ViewPreset;
   focusPlay?: boolean;
@@ -93,7 +94,7 @@ type Props = {
  * เครื่องเล่นการบินจำลอง: รันโค้ดผ่าน engine แล้วเล่นบนสนาม 3 มิติ พร้อมเสียง
  * ใช้ทั้งหน้า /field (เดโมโค้ดตัวอย่าง) และ /simulator (โค้ดที่ผู้ใช้เขียนเอง)
  */
-export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandProgress, onStart, onFinish, playLabel = 'เริ่มจำลองการบิน', config, scene, maxPoints, previewKey, remoteKeys, initialView, focusPlay, fullHeightField = false, controlsBlocked = false, dedicatedRemote = false, onRadioModeChange }: Props) {
+export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandProgress, onStart, onFinish, playLabel = 'เริ่มจำลองการบิน', config, scene, maxPoints, previewKey, blockCommandCounts, remoteKeys, initialView, focusPlay, fullHeightField = false, controlsBlocked = false, dedicatedRemote = false, onRadioModeChange }: Props) {
   const touchControls = useTouchControls();
   const cfg = useMemo(() => config ?? buildConfig(event.id), [config, event.id]);
   const initialPayload = cfg.initialPayload;
@@ -214,7 +215,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const remainingPayloadRef = useRef<Payload | null>(null);
   const speedRef = useRef(1);
   speedRef.current = speed;
-  const { keyBindings, errors: codeErrors } = useMemo(() => parse(code, cfg.style ?? 'any'), [code, cfg.style]);
+  const { keyBindings: parsedBindings, errors: codeErrors } = useMemo(() => parse(code, cfg.style ?? 'any'), [code, cfg.style]);
+  const keyBindings = useMemo(() => blockCommandCounts
+    ? parsedBindings.filter(({ key }) => (blockCommandCounts[key] ?? 0) > 0)
+    : parsedBindings, [blockCommandCounts, parsedBindings]);
   const environmentOf = useCallback((actions: FlightAction[] = actionsRef.current): FlightEnvironment => ({
     difficulty, lights, ceilingLights, actions, radio: radioRun.current,
     radioUntilMs: Math.max(RADIO_READY_MS + 200, run.current.t + (radioEnding.current ? 10_000 : 1800)),
@@ -1215,10 +1219,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             {remoteManual && <div className="flex flex-wrap gap-2"><TouchStick label="บังคับแนวราบ" onMove={(x, y) => updateStick({ right: x, forward: y })} /><TouchStick label="ขึ้นลงและหมุน" onMove={(x, y) => updateStick({ yaw: x, up: y })} /></div>}
           </div>}
           <div className="absolute bottom-3 right-3 z-20 grid w-40 gap-1.5 lg:inset-x-0 lg:bottom-3 lg:w-auto lg:flex lg:justify-center lg:px-3">
-            <div className="grid max-h-32 grid-cols-3 gap-1 overflow-y-auto overscroll-contain lg:hidden" role="group" aria-label="ปุ่ม KEY บนรีโมท">
+            <div className="grid max-h-32 grid-cols-3 gap-1 overflow-y-auto overscroll-contain lg:hidden" role="group" aria-label="ปุ่มบนรีโมท">
               {keyBindings.map(binding => <Button key={binding.key} type="button" size="sm" variant="outline" className="min-h-10 bg-surface/95 px-1 font-mono text-xs" disabled={!launch || rescued || remoteManual || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => pressKey(binding.key)}>KEY {binding.key}</Button>)}
             </div>
-            {!keyBindings.length && <p className="squircle-xl bg-surface/90 px-2 py-1 text-center text-xs lg:hidden">ผูก KEY ในโค้ดก่อนบิน</p>}
+            {!keyBindings.length && <p className="squircle-xl bg-surface/90 px-2 py-1 text-center text-xs lg:hidden">{blockCommandCounts ? 'Connect commands below a KEY block before flying' : 'ผูก KEY ในโค้ดก่อนบิน'}</p>}
             <div className="grid grid-cols-2 gap-1 lg:hidden">
               <Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} className="min-h-10 px-1 text-xs" disabled={!started || done || rescued} onClick={toggleManual}>{remoteManual ? 'คำสั่ง' : 'บังคับก้าน'}</Button>
               <Button type="button" size="sm" variant="outline" className="min-h-10 bg-surface/95 px-1 text-xs" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand}>ฉุกเฉิน E</Button>
@@ -1310,7 +1314,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           {expanded && <div role="group" aria-label="เลือกมุมมอง" className="flex items-center gap-1 border-r border-line pr-1">
             {VIEWS.filter(item => fullHeightField && (!dedicatedRemote || !flightInProgress) || item.id !== 'walk').map(({ id, label, Icon }) => <Button key={id} type="button" size="sm" variant={view === id ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label={label} aria-pressed={view === id} disabled={placing || replaying && id === 'walk'} onClick={() => chooseView(id)} title={label}><Icon className="size-4" aria-hidden /><span className="hidden lg:inline">{label}</span></Button>)}
           </div>}
-          {!dedicatedRemote && expanded && fullHeightField && <Button type="button" size="sm" variant={keyPickerOpen ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label="เลือกปุ่ม KEY" aria-expanded={keyPickerOpen} aria-controls="fullscreen-key-picker" title={remoteManual ? 'สลับกลับ coding ก่อนเลือก KEY' : 'เลือกปุ่ม KEY · K'} disabled={radioMode || remoteManual || placing} onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setLightsOpen(false); setKeyPickerOpen(current => !current); }}><Keyboard className="size-4" aria-hidden /><span className="hidden lg:inline">KEY · K</span></Button>}
+          {!dedicatedRemote && expanded && fullHeightField && <Button type="button" size="sm" variant={keyPickerOpen ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label="Choose a key" aria-expanded={keyPickerOpen} aria-controls="fullscreen-key-picker" title={remoteManual ? 'สลับกลับ coding ก่อนเลือก KEY' : 'เลือกปุ่ม KEY · K'} disabled={radioMode || remoteManual || placing} onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setLightsOpen(false); setKeyPickerOpen(current => !current); }}><Keyboard className="size-4" aria-hidden /><span className="hidden lg:inline">KEY · K</span></Button>}
           {expanded && fullHeightField && <Button type="button" size="sm" variant={lightsOpen ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label="ตั้งไฟสนาม" aria-expanded={lightsOpen} aria-controls="fullscreen-lights" title="ตั้งไฟพื้นและไฟด้านบน" disabled={placing} onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setKeyPickerOpen(false); setLightsOpen(current => !current); }}><Lightbulb aria-hidden /><span className="hidden lg:inline">ไฟสนาม</span></Button>}
           {!dedicatedRemote && fullHeightField && <Button type="button" size="sm" variant="ghost" className="h-9 min-w-9 gap-1 px-2" aria-label="วิธีเดินและบังคับ" title="วิธีเดินและบังคับ · H" onClick={openWalkGuide}><CircleHelp className="size-4" aria-hidden /><span className="hidden lg:inline">วิธีเดิน</span></Button>}
           <Button type="button" size="sm" variant="ghost" className="h-9 min-w-9 gap-1 px-2" aria-label={expanded ? 'ย่อสนาม 3 มิติ' : 'ขยายสนาม 3 มิติ'} title="Ctrl+Shift+X · Esc เพื่อย่อ" onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setLightsOpen(false); setExpanded(current => !current); }}>
@@ -1325,11 +1329,11 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           <p className="text-xs font-semibold">ติดพื้น 4 มุม</p>
           <div className="grid grid-cols-2 gap-1">{lights.map((light, index) => <Button key={index} type="button" size="sm" variant={light.enabled ? 'default' : 'outline'} aria-pressed={light.enabled} onClick={() => setLights(previous => previous.map((value, i) => i === index ? { ...value, enabled: !value.enabled } : value) as FieldLights)}>{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</Button>)}</div>
         </div>}
-        {keyPickerOpen && expanded && mode === '3d' && <div id="fullscreen-key-picker" className="absolute inset-0 z-40 grid place-items-center bg-canvas/85 p-3" role="dialog" aria-modal="true" aria-label="เลือกปุ่ม KEY">
+        {keyPickerOpen && expanded && mode === '3d' && <div id="fullscreen-key-picker" className="absolute inset-0 z-40 grid place-items-center bg-canvas/85 p-3" role="dialog" aria-modal="true" aria-label="Choose a key">
           <div className="grid max-h-[85dvh] w-full max-w-xl gap-3 overflow-y-auto squircle-3xl border border-line bg-surface p-4 text-foreground shadow-xl sm:p-6">
-            <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-bold">เลือก KEY เพื่อรันโค้ด</h3><p className="text-xs text-muted-foreground">คลิกปุ่มด้วยเมาส์ หรือกดเลข 1–9 ได้ทันทีในเต็มจอ</p></div><Button type="button" size="sm" variant="outline" onClick={() => setKeyPickerOpen(false)}>ปิด · K</Button></div>
-            <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{keyBindings.map(binding => <Button key={binding.key} type="button" variant="outline" className="min-h-16 flex-col items-start gap-0 px-3 text-left" disabled={rescued || remoteManual || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => { if (!flightInProgress) setKeyPickerOpen(false); pressKey(binding.key); }}><span className="font-bold">KEY {binding.key}</span><span className="max-w-full truncate text-xs opacity-75">{binding.functionName}()</span></Button>)}</div>
-            {!keyBindings.length && <p className="text-sm text-muted-foreground">ยังไม่มี KEY ที่ผูกกับฟังก์ชันในโค้ด</p>}
+            <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Choose a key to run</h3><p className="text-xs text-muted-foreground">คลิกปุ่มด้วยเมาส์ หรือกดเลข 1–9 ได้ทันทีในเต็มจอ</p></div><Button type="button" size="sm" variant="outline" onClick={() => setKeyPickerOpen(false)}>ปิด · K</Button></div>
+            <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{keyBindings.map(binding => <Button key={binding.key} type="button" variant="outline" className="min-h-16 flex-col items-start gap-0 px-3 text-left" disabled={rescued || remoteManual || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => { if (!flightInProgress) setKeyPickerOpen(false); pressKey(binding.key); }}><span className="font-bold">KEY {binding.key}</span><span className="max-w-full truncate text-xs opacity-75">{blockCommandCounts ? `${blockCommandCounts[binding.key]} ${blockCommandCounts[binding.key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span></Button>)}</div>
+            {!keyBindings.length && <p className="text-sm text-muted-foreground">{blockCommandCounts ? 'No KEY blocks have commands yet' : 'ยังไม่มี KEY ที่ผูกกับฟังก์ชันในโค้ด'}</p>}
             <p role="status" className="text-sm text-muted-foreground">{remoteStatus}{(rescueStatus.startsWith('KEY ') || rescueStatus.startsWith('เดินไปแท่น')) && <><br />{rescueStatus}</>}</p>
           </div>
         </div>}
@@ -1443,7 +1447,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             const binding = keyBindings.find(item => item.key === key);
             const disabled = !binding || !hardwareConnected || !!codeErrors.length || flightInProgress && (!radioRun.current || radioMode);
             return <Button key={key} type="button" variant="outline" className={`h-auto min-h-12 min-w-0 flex-col items-start gap-1 px-2 py-2 text-left text-xs ${activeKey === key ? 'border-emphasis bg-emphasis text-emphasis-foreground' : 'bg-surface-2'}`} disabled={disabled} onClick={() => radioKey(key)}>
-              <kbd className="font-bold">K{key}</kbd><span className="w-full truncate font-mono">{binding ? `${binding.functionName}()` : 'ยังไม่ผูก'}</span>
+              <kbd className="font-bold">K{key}</kbd><span className="w-full truncate font-mono">{binding ? (blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`) : blockCommandCounts?.[key] === 0 ? 'No commands' : 'ยังไม่ผูก'}</span>
             </Button>;
           })}
         </div>
@@ -1452,7 +1456,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       </section>}
       {!dedicatedRemote && !bigPlay && <section className="grid gap-2 squircle-2xl border border-line bg-surface p-3" data-tour={previewKey ? undefined : "sim-keys"} aria-label="ปุ่มรีโมต">
         <div>
-          <h3 className="font-bold">รีโมตควบคุมการบิน</h3>
+          <h3 className="font-bold">{blockCommandCounts ? 'Flight controls' : 'รีโมตควบคุมการบิน'}</h3>
           <p aria-live="polite" className={`text-xs leading-5 ${codeErrors.length && !flightInProgress ? 'text-destructive' : 'text-muted-foreground'}`}>
             {remoteStatus}
           </p>
@@ -1462,7 +1466,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           const renderKey = (key: number) => {
             const binding = keyBindings.find((entry) => entry.key === key);
             const disabled = !binding || codeErrors.length > 0 || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= TIME_LIMIT_MS;
-            const status = !binding ? 'ยังไม่ผูก' : rescued ? 'กำลังพลิกโดรน' : timeCarry >= TIME_LIMIT_MS ? 'หมดเวลา' : flightInProgress ? 'งานเดิมยังรัน' : remoteManual ? 'โหมด manual' : codeErrors.length ? 'แก้โค้ดก่อน' : 'พร้อมกด';
+            const english = Boolean(blockCommandCounts);
+            const status = !binding ? (blockCommandCounts?.[key] === 0 ? 'No commands' : english ? 'Unassigned' : 'ยังไม่ผูก')
+              : rescued ? (english ? 'Recovering' : 'กำลังพลิกโดรน')
+              : timeCarry >= TIME_LIMIT_MS ? (english ? 'Time is up' : 'หมดเวลา')
+              : flightInProgress ? (english ? 'Running' : 'งานเดิมยังรัน')
+              : remoteManual ? (english ? 'Manual mode' : 'โหมด manual')
+              : codeErrors.length ? (english ? 'Fix code first' : 'แก้โค้ดก่อน')
+              : english ? 'Ready' : 'พร้อมกด';
             return (
               <Button key={key} type="button" variant={disabled || flightInProgress || remoteManual ? 'outline' : 'default'}
                 className="h-auto min-h-11 min-w-0 flex-col items-start gap-0.5 px-1.5 py-1 text-left disabled:border-line disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100"
@@ -1471,20 +1482,20 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
                   <span className="font-mono text-xs font-bold">KEY {key}</span>
                   <span className="text-xs">{status}</span>
                 </span>
-                {binding && <span className="w-full truncate font-mono text-xs font-normal">{binding.functionName}()</span>}
+                {binding && <span className="w-full truncate font-mono text-xs font-normal">{blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span>}
               </Button>
             );
           };
           const gridClass = remoteKeys ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 xl:grid-cols-6';
           // ตัวจำลองหลัก: แสดงเฉพาะ KEY ที่ผูกแล้ว ปุ่มที่ว่างพับไว้ ไม่ให้ 10 ช่อง "ยังไม่ผูก" บังตา
           if (remoteKeys) return <div className={gridClass}>{allKeys.map(renderKey)}</div>;
-          const bound = allKeys.filter((key) => keyBindings.some((entry) => entry.key === key));
+          const bound = allKeys.filter((key) => parsedBindings.some((entry) => entry.key === key));
           const free = allKeys.filter((key) => !bound.includes(key));
           return <>
             {bound.length > 0 && <div className={gridClass}>{bound.map(renderKey)}</div>}
             {free.length > 0 && (
               <details className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">KEY ที่ยังไม่ผูก ({free.length} ปุ่ม) · ผูกเพิ่มได้ใน setup()</summary>
+                <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{blockCommandCounts ? 'Unassigned keys' : 'KEY ที่ยังไม่ผูก'} ({free.length}) · {blockCommandCounts ? 'Connect commands below a KEY block' : 'ผูกเพิ่มได้ใน setup()'}</summary>
                 <div className={gridClass + ' mt-1'}>{free.map(renderKey)}</div>
               </details>
             )}

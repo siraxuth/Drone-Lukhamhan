@@ -502,6 +502,10 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
       setBlockPrograms(current => { const next = { ...current }; delete next[sc.slug]; return next; });
     }
   };
+  const blockCommandCounts = useMemo(() => editorMode === 'blocks' && blockProgram && blockProgramSlug === sc.slug
+    ? Object.fromEntries(Object.entries(blockProgram.scripts).map(([key, statements]) => [key, statements?.length ?? 0]))
+    : undefined, [blockProgram, blockProgramSlug, editorMode, sc.slug]);
+
   const onBlockProgramChange = (program: BlockProgram) => {
     setBlockProgram(program);
     setBlockPrograms(current => ({ ...current, [blockProgramSlug]: program }));
@@ -564,7 +568,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             </div>
           </div>
           <div data-tour="sim-stage-canvas" className="min-w-0 squircle-3xl border border-line bg-surface p-2 sm:p-3">
-            <FlightRunner event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
+            <FlightRunner event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} blockCommandCounts={blockCommandCounts} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
           </div>
           {sc.config.requiresPayload && <section ref={payloadPanel} className="grid gap-2 squircle-2xl border border-line bg-surface p-3" aria-label="เตรียมโดรน" aria-keyshortcuts="Shift+S">{payloadControls}</section>}
           <Dialog open={payloadDialogOpen} onOpenChange={setPayloadDialogOpen}>
@@ -604,7 +608,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <aside hidden={radioMode} className={`order-2 ${radioMode ? 'hidden' : 'grid'} min-h-0 min-w-0 content-start gap-2 xl:order-1 xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:pr-1`}>
           <section className="grid min-h-[28rem] min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden squircle-3xl border border-line bg-surface xl:min-h-0" data-tour="sim-code" aria-label="โค้ดภารกิจ">
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-              <div className="min-w-0 flex-1"><h2 className="font-bold">เขียนโค้ดภารกิจ</h2><p className="text-xs text-muted-foreground">{remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
+              <div className="min-w-0 flex-1"><h2 className="font-bold">เขียนโค้ดภารกิจ</h2><p className="text-xs text-muted-foreground">{editorMode === 'blocks' ? 'Connect commands below a KEY block, then press that key to test.' : remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
               {!remoteOnly && <Button className="min-h-10" data-sim-course>ฝึกเขียนโค้ด</Button>}
               <KeyExamplePopover />
             </div>
