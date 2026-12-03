@@ -14,8 +14,14 @@ const COMMAND_TEXT: Record<BlockCommand, { name: string; args: number }> = {
 
 export const BLOCK_COMMANDS = COMMAND_TEXT;
 
+export const BLOCK_KEYS = Array.from({ length: 11 }, (_, index) => index + 1);
+
+export function blockProgramKeys(program: BlockProgram): number[] {
+  return BLOCK_KEYS.filter((key) => key === program.selectedKey || Object.hasOwn(program.scripts, key));
+}
+
 export function generateBlockProgram(program: BlockProgram): string {
-  const keys = [...new Set([...Object.keys(program.scripts).map(Number), program.selectedKey])].filter((key) => Number.isInteger(key) && key >= 1 && key <= 11).sort((a, b) => a - b);
+  const keys = blockProgramKeys(program);
   const handlers = keys.map((key) => `  drone.onKey${key}(runKey${key});`).join('\n');
   const functions = keys.map((key) => {
     const body = (program.scripts[key] ?? []).map((statement) => `  ${generateStatement(statement)}`).join('\n');

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type * as BlocklyTypes from 'blockly';
 import type { BlockCommand, BlockProgram, BlockStatement } from './parser';
-import { blockCommandLineMap } from './block-program';
+import { Button } from '@/components/ui/button';
+import { BLOCK_KEYS, blockCommandLineMap, blockProgramKeys } from './block-program';
 
 type BlocklyApi = typeof import('blockly');
 type FieldMap = Record<string, string | number>;
@@ -48,13 +49,24 @@ const COMMAND_BLOCKS: Array<{ type: string; command: BlockCommand; message: stri
 
 function defineBlocks(Blockly: BlocklyApi) {
   if (blocksDefined) return;
-  const definitions: Array<Record<string, unknown>> = [{
-    type: 'flight_key_selector', message0: 'KEY %1',
-    args0: [{ type: 'field_dropdown', name: 'KEY', options: Array.from({ length: 11 }, (_, i) => [`KEY ${i + 1}`, String(i + 1)]) }],
-    previousStatement: null,
-    nextStatement: null,
-    colour: '#2878D0', tooltip: 'เลือกปุ่ม KEY ที่จะใช้เรียกชุดคำสั่งนี้', deletable: false, movable: false,
-  }];
+  Blockly.Blocks.flight_key_selector = {
+    isCopyable: () => false,
+    isDuplicatable: () => false,
+    init(this: BlocklyTypes.Block) {
+      const dropdown = new Blockly.FieldDropdown(() => {
+        const usedKeys = this.workspace.getTopBlocks(false)
+          .filter((block) => block !== this && block.type === 'flight_key_selector')
+          .map((block) => Number(block.getFieldValue('KEY')));
+        return BLOCK_KEYS.filter((key) => !usedKeys.includes(key))
+          .map((key) => [`KEY ${key}`, String(key)]);
+      });
+      this.appendDummyInput().appendField(dropdown, 'KEY');
+      this.setNextStatement(true);
+      this.setColour('#2878D0');
+      this.setTooltip('คำสั่งชุดนี้จะทำงานเมื่อกด KEY ที่เลือก');
+    },
+  };
+  const definitions: Array<Record<string, unknown>> = [];
   for (const spec of COMMAND_BLOCKS) {
     if (spec.command === 'set_yaw') {
       definitions.push({
@@ -92,18 +104,40 @@ function connectStatements(workspace: BlocklyTypes.WorkspaceSvg, parent: Blockly
   }
 }
 
+function keyBlocks(workspace: BlocklyTypes.WorkspaceSvg) {
+  return workspace.getTopBlocks(false).filter((block) => block.type === 'flight_key_selector');
+}
+
+function addKeyBlock(workspace: BlocklyTypes.WorkspaceSvg, key: number, statements: BlockStatement[] = []) {
+  const root = workspace.newBlock('flight_key_selector');
+  root.setFieldValue(String(key), 'KEY');
+  root.initSvg();
+  root.render();
+  connectStatements(workspace, root, statements);
+  return root;
+}
+
 function buildWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg, program: BlockProgram) {
   Blockly.Events.disable();
   try {
-    workspace.clear();
-    const root = workspace.newBlock('flight_key_selector');
-    root.initSvg();
-    root.render();
-    root.setDeletable(false);
-    root.setMovable(false);
-    root.moveBy(24, 24);
-    root.setFieldValue(String(program.selectedKey), 'KEY');
-    connectStatements(workspace, root, program.scripts[program.selectedKey] ?? []);
+    const keys = blockProgramKeys(program);
+    let x = 24;
+    let y = 24;
+    let rowHeight = 0;
+    keys.forEach((key, index) => {
+      const root = addKeyBlock(workspace, key, program.scripts[key]);
+      root.setDeletable(keys.length > 1);
+      root.moveBy(x, y);
+      const { width, height } = root.getHeightWidth();
+      rowHeight = Math.max(rowHeight, height);
+      if (index % 2 === 0) {
+        x += width + 24;
+      } else {
+        x = 24;
+        y += rowHeight + 24;
+        rowHeight = 0;
+      }
+    });
   } finally {
     Blockly.Events.enable();
   }
@@ -126,10 +160,14 @@ function readStatements(first: BlocklyTypes.Block | null): BlockStatement[] {
   return out;
 }
 
-function readWorkspace(workspace: BlocklyTypes.WorkspaceSvg, previous: BlockProgram, key = previous.selectedKey): BlockProgram {
-  const root = workspace.getTopBlocks(false).find((block) => block.type === 'flight_key_selector');
-  if (!root) return previous;
-  return { selectedKey: key, scripts: { ...previous.scripts, [key]: readStatements(root.getNextBlock()) } };
+function readWorkspace(workspace: BlocklyTypes.WorkspaceSvg, selectedKey: number): BlockProgram {
+  const roots = keyBlocks(workspace);
+  const scripts: BlockProgram['scripts'] = {};
+  for (const root of roots) {
+    root.setDeletable(roots.length > 1);
+    scripts[Number(root.getFieldValue('KEY'))] = readStatements(root.getNextBlock());
+  }
+  return { selectedKey: Object.hasOwn(scripts, selectedKey) ? selectedKey : Number(Object.keys(scripts)[0] ?? 1), scripts };
 }
 
 function createTheme(Blockly: BlocklyApi, host: HTMLElement) {
@@ -159,10 +197,9 @@ function createTheme(Blockly: BlocklyApi, host: HTMLElement) {
 export function BlockProgramEditor({ program, onChange, activeCommand = null }: { program: BlockProgram; onChange: (program: BlockProgram) => void; activeCommand?: { key: number; line: number } | null }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<BlocklyTypes.WorkspaceSvg | null>(null);
-  const blocklyRef = useRef<BlocklyApi | null>(null);
   const onChangeRef = useRef(onChange);
   const programRef = useRef(program);
-  const activeKeyRef = useRef(program.selectedKey);
+  const highlightedKeyRef = useRef<number | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const lastConnectSoundRef = useRef(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -190,29 +227,19 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
           sounds: false,
         });
         BlocklyRef = Blockly;
-        blocklyRef.current = Blockly;
         workspaceRef.current = workspace;
         programRef.current = program;
-        activeKeyRef.current = program.selectedKey;
         buildWorkspace(Blockly, workspace, program);
         const flyout = workspace.getToolbox()?.getFlyout();
         if (flyout) flyout.autoClose = false;
         workspace.addChangeListener((event) => {
           if (event.isUiEvent || event.type === Blockly.Events.FINISHED_LOADING) return;
-          const root = workspace?.getTopBlocks(false).find((block) => block.type === 'flight_key_selector');
-          if (!root || !workspace) return;
-          if (event.type === Blockly.Events.BLOCK_CHANGE && 'element' in event && event.element === 'field' && 'name' in event && event.name === 'KEY') {
-            const oldKey = activeKeyRef.current;
-            const saved = readWorkspace(workspace, programRef.current, oldKey);
-            const nextKey = Number(root.getFieldValue('KEY')) || 1;
-            const next: BlockProgram = { selectedKey: nextKey, scripts: saved.scripts };
-            programRef.current = next;
-            activeKeyRef.current = nextKey;
-            buildWorkspace(Blockly, workspace, next);
-            onChangeRef.current(next);
-            return;
+          if (!workspace) return;
+          let selectedKey = programRef.current.selectedKey;
+          if (event.type === Blockly.Events.BLOCK_CHANGE && 'element' in event && event.element === 'field' && 'name' in event && event.name === 'KEY' && 'newValue' in event) {
+            selectedKey = Number(event.newValue);
           }
-          const next = readWorkspace(workspace, programRef.current, activeKeyRef.current);
+          const next = readWorkspace(workspace, selectedKey);
           programRef.current = next;
           onChangeRef.current(next);
           if (event.type === Blockly.Events.BLOCK_MOVE && 'newParentId' in event && event.newParentId && 'reason' in event && Array.isArray(event.reason) && event.reason.includes('connect')) {
@@ -246,7 +273,6 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
       workspace?.dispose();
       if (audioRef.current) void audioRef.current.close();
       workspaceRef.current = null;
-      blocklyRef.current = null;
     };
   // Workspace is initialized once per mission/editor mount; its refs hold live edits.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -254,25 +280,20 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
 
   useEffect(() => {
     const workspace = workspaceRef.current;
-    const Blockly = blocklyRef.current;
-    if (!workspace || !Blockly) return;
-    const displayedKey = activeCommand?.key ?? program.selectedKey;
-    const currentRoot = workspace.getTopBlocks(false).find((block) => block.type === 'flight_key_selector');
-    if (currentRoot && Number(currentRoot.getFieldValue('KEY')) !== displayedKey) {
-      activeKeyRef.current = displayedKey;
-      buildWorkspace(Blockly, workspace, { ...program, selectedKey: displayedKey });
-    }
-    const blocks = workspace.getTopBlocks(false);
+    if (!workspace || status !== 'ready') return;
     for (const block of workspace.getAllBlocks(false)) block.getSvgRoot()?.classList.remove('sim-block-active');
+    const previousKey = highlightedKeyRef.current;
+    highlightedKeyRef.current = activeCommand?.key ?? null;
     if (!activeCommand) return;
-    const root = blocks.find((block) => block.type === 'flight_key_selector' && Number(block.getFieldValue('KEY')) === activeCommand.key);
+    const root = keyBlocks(workspace).find((block) => Number(block.getFieldValue('KEY')) === activeCommand.key);
     if (!root) return;
+    if (previousKey !== activeCommand.key) workspace.centerOnBlock(root.id, true);
     const commandIndex = blockCommandLineMap(program, activeCommand.key).indexOf(activeCommand.line);
     if (commandIndex < 0) return;
     let block = root.getNextBlock();
     for (let index = 0; block && index < commandIndex; index++) block = block.getNextBlock();
     block?.getSvgRoot()?.classList.add('sim-block-active');
-  }, [activeCommand, program]);
+  }, [activeCommand, program, status]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -296,10 +317,23 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
     return () => host.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const addKey = () => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    const usedKeys = keyBlocks(workspace).map((block) => Number(block.getFieldValue('KEY')));
+    const key = BLOCK_KEYS.find((candidate) => !usedKeys.includes(candidate));
+    if (key === undefined) return;
+    const { bottom } = workspace.getBlocksBoundingBox();
+    const root = addKeyBlock(workspace, key);
+    root.moveBy(24, bottom + 24);
+    workspace.centerOnBlock(root.id, true);
+  };
+
   return <div className="grid h-full min-h-[26rem] grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
       <span aria-hidden="true" className={`size-2 rounded-full ${status === 'error' ? 'bg-destructive' : 'bg-brand-blue'}`} />
-      {status === 'loading' ? 'กำลังเตรียมพื้นที่บล็อก…' : status === 'error' ? 'โหลดพื้นที่บล็อกไม่สำเร็จ ลองเปลี่ยนกลับไปโหมด C++ แล้วเปิดใหม่' : 'เลือก KEY จากบล็อกแรก แล้วลากคำสั่งมาต่อกัน · เมนูค้างจนกว่าจะคลิกหมวดเดิม · Ctrl + − / + ซูมเฉพาะพื้นที่บล็อก'}
+      {status === 'loading' ? 'กำลังเตรียมพื้นที่บล็อก…' : status === 'error' ? 'โหลดพื้นที่บล็อกไม่สำเร็จ ลองเปลี่ยนกลับไปโหมด C++ แล้วเปิดใหม่' : 'ลากคำสั่งมาต่อใต้ KEY ที่ต้องการ · Ctrl + − / + เพื่อซูม'}
+      {status === 'ready' && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={addKey} disabled={blockProgramKeys(program).length === BLOCK_KEYS.length}>เพิ่ม KEY</Button>}
     </div>
     <div ref={hostRef} className="flight-blockly min-h-0 min-w-0 overflow-hidden bg-canvas" aria-label="พื้นที่เลือก KEY และต่อคำสั่งควบคุมโดรน" />
   </div>;

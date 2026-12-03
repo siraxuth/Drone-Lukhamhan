@@ -486,6 +486,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     commitPick(s);
   };
   const enterBlocks = () => {
+    if (editorMode === 'blocks') return;
     const imported = parseBlockProgram(code);
     if (imported.skipped) setPendingBlockImport({ slug: sc.slug, ...imported });
     else useBlockProgram(sc.slug, imported.program, 0);
