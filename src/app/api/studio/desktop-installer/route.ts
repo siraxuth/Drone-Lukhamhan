@@ -7,6 +7,24 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const installerName = 'drone-studio.tar.xz';
+const releaseBase = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download';
+const installers = {
+  windows: { filename: 'Lukhamhan-Drone-Studio-Windows-x64.exe', env: 'DRONE_STUDIO_WINDOWS_INSTALLER_URL' },
+  'macos-arm64': { filename: 'Lukhamhan-Drone-Studio-macOS-arm64.dmg', env: 'DRONE_STUDIO_MACOS_ARM64_INSTALLER_URL' },
+  'macos-x64': { filename: 'Lukhamhan-Drone-Studio-macOS-x64.dmg', env: 'DRONE_STUDIO_MACOS_X64_INSTALLER_URL' },
+} as const;
+type InstallerPlatform = keyof typeof installers | 'linux';
+
+function platformFromRequest(request: Request): InstallerPlatform | null {
+  const platform = new URL(request.url).searchParams.get('platform') ?? 'linux';
+  return platform === 'linux' || Object.hasOwn(installers, platform) ? platform as InstallerPlatform : null;
+}
+
+function redirectToInstaller(platform: Exclude<InstallerPlatform, 'linux'>) {
+  const installer = installers[platform];
+  const url = process.env[installer.env] || `${releaseBase}/${installer.filename}`;
+  return Response.redirect(url, 302);
+}
 
 async function installerResponse(request: Request, includeBody: boolean) {
   const hostedInstaller = process.env.DRONE_STUDIO_INSTALLER_URL;
@@ -17,10 +35,7 @@ async function installerResponse(request: Request, includeBody: boolean) {
   try {
     size = (await stat(path)).size;
   } catch {
-    return Response.json({
-      error: 'Linux installer is not present on this server.',
-      hint: 'Set DRONE_STUDIO_INSTALLER_URL to a public installer URL, or include release/drone-studio.tar.xz in the runtime image.',
-    }, { status: 503 });
+    return Response.redirect(`${releaseBase}/${installerName}`, 302);
   }
 
   const baseHeaders = {
@@ -59,9 +74,15 @@ async function installerResponse(request: Request, includeBody: boolean) {
 }
 
 export async function GET(request: Request) {
+  const platform = platformFromRequest(request);
+  if (!platform) return Response.json({ error: 'Unsupported installer platform.' }, { status: 400 });
+  if (platform !== 'linux') return redirectToInstaller(platform);
   return installerResponse(request, true);
 }
 
 export async function HEAD(request: Request) {
+  const platform = platformFromRequest(request);
+  if (!platform) return Response.json({ error: 'Unsupported installer platform.' }, { status: 400 });
+  if (platform !== 'linux') return redirectToInstaller(platform);
   return installerResponse(request, false);
 }

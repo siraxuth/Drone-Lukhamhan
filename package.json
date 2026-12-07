@@ -1,6 +1,6 @@
 {
   "name": "drone-lukhamhan",
-  "version": "1.9.7",
+  "version": "1.10.0",
   "description": "Drone Studio for Lukhamhan Drone Club",
   "desktopName": "drone-studio",
   "private": true,
@@ -118,6 +118,12 @@
       "output": "release"
     },
     "files": ["electron/**/*", ".next/standalone/**/*", "package.json"],
+    "fileAssociations": [{
+      "ext": "droneproj",
+      "name": "Drone Studio Project",
+      "mimeType": "application/vnd.lukhamhan.drone-studio+json",
+      "role": "Editor"
+    }],
     "extraResources": [{
       "from": ".desktop-resources",
       "to": "drone-studio-resources"

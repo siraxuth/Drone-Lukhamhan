@@ -91,6 +91,29 @@ ${remoteBindings(missions, routineName, portable ? '' : undefined)}
 `;
 }
 
+type SketchProgram = Mission[] | { source: string };
+
+// These defaults are linked only when the sketch does not define its own entry points.
+const keyHandlers = Array.from({ length: 12 }, (_, index) => index + 1);
+const sketchDefaults = `#include "DroneEasy.hpp"
+void studioServoTuneService();
+${keyHandlers.map(key => `void key${key}() __attribute__((weak));\nvoid key${key}Double() __attribute__((weak));`).join('\n')}
+
+void setup() __attribute__((weak));
+void setup() {
+  drone.beginDefault();
+}
+
+void loop() __attribute__((weak));
+void loop() {
+  pArduino->service();
+  drone.ledService();
+  studioServoTuneService();
+${keyHandlers.map(key => `  if (key${key}Double) drone.onKeyTap(Arduino::KEY_${key}, key${key}, key${key}Double);
+  else if (key${key}) drone.onKey${key}(key${key});`).join('\n')}
+}
+`;
+
 export async function readStudioFirmwareFiles() {
   const bundlePath = process.env.STUDIO_FIRMWARE_BUNDLE
     || (process.env.DRONE_STUDIO_RESOURCES && join(process.env.DRONE_STUDIO_RESOURCES, 'firmware', 'studio.avr.aes'))
@@ -154,11 +177,17 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
   }
 }
 
-export async function buildFirmwareResult(missions: Mission[], config: StudioConfig, firmwareSource?: Record<string, string>): Promise<{ hex: string; logs: string[] }> {
+export async function buildFirmwareResult(program: SketchProgram, config: StudioConfig, firmwareSource?: Record<string, string>): Promise<{ hex: string; logs: string[] }> {
   return withFirmware(config, async ({ dir, sketch, cli }) => {
     const output = join(dir, 'output');
     await mkdir(output, { recursive: true });
-    await writeIfChanged(join(sketch, 'Studio.ino'), firmwareSketch(missions));
+    const source = Array.isArray(program)
+      ? firmwareSketch(program)
+      : `#include "DroneEasy.hpp"\nvoid studioServoTuneService();\n#line 1 "Main.ino"\n${program.source}\n`;
+    await Promise.all([
+      writeIfChanged(join(sketch, 'Studio.ino'), source),
+      writeIfChanged(join(sketch, 'StudioSketchDefaults.cpp'), sketchDefaults),
+    ]);
     const startedAt = performance.now();
     try {
       const result = await run(cli, cliArgs(['compile', '--fqbn', fqbn, '--jobs', '0', '--build-path', join(dir, 'objects'), '--output-dir', output, sketch]), commandOptions);

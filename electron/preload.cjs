@@ -24,6 +24,15 @@ contextBridge.exposeInMainWorld('droneStudioDesktop', {
     ipcRenderer.on('desktop:update:state', handler);
     return () => ipcRenderer.removeListener('desktop:update:state', handler);
   },
+  chooseProject: () => ipcRenderer.invoke('desktop:project:choose'),
+  getPendingProject: () => ipcRenderer.invoke('desktop:project:get'),
+  completeProjectOpen: (id, accepted) => ipcRenderer.invoke('desktop:project:complete', id, accepted),
+  saveProject: (name, text) => ipcRenderer.invoke('desktop:project:save', name, text),
+  onProjectPending: listener => {
+    const handler = () => listener();
+    ipcRenderer.on('desktop:project:pending', handler);
+    return () => ipcRenderer.removeListener('desktop:project:pending', handler);
+  },
   onData: (id, listener) => {
     const handler = (_event, payload) => { if (payload.id === id) listener(payload.data); };
     ipcRenderer.on('studio:ports:data', handler);
