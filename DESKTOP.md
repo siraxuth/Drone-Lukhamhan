@@ -18,7 +18,15 @@ The first build needs internet access to obtain the signed Arduino CLI release, 
 
 The Linux build also creates `release/drone-studio.tar.xz`. It contains the executable AppImage, desktop launcher, and icon, so the local `app` installer can install it with `app install release/drone-studio.tar.xz`. Studio's **Linux · install with app install** download serves this installer; the TAR.XZ project export is only mission source and downloads as `drone-studio-project.tar.xz`. When deploying the website, set `DRONE_STUDIO_INSTALLER_URL` to the hosted `drone-studio.tar.xz` URL because the release artifact is not committed to the repository. The download endpoint supports range requests for resumable large downloads.
 
-Packaged desktop builds check the public GitHub Releases page for newer versions when the app starts and show an update action in Studio. The release workflow builds all OS packages and attaches the updater metadata before publishing the release. Updating requires write access to the installed application location on Linux; distro-installed `.deb`/`.rpm` builds use the distro package manager instead.
+Packaged desktop builds check GitHub Releases at startup and every six hours while the app is open. The system tray and Studio show when a version is ready to download or install. The release workflow attaches the updater metadata before publishing. Updating an AppImage requires write access to its location. Use the package manager to update a `.deb` or `.rpm` installation.
+
+## Desktop navigation and tray
+
+Simulator in the app has a nav bar with Studio and Docs. The tray and the native app menu can also open any of these pages. Closing the window hides it when the tray is available. Use **Quit Drone Studio** in the menu to exit.
+
+Open or save a `.droneproj` from Studio’s **File** menu. The tray remembers the last ten project paths on that computer and can reopen them from **Recent projects**. A project file can also be opened from Studio on the website.
+
+Native update notifications depend on system settings. macOS requires a signed application for notifications, and the Linux desktop must support a tray to show its icon. The app menu displays update status and recent projects in either case.
 
 ## First launch and offline sign-in
 

@@ -19,16 +19,16 @@ export const metadata: Metadata = { title, alternates: { canonical: '/simulator'
 export default async function Page() {
   const scenarios = await getScenarios();
   const session = await getSession();
-  const saved = !session ? null : process.env.DRONE_STUDIO_LOCAL === '1'
+  const desktop = process.env.DRONE_STUDIO_LOCAL === '1';
+  const saved = !session ? null : desktop
     ? { data: await readLocalSimulatorWorkspace(session.user.id) }
     : await db.simulatorWorkspace.findUnique({ where: { userId: session.user.id }, select: { data: true } });
   const workspace = readWorkspace(saved?.data);
   return (
     <>
-      <Header />
-      <JsonLd data={simulatorSchema()} />
+      {!desktop && <><Header /><JsonLd data={simulatorSchema()} /></>}
       <Suspense fallback={<div className="p-24 text-center text-muted-foreground">กำลังโหลด…</div>}>
-        <SimulatorApp scenarios={scenarios} initialWorkspace={workspace} signedIn={!!session} />
+        <SimulatorApp scenarios={scenarios} initialWorkspace={workspace} signedIn={!!session} desktop={desktop} />
       </Suspense>
     </>
   );

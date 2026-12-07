@@ -12,6 +12,20 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-08
+
+### เพิ่ม
+
+- แอปเดสก์ท็อปมีเมนูถาดระบบสำหรับเปิด Studio, Simulator และคู่มือ เปิดโปรเจกต์ล่าสุด 10 ไฟล์ และจัดการอัปเดต
+- เพิ่มปุ่มคัดลอกและแทรกตัวอย่าง C++ ในคลังคำสั่งของ Studio
+
+### เปลี่ยน
+
+- แท็บ Code ส่ง Arduino C++ ไปคอมไพล์ด้วย Arduino CLI โดยตรง จึงใช้ตัวแปร นิพจน์ และลูปที่ตัวแปลงบล็อกไม่รองรับได้
+- ย้ายเมนูไฟล์โปรเจกต์และส่งออกโค้ดไปซ้ายบน แยกจากเมนูดาวน์โหลดและอัปเดตแอป
+- Simulator ในแอปใช้แถบสำหรับไป Studio และคู่มือ พร้อมซ่อน Navbar ของเว็บและปุ่ม Battle
+- เมนูดาวน์โหลดในเว็บใช้ตัวติดตั้งจาก GitHub Release ล่าสุด แยก Linux, Windows x64, macOS Apple Silicon และ macOS Intel
+
 ## [1.9.7] - 2026-12-07
 
 ### แก้
@@ -658,6 +672,7 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.7...v1.10.0
 [1.9.1]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.8.1...v1.9.0

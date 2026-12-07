@@ -2,7 +2,7 @@ import { getSession } from '@/lib/auth';
 import { isAllowedEmail } from '@/lib/school';
 import { buildFirmwareResult } from '@/studio/build';
 import type { StudioConfig } from '@/studio/catalog';
-import { isCallStep, isIfStep, isRepeatStep, maxSourceLength, parseProgram, readConfig, type Mission, type Step, type UserFunction } from '@/studio/program';
+import { maxSourceLength, parseProgram, readConfig } from '@/studio/program';
 
 export const runtime = 'nodejs';
 export const maxDuration = 90;
@@ -47,15 +47,18 @@ export async function POST(request: Request) {
     text += decoder.decode(chunk.value, { stream: true });
   }
   text += decoder.decode();
-  let missions: Mission[], config: StudioConfig, firmwareSource: Record<string, string> | undefined;
+  let program: Parameters<typeof buildFirmwareResult>[0];
+  let config: StudioConfig, firmwareSource: Record<string, string> | undefined;
   try {
     const body = JSON.parse(text);
-    const servoTuningOnly = body.servoTuningOnly === true;
-    if (servoTuningOnly) missions = [];
+    if (body.servoTuningOnly === true) program = [];
     else {
-      if (typeof body.source !== 'string' || body.source.length > maxSourceLength) throw new Error('ข้อมูลโปรแกรมไม่ถูกต้อง');
-      missions = parseProgram(body.source);
-      if (!missions.some(mission => mission.steps.length || mission.setupSteps?.length)) throw new Error('เพิ่มคำสั่งอย่างน้อยหนึ่งคำสั่งก่อนคอมไพล์');
+      if (typeof body.source !== 'string' || !body.source.trim() || body.source.length > maxSourceLength) throw new Error('ข้อมูลโปรแกรมไม่ถูกต้อง');
+      if (body.sourceKind === 'cpp') program = { source: body.source };
+      else {
+        program = parseProgram(body.source);
+        if (!program.some(mission => mission.steps.length || mission.setupSteps?.length)) throw new Error('เพิ่มคำสั่งอย่างน้อยหนึ่งคำสั่งก่อนคอมไพล์');
+      }
     }
     config = readConfig(body.config);
     if (body.firmwareSource !== undefined) {
@@ -69,7 +72,7 @@ export async function POST(request: Request) {
   if (compiling) return Response.json({ error: 'มีงานคอมไพล์อยู่ ลองอีกครั้งเมื่อเสร็จ' }, { status: 429 });
   compiling = true;
   try {
-    const build = await buildFirmwareResult(missions, config, firmwareSource);
+    const build = await buildFirmwareResult(program, config, firmwareSource);
     return Response.json(build, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Studio firmware build failed', error);

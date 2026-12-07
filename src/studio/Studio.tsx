@@ -1,7 +1,7 @@
 'use client';
 
-import { ArrowLeft, Archive, BookOpen, Braces, Cable, CodeXml, Download, FileArchive, FileCode2, FolderOpen, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CodeEditor } from '@/components/CodeEditor';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
@@ -13,7 +13,6 @@ import { FlightRunner } from '@/flight/FlightRunner';
 import { currentSeason } from '@/rules';
 import { buildScenarioConfig } from '@/flight/config';
 import type { SceneSpec } from '@/field/SceneObjects';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { FirmwarePanel } from './FirmwarePanel';
 import { StudioBlockEditor, type StudioLanguage } from './StudioBlockEditor';
 import { defaultServoTuneSettings, readServoTuneSettings, ServoTuner, type ServoTuneSettings } from './ServoTuner';
@@ -30,7 +29,6 @@ import { checkFlightOrder } from './flight-check';
 import { createStudioProject, downloadStudioProject, parseStudioProject, studioProjectExtension, studioProjectMime } from './project-file';
 
 const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 text-base text-foreground';
-const desktopRelease = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download';
 const panel = 'min-w-0 squircle-panel border border-line bg-surface';
 const simScene: SceneSpec = { pattern: 'blank', objects: [], visits: {} };
 const simFlightConfig = { ...buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] }), style: 'any' as const };
@@ -103,6 +101,8 @@ const memberMethods = [
   ['motor', 'motor'], ['get_height_cm', 'heightCm'], ['readGroundDistanceCm', 'readGroundDistanceCm'],
   ['readStableGroundDistanceCm', 'readStableGroundDistanceCm'],
 ] as const;
+// Older sketches can use Studio's bare command names as shorthand for board methods.
+const legacyBareCommand = new RegExp(`(?:^|[;{}])\\s*(?:${memberMethods.map(([name]) => name).join('|')})\\s*\\(`, 'm');
 function memberSuggestions(owner: 'pArduino' | 'bare'): Cmd[] {
   return memberMethods.flatMap(([method, commandName]) => {
     const command = editorCommands.find(item => item.name === commandName);
@@ -233,6 +233,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [sourceError, setSourceError] = useState('');
   const [toolOpen, setToolOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [commandCopy, setCommandCopy] = useState<{ name: string; ok: boolean } | null>(null);
+  const [blockNotice, setBlockNotice] = useState(false);
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
@@ -251,6 +253,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [projectName, setProjectName] = useState(projectTitle);
   const lastLogProgress = useRef(0);
   const projectFileInput = useRef<HTMLInputElement>(null);
+  const openingNativeProject = useRef(false);
+  const loadingBoardFiles = useRef<Promise<Record<string, string>> | null>(null);
   const blockGeneratedSource = useRef<string | null>(null);
   const restoredBlockDraft = useRef(false);
   const storage = profileId === 'default' ? storageNamespace(user) : `${storageNamespace(user)}:profile:${profileId}`;
@@ -404,7 +408,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     return selected;
   }, []).filter(item => item.steps.length > 0), [parsed.missions]);
   const previewCode = useMemo(() => parsed.error || orderError || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error, orderError]);
-  const job = JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v2', source, config, ...(firmwareSource ? { firmwareSource } : {}) });
+  const sourceKind = mode === 'blocks' || source === starter || (!parsed.error && (
+    source === printProgram(parsed.missions) || legacyBareCommand.test(source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''))
+  ))
+    ? 'blocks' : 'cpp';
+  const job = JSON.stringify({ firmwareRevision: 'studio-cpp-v1', sourceKind, source, config, ...(firmwareSource ? { firmwareSource } : {}) });
   const currentHex = artifact?.job === job ? artifact.hex : null;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
   const unsupportedPreview = [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))];
@@ -423,14 +431,23 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   function edit(next: string) {
     setSource(next.slice(0, maxSourceLength));
+    setBlockNotice(false);
     setTerminalLogs([]);
   }
 
-  async function loadCodeSource(): Promise<Record<string, string>> {
-    if (firmwareSource) return firmwareSource;
-    if (sourceLoading) return {};
+  function loadCodeSource(): Promise<Record<string, string>> {
+    if (firmwareSource) return Promise.resolve(firmwareSource);
+    if (loadingBoardFiles.current) return loadingBoardFiles.current;
     setSourceLoading(true);
     setSourceError('');
+    loadingBoardFiles.current = fetchBoardFiles().finally(() => {
+      loadingBoardFiles.current = null;
+      setSourceLoading(false);
+    });
+    return loadingBoardFiles.current;
+  }
+
+  async function fetchBoardFiles(): Promise<Record<string, string>> {
     try {
       const response = await fetch('/api/studio/firmware/source', { cache: 'no-store' });
       const result = await response.json();
@@ -449,8 +466,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     } catch (error) {
       setSourceError((error as Error).message);
       return {};
-    } finally {
-      setSourceLoading(false);
     }
   }
 
@@ -525,7 +540,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   function applyServoTune() {
     if (parsed.error) {
-      setNotice('แก้ syntax ในโค้ดให้ถูกก่อน แล้วจึงใส่ค่าจูนในภารกิจได้');
+      setNotice('ใส่ค่าจูนลงในภารกิจอัตโนมัติได้ผ่านบล็อก หรือคัดลอกคำสั่งจากแถบ Servo ไปวางใน C++ ได้');
       return;
     }
     const selectedPort = servoPortNumber(servoTune.port);
@@ -541,23 +556,38 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     setNotice(`ใส่ค่าจูน ${servoTune.port}, ${servoTune.pulse} µs ลงใน ${missionName(mission)} แล้ว · พร้อม compile/upload หรือ export Arduino`);
   }
 
-  function insert(name: string) {
+  function commandStep(name: string) {
     const entry = commands.get(name);
-    if (!entry || parsed.error) return;
-    setStudioCodeFile('Main.ino');
-    setMode('cpp');
-    const step = { name, args: entry.args.filter(arg => !arg.optional).map(arg => arg.value) };
-    if (mode !== 'cpp' || !parsed.missions.length) {
-      updateSteps([...mission.steps, step]);
-      return;
-    }
+    return entry ? { name, args: entry.args.filter(arg => !arg.optional).map(arg => arg.value) } : null;
+  }
 
-    const masked = source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, comment => ' '.repeat(comment.length));
-    const start = masked.search(new RegExp(`\\bvoid\\s+${missionName(mission)}\\s*\\(`));
-    const closingBrace = start >= 0 ? masked.indexOf('}', start) : -1;
-    if (closingBrace >= 0) edit(source.slice(0, closingBrace) + `  ${printStep(step)}\n` + source.slice(closingBrace));
-    else updateSteps([...mission.steps, step]);
-    document.getElementById('studio-cpp')?.focus();
+  async function copyCommand(name: string, snippet: string) {
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCommandCopy({ name, ok: true });
+    } catch {
+      setCommandCopy({ name, ok: false });
+    }
+  }
+
+  function insert(step: Step) {
+    if (mode === 'blocks') {
+      if (parsed.error) return;
+      updateSteps([...mission.steps, step]);
+      setStudioCodeFile('Main.ino');
+      setMode('cpp');
+    } else if (mode === 'cpp') {
+      const editor = editorElement();
+      if (!editor) return;
+      const snippet = printStep(step);
+      const start = editor.selectionStart;
+      const next = editor.value.slice(0, start) + snippet + editor.value.slice(editor.selectionEnd);
+      if (studioCodeFile === 'Main.ino') edit(next);
+      else editFirmwareFile(studioCodeFile, next);
+      const end = start + snippet.length;
+      showMatch(studioCodeFile, end, end, true);
+    } else return;
+    setToolOpen(false);
   }
 
   async function choosePort() {
@@ -597,7 +627,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       let hex = matchingArtifact?.hex ?? null;
       if (!hex) {
         setNotice('กำลังคอมไพล์สำหรับ Arduino Nano (ATmega328P, Old Bootloader)…');
-        setTerminalLogs(['Sketch uses Drone Studio · Arduino Nano · ATmega328P (Old Bootloader)', 'กำลังตรวจโค้ดและ Config…']);
+        setTerminalLogs(['Sketch uses Drone Studio · Arduino Nano · ATmega328P (Old Bootloader)', 'กำลังส่งโค้ดให้ Arduino CLI…']);
         const response = await fetch('/api/studio/firmware', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: uploadJob });
         const result = await response.json();
         const compilerLogs: string[] = Array.isArray(result.logs) ? result.logs : [];
@@ -642,8 +672,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     } finally { setBusy(''); }
   }
 
-  const invalid = Boolean(parsed.error || orderError || configError);
-  const programEmpty = !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
+  const invalid = Boolean(configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
+  const programEmpty = sourceKind === 'cpp' ? !source.trim()
+    : !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
   const studioFiles = ['Main.ino', ...Object.keys(firmwareSource ?? {})];
   const visibleCode = studioCodeFile === 'Main.ino' ? source : firmwareSource?.[studioCodeFile] ?? '';
   const symbolIndex = useMemo(() => indexFiles({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
@@ -688,38 +719,90 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         name: projectName,
         workspace: { source, blockDraft, config, model, servoTune, mode, firmwareSource: code },
       });
-      downloadStudioProject(project);
-      setNotice(`บันทึก ${projectName}${studioProjectExtension} แล้ว · เปิดต่อได้ทั้งบนเว็บและแอป`);
+      const bridge = window.droneStudioDesktop;
+      if (bridge?.saveProject) {
+        const filename = await bridge.saveProject(project.name, JSON.stringify(project, null, 2));
+        if (filename) setNotice(`บันทึก ${filename} แล้ว`);
+      } else {
+        downloadStudioProject(project);
+        setNotice(`บันทึก ${projectName}${studioProjectExtension} แล้ว · เปิดต่อได้ทั้งบนเว็บและแอป`);
+      }
     } catch (error) {
       setNotice(`บันทึกโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
-  async function openProjectFile(file: File) {
+  async function loadProjectText(text: string) {
     try {
-      if (file.size > 2_000_000) throw new Error('ไฟล์ใหญ่เกิน 2 MB');
-      const project = parseStudioProject(await file.text());
-      const originalCode = await loadCodeSource();
-      setFirmwareOriginal(Object.keys(originalCode).length ? originalCode : null);
+      const project = parseStudioProject(text);
+      await loadCodeSource();
       for (const retired of ['FcAttitudeFrame.hpp', 'GroundRangeGuard.hpp']) delete project.workspace.firmwareSource[retired];
       setFirmwareSource(project.workspace.firmwareSource);
       try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(project.workspace.firmwareSource)); }
       catch { /* Imported sources remain active for this session and can still be saved as a project file. */ }
       setProjectName(project.name);
       setSource(project.workspace.source);
+      setBlockNotice(false);
       restoredBlockDraft.current = true;
       setBlockDraft(project.workspace.blockDraft);
       setConfig(project.workspace.config);
       setModel(project.workspace.model);
       setServoTune(project.workspace.servoTune);
-      setMode(project.workspace.mode);
+      if (project.workspace.mode === 'blocks') {
+        try { parseProgram(project.workspace.source); setMode('blocks'); }
+        catch { setMode('cpp'); }
+      } else setMode(project.workspace.mode);
       setStudioCodeFile('Main.ino');
       setArtifact(null);
       setNotice(`เปิดโปรเจกต์ “${project.name}” แล้ว · บันทึกอัตโนมัติในเครื่องนี้`);
+      return true;
+    } catch (error) {
+      setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
+  async function openProjectFile(file: File) {
+    try {
+      if (file.size > 2_000_000) throw new Error('ไฟล์ใหญ่เกิน 2 MB');
+      await loadProjectText(await file.text());
     } catch (error) {
       setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+
+  function chooseProjectFile() {
+    const bridge = window.droneStudioDesktop;
+    if (bridge?.chooseProject) {
+      void bridge.chooseProject().catch(error => setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error.message}`));
+    } else projectFileInput.current?.click();
+  }
+
+  const receiveNativeProject = useEffectEvent(async () => {
+    const bridge = window.droneStudioDesktop;
+    if (!ready || busy || liveServoSession || openingNativeProject.current || !bridge?.getPendingProject || !bridge.completeProjectOpen) return;
+    openingNativeProject.current = true;
+    try {
+      const pending = await bridge.getPendingProject();
+      if (pending) {
+        const accepted = await loadProjectText(pending.text);
+        await bridge.completeProjectOpen(pending.id, accepted);
+      }
+    } catch (error) {
+      setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      openingNativeProject.current = false;
+    }
+  });
+
+  useEffect(() => {
+    const bridge = window.droneStudioDesktop;
+    if (!ready || !bridge?.onProjectPending) return;
+    const receive = () => { void receiveNativeProject(); };
+    const stop = bridge.onProjectPending(receive);
+    receive();
+    return stop;
+  }, [ready, busy, liveServoSession]);
 
   const renderCodeWorkspace = () => <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div role="tablist" aria-label="ไฟล์ใน Code" className="flex min-h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface-2 p-2">
@@ -740,7 +823,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       onReplace={replaceInFiles} onMarks={setMarks} onClose={closeSearch} />}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
       <CodeEditor id={studioCodeFile === 'Main.ino' ? 'studio-cpp' : `studio-${studioCodeFile}`} label={`แก้ไข ${studioCodeFile}`} value={visibleCode}
-        onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)} fill large language={studioCodeFile === 'Main.ino' ? 'mission' : 'cpp'}
+        onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)} fill large language="cpp"
         maxLength={studioCodeFile === 'Main.ino' ? maxSourceLength : 256_000} member="drone" commands={codeSuggestions} showQuick={false} marks={search ? marks : undefined} reveal={reveal}
         describe={offset => {
           const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
@@ -758,27 +841,49 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         event.currentTarget.value = '';
         if (file) void openProjectFile(file);
       }} />
-      <header className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-1.5">
-        {!desktopMode && <div className="flex min-w-0 items-center gap-1.5">
-          <Button size="sm" variant="ghost" onClick={() => {
-            if (window.history.length > 1) window.history.back(); else window.location.assign('/');
-          }}><ArrowLeft aria-hidden /> กลับ</Button>
-          <Link href="/" aria-label="หน้าแรก" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-surface-2"><Home className="size-4" aria-hidden /><span className="hidden sm:inline">หน้าแรก</span></Link>
-          <Link href="/simulator" className="inline-flex min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2">ตัวจำลอง</Link>
-          <Link href="/docs" className="hidden min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2 md:inline-flex">คู่มือ</Link>
-        </div>}
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}><FolderOpen aria-hidden /> ไฟล์</DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>โปรเจกต์ · {studioProjectExtension}</DropdownMenuLabel>
+                <DropdownMenuItem disabled={!!liveServoSession} onClick={chooseProjectFile}><FolderOpen aria-hidden /> เปิดโปรเจกต์…</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกโปรเจกต์เป็นไฟล์…</DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>ส่งออกโค้ด</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => void download('ino')}><FileCode2 aria-hidden /> Arduino <span className="ml-auto text-xs text-muted-foreground">.ino</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void download('zip')}><Package aria-hidden /> ZIP <span className="ml-auto text-xs text-muted-foreground">.zip</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void download('tar.gz')}><Archive aria-hidden /> TAR gzip <span className="ml-auto text-xs text-muted-foreground">.tar.gz</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void download('tar.xz')}><FileArchive aria-hidden /> TAR xz <span className="ml-auto text-xs text-muted-foreground">.tar.xz</span></DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {desktopMode && <>
+            <Link href="/simulator" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm hover:bg-surface-2"><Gamepad2 className="size-4" aria-hidden /> Simulator</Link>
+            <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm hover:bg-surface-2"><BookOpen className="size-4" aria-hidden /> คู่มือ</Link>
+          </>}
+          {!desktopMode && <>
+            <Button size="sm" variant="ghost" onClick={() => {
+              if (window.history.length > 1) window.history.back(); else window.location.assign('/');
+            }}><ArrowLeft aria-hidden /> กลับ</Button>
+            <Link href="/" aria-label="หน้าแรก" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-surface-2"><Home className="size-4" aria-hidden /><span className="hidden sm:inline">หน้าแรก</span></Link>
+            <Link href="/simulator" className="inline-flex min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2">ตัวจำลอง</Link>
+            <Link href="/docs" className="hidden min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2 md:inline-flex">คู่มือ</Link>
+          </>}
+        </div>
         <div className="hidden md:block">
           <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
             <CodeXml className="size-4" aria-hidden /> Arduino Nano <span aria-hidden>·</span> {online ? 'ออนไลน์' : 'ออฟไลน์'}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <ThemeToggle />
-          <strong className="mr-2 hidden text-sm sm:inline">Drone Studio</strong>
-          <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
+          <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
           <Button size="sm" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} onClick={() => { setTab('config'); setToolOpen(true); }}>Config</Button>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" disabled={!!busy} />}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? ' อัปเดต' : ' ดาวน์โหลด'}</DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? 'อัปเดตแอป' : 'ดาวน์โหลดแอป'}</DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{desktopMode ? 'อัปเดตแอปเมื่อเชื่อมต่ออินเทอร์เน็ต' : 'แอปเดสก์ท็อป'}</DropdownMenuLabel>
@@ -786,35 +891,21 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuItem disabled={desktopMode && ['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? updateActionLabel : <>Linux · ติดตั้งด้วย app install <span className="ml-auto text-xs text-muted-foreground">.tar.xz</span></>}</DropdownMenuItem>
               {desktopMode && updateState.status === 'error' && updateState.message && <p className="max-w-64 px-2 py-1 text-xs text-destructive">{updateState.message}</p>}
               {!desktopMode && <>
-                <DropdownMenuItem onClick={() => window.location.assign(`${desktopRelease}/Lukhamhan-Drone-Studio-Windows-x64.exe`)}><Download aria-hidden /> Windows x64 · ตัวติดตั้ง <span className="ml-auto text-xs text-muted-foreground">.exe</span></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.location.assign(`${desktopRelease}/Lukhamhan-Drone-Studio-macOS-arm64.dmg`)}><Download aria-hidden /> macOS · Apple Silicon <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.location.assign(`${desktopRelease}/Lukhamhan-Drone-Studio-macOS-x64.dmg`)}><Download aria-hidden /> macOS · Intel <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=windows')}><Download aria-hidden /> Windows x64 · ตัวติดตั้ง <span className="ml-auto text-xs text-muted-foreground">.exe</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-arm64')}><Download aria-hidden /> macOS · Apple Silicon <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-x64')}><Download aria-hidden /> macOS · Intel <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
               </>}
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>ไฟล์โปรเจกต์ Drone Studio · {studioProjectExtension}</DropdownMenuLabel>
-              </DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => projectFileInput.current?.click()}><FolderOpen aria-hidden /> เปิดโปรเจกต์…</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกโปรเจกต์เป็นไฟล์…</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>ส่งออกโค้ดโปรเจกต์ · ไม่ใช่ตัวติดตั้ง</DropdownMenuLabel>
-              </DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => void download('ino')}><FileCode2 aria-hidden /> ไฟล์ภารกิจ <span className="ml-auto text-xs text-muted-foreground">.ino</span></DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => void download('zip')}><Package aria-hidden /> ZIP · โค้ด <span className="ml-auto text-xs text-muted-foreground">.zip</span></DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void download('tar.gz')}><Archive aria-hidden /> TAR gzip · โค้ด <span className="ml-auto text-xs text-muted-foreground">.tar.gz</span></DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void download('tar.xz')}><FileArchive aria-hidden /> TAR xz · ซอร์สโค้ด <span className="ml-auto text-xs text-muted-foreground">.tar.xz</span></DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
+      {!simShown && notice && <p role="status" className="shrink-0 border-b border-line bg-surface px-4 py-1.5 text-xs">{notice}</p>}
 
       <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>
         <Dialog open={toolOpen} onOpenChange={setToolOpen}>
         <DialogContent className="flex h-[min(94dvh,60rem)] w-[min(96vw,76rem)] max-w-none flex-col overflow-hidden p-0 sm:max-w-[76rem]">
         <DialogHeader className="shrink-0 border-b border-line px-5 py-3 pr-14"><DialogTitle className="text-lg">{tab === 'commands' ? 'คลังคำสั่ง' : 'ตั้งค่า Studio'}</DialogTitle>
-          <DialogDescription>{tab === 'commands' ? 'กดคำสั่งเพื่อเพิ่มลงในโค้ดภารกิจที่กำลังแก้ไข' : 'ปรับตัวคูณการบิน การเชื่อมต่อเซนเซอร์ และค่าประมาณในสนามจำลอง'}</DialogDescription>
+          <DialogDescription>{tab === 'commands' ? 'คัดลอกตัวอย่าง C++ หรือแทรกลงในโค้ดที่กำลังแก้ไข' : 'ปรับตัวคูณการบิน การเชื่อมต่อเซนเซอร์ และค่าประมาณในสนามจำลอง'}</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-line bg-surface-2 p-3" aria-label="เครื่องมือ Studio">
@@ -831,12 +922,26 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 if (!entries.length) return null;
                 return <section key={group.label} className="grid gap-1.5">
                   <h2 className="px-1 text-sm font-bold text-muted-foreground">{group.label}</h2>
-                  {entries.map(entry => <button key={entry.name} type="button" onClick={() => insert(entry.name)} disabled={!!parsed.error}
-                    className="grid min-h-28 gap-1.5 squircle-xl border border-line bg-canvas px-4 py-3 text-left hover:bg-surface-2 disabled:opacity-60">
-                    <span className="flex items-center justify-between gap-2 text-base font-semibold">{entry.label}<Plus className="size-5 shrink-0" aria-hidden /></span>
-                    <code className="break-all text-sm">{entry.name}()</code>
-                    <span className="text-sm leading-relaxed text-muted-foreground">{entry.description}</span>
-                  </button>)}
+                  {entries.map(entry => {
+                    const step = commandStep(entry.name);
+                    if (!step) return null;
+                    const snippet = printStep(step);
+                    const copied = commandCopy?.name === entry.name && commandCopy.ok;
+                    return <article key={entry.name} className="grid gap-2 squircle-xl border border-line bg-canvas px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold">{entry.label}</h3>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button size="sm" variant="outline" aria-label={`คัดลอก ${entry.name}`} onClick={() => void copyCommand(entry.name, snippet)}>
+                            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+                          </Button>
+                          {mode !== 'servo' && <Button size="sm" variant="ghost" aria-label={`แทรก ${entry.name}`} onClick={() => insert(step)}><Plus aria-hidden /> แทรก</Button>}
+                        </div>
+                      </div>
+                      <code className="break-all text-sm">{snippet}</code>
+                      <p className="text-sm leading-relaxed text-muted-foreground">{entry.description}</p>
+                      {commandCopy?.name === entry.name && !commandCopy.ok && <p role="status" className="text-xs text-muted-foreground">คัดลอกอัตโนมัติไม่ได้ ลากเลือกโค้ดด้านบนแล้วกด Ctrl+C หรือ ⌘C</p>}
+                    </article>;
+                  })}
                 </section>;
               })}
               {query && ![...commands.values()].some(entry => `${entry.name} ${entry.label} ${entry.description}`.toLowerCase().includes(query.trim().toLowerCase())) &&
@@ -881,7 +986,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               }}><BookOpen aria-hidden /> ตัวอย่างโค้ด</Button>
               <Button variant="outline" size="sm" aria-pressed={simShown} onClick={() => setSimShown(shown => !shown)}>{simShown ? 'ซ่อนสนาม' : 'แสดงสนาม'}</Button>
               <div className="flex gap-1 squircle-xl bg-surface-2 p-1">
-                <Button variant={mode === 'blocks' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'blocks'} disabled={!!parsed.error} onClick={() => { setBlockDraft(parsed.missions); setMode('blocks'); }}><Layers3 aria-hidden /> บล็อก</Button>
+                <Button variant={mode === 'blocks' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'blocks'} onClick={() => {
+                  if (parsed.error) { setBlockNotice(true); return; }
+                  setBlockNotice(false); setBlockDraft(parsed.missions); setMode('blocks');
+                }}><Layers3 aria-hidden /> บล็อก</Button>
                 <Button variant={mode === 'cpp' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}><Braces aria-hidden /> Code</Button>
                 <Button variant={mode === 'servo' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}><SlidersHorizontal aria-hidden /> Servo</Button>
               </div>
@@ -903,8 +1011,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             }} /></div>
           )}
           <div className="grid shrink-0 gap-1 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">
-            <p>ปุ่ม K13 ยกเลิกโปรแกรม · K14 ตัดมอเตอร์</p>
-            {(parsed.error || orderError || configError) && <p role="alert" className="text-sm font-medium text-destructive">{parsed.error || orderError || configError}</p>}
+            {sourceKind === 'blocks' && <p>ปุ่ม K13 ยกเลิกโปรแกรม · K14 ตัดมอเตอร์</p>}
+            {blockNotice && <p role="status">โค้ดชุดนี้ยังเปิดเป็นบล็อกไม่ได้ แก้และคอมไพล์ต่อในแท็บ Code ได้</p>}
+            {(configError || (sourceKind === 'blocks' && orderError)) && <p role="alert" className="text-sm font-medium text-destructive">{configError || orderError}</p>}
           </div>
         </section>
 
@@ -914,6 +1023,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={flightConfig} scene={simScene}
                 bigPlay={false} fullHeightField studioMode onStart={() => {}} onFinish={() => {}} playLabel="เริ่มจำลองภารกิจ" />
+              {source.trim() && parsed.error && <p className="mt-1 px-2 py-1 text-xs text-muted-foreground">สนามจำลองยังรันโค้ด C++ ชุดนี้ไม่ได้</p>}
+              {orderError && sourceKind === 'cpp' && <p className="mt-1 px-2 py-1 text-xs text-muted-foreground">{orderError}</p>}
               {unsupportedPreview.length > 0 && <p className="mt-1 truncate bg-emphasis px-2 py-1 text-xs text-emphasis-foreground" title={unsupportedPreview.join(', ')}>ไม่มีการเคลื่อนไหวจำลองแทน: {unsupportedPreview.join(', ')}</p>}
             </div>
           </section>

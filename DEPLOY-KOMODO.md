@@ -86,7 +86,10 @@ docker network inspect 46554454 --format '{{.Name}} {{.Driver}}'
 | `BETTER_AUTH_SECRET` | ค่าเดียวกับบน Vercel | ลับ · ถ้าเปลี่ยนเป็นค่าใหม่ ทุกคนจะถูกล็อกเอาต์ |
 | `BETTER_AUTH_URL` | `https://drone.dekgp.com` | |
 | `NEXT_PUBLIC_SITE_URL` | `https://drone.dekgp.com` | ฝังตอน build |
-| `DRONE_STUDIO_INSTALLER_URL` | URL ดาวน์โหลดตรงของ `drone-studio.tar.xz` เช่น `https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download/drone-studio.tar.xz` | ไม่บังคับ · ถ้าเว้นว่าง route จะหา `release/drone-studio.tar.xz` ใน image |
+| `DRONE_STUDIO_INSTALLER_URL` | URL ดาวน์โหลดตรงของ `drone-studio.tar.xz` เช่น `https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download/drone-studio.tar.xz` | ไม่บังคับ · ถ้าเว้นว่าง route จะส่งต่อไป GitHub Release ล่าสุด |
+| `DRONE_STUDIO_WINDOWS_INSTALLER_URL` | URL `.exe` ของ Windows x64 | ไม่บังคับ · ค่าเริ่มต้นใช้ไฟล์จาก GitHub Release ล่าสุด |
+| `DRONE_STUDIO_MACOS_ARM64_INSTALLER_URL` | URL `.dmg` ของ macOS Apple Silicon | ไม่บังคับ · ค่าเริ่มต้นใช้ไฟล์จาก GitHub Release ล่าสุด |
+| `DRONE_STUDIO_MACOS_X64_INSTALLER_URL` | URL `.dmg` ของ macOS Intel | ไม่บังคับ · ค่าเริ่มต้นใช้ไฟล์จาก GitHub Release ล่าสุด |
 | `ADMIN_EMAILS` | อีเมลแอดมิน คั่นด้วย `,` | |
 | `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | ชุดเดิม | ลับ · redirect URI `https://drone.dekgp.com/api/auth/callback/google` ลงทะเบียนไว้แล้วตาม DEPLOY.md ไม่ต้องแก้ |
 | `ALLOWED_EMAIL_DOMAIN` | `lukhamhan.ac.th` | ไม่ใส่ก็ได้ |
@@ -97,9 +100,9 @@ docker network inspect 46554454 --format '{{.Name}} {{.Driver}}'
 
 ตัวแปรที่ขาด `compose.yaml` จะหยุดพร้อมข้อความบอกว่าขาดตัวไหน ก่อนเริ่ม build
 
-### ตั้ง URL ตัวติดตั้ง Linux
+### URL ดาวน์โหลดแอป Desktop
 
-Docker image ของเว็บไม่ได้รวม AppImage และ Arduino toolchain ขนาดใหญ่ไว้ด้วย จึงให้ตั้ง `DRONE_STUDIO_INSTALLER_URL` ใน Environment ของ Stack เป็น URL `.tar.xz` ที่เปิดสาธารณะและดาวน์โหลดไฟล์ได้โดยตรง เช่น GitHub Release URL ด้านบน หรือ URL สาธารณะจาก Cloudflare R2 อย่าใส่ลิงก์หน้าเว็บ release หรือ URL ที่ต้องล็อกอิน
+เมนูดาวน์โหลดส่งผ่าน `/api/studio/desktop-installer` และเลือกไฟล์ตามระบบ: Linux `.tar.xz`, Windows x64 `.exe`, macOS Apple Silicon `.dmg` หรือ macOS Intel `.dmg`. ค่าเริ่มต้นดึงไฟล์จาก GitHub Release ล่าสุด จึงไม่ต้องใส่ installer ขนาดใหญ่ไว้ใน Docker image หรือกำหนด URL เพิ่ม ส่วน `DRONE_STUDIO_*_INSTALLER_URL` ใช้แทน URL รายระบบได้หากต้องการโฮสต์ไฟล์เอง โดย URL ต้องเปิดสาธารณะและชี้ตรงไปยังไฟล์ดาวน์โหลด
 
 หลัง Save และ Deploy Stack ใหม่ ตรวจปลายทางด้วย:
 

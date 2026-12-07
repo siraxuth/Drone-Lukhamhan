@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } = require('electron');
 const { SerialPort } = require('serialport');
 const { spawn } = require('node:child_process');
 const { createServer } = require('node:net');
@@ -8,27 +8,70 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { autoUpdater } = require('electron-updater');
 const { createFc } = require('./fc.cjs');
+const { createProjects } = require('./projects.cjs');
 
 let serverProcess;
 let serverOrigin;
 let mainWindow;
+let serverReady = false;
+let tray;
+let projects;
+let updateTimer;
+let updateNotification;
+let launchProject;
 let updateState = { status: 'idle' };
 const ports = new Map();
+const appId = 'org.lukhamhan.drone-studio';
+
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) app.quit();
+if (process.platform === 'win32') app.setAppUserModelId(appId);
+
+function projectArgument(args) {
+  return args.find(arg => path.isAbsolute(arg) && path.extname(arg).toLowerCase() === '.droneproj');
+}
+
+function openLaunchProject(file) {
+  if (serverReady && projects) void projects.openFile(file);
+  else launchProject = file;
+}
+
+if (primaryInstance) {
+  if (app.isPackaged) launchProject = projectArgument(process.argv.slice(1));
+  app.on('open-file', (event, file) => {
+    if (!projectArgument([file])) return;
+    event.preventDefault();
+    openLaunchProject(file);
+  });
+  app.on('second-instance', (_event, args) => {
+    const file = projectArgument(args.slice(1));
+    if (file) openLaunchProject(file);
+    else showFromMenu();
+  });
+}
 
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 
 function publishUpdateState(status, details = {}) {
+  const previous = updateState;
   updateState = { status, ...details };
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:update:state', updateState);
+  if (status !== 'downloading' || previous.status !== status) refreshMenus();
+  if ((status === 'available' || status === 'downloaded') && details.version) {
+    notifyUpdate(status, details.version);
+  }
 }
 
 autoUpdater.on('checking-for-update', () => publishUpdateState('checking'));
 autoUpdater.on('update-available', info => publishUpdateState('available', { version: info.version }));
 autoUpdater.on('update-not-available', info => publishUpdateState('current', { version: info.version }));
-autoUpdater.on('download-progress', progress => publishUpdateState('downloading', { percentage: Math.floor(progress.percent) }));
+autoUpdater.on('download-progress', progress => publishUpdateState('downloading', { percentage: Math.floor(progress.percent), version: updateState.version }));
 autoUpdater.on('update-downloaded', info => publishUpdateState('downloaded', { version: info.version }));
-autoUpdater.on('error', error => publishUpdateState('error', { message: error.message }));
+autoUpdater.on('error', error => {
+  if (updateState.status === 'installing') app.isQuitting = false;
+  publishUpdateState('error', { message: error.message });
+});
 
 function requireDesktopPort() {
   return new Promise((resolve, reject) => {
@@ -129,6 +172,13 @@ function assertLocalSender(event) {
   if (!isLocalUrl(event.senderFrame?.url ?? '')) throw new Error('ปฏิเสธคำสั่งจากหน้าต่างที่ไม่ใช่ Local Studio');
 }
 
+function assertStudioSender(event) {
+  assertLocalSender(event);
+  if (event.sender !== mainWindow?.webContents || new URL(event.senderFrame.url).pathname !== '/studio') {
+    throw new Error('เปิดหน้า Studio ก่อนใช้งานไฟล์โปรเจกต์');
+  }
+}
+
 const fc = createFc({ backups: path.join(app.getPath('userData'), 'fc-backups') });
 ipcMain.handle('studio:fc:status', event => {
   assertLocalSender(event);
@@ -184,49 +234,166 @@ ipcMain.handle('desktop:update:state', event => {
   assertLocalSender(event);
   return updateState;
 });
-ipcMain.handle('desktop:update:check', async event => {
-  assertLocalSender(event);
-  if (!app.isPackaged) return { status: 'unsupported', message: 'การอัปเดตใช้ได้ในแอปที่ติดตั้งแล้ว' };
+async function checkForUpdates() {
+  if (!app.isPackaged) {
+    publishUpdateState('unsupported', { message: 'การอัปเดตใช้ได้ในแอปที่ติดตั้งแล้ว' });
+    return updateState;
+  }
+  if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateState.status)) return updateState;
   try {
-    await autoUpdater.checkForUpdates();
+    publishUpdateState('checking');
+    const result = await autoUpdater.checkForUpdates();
+    if (!result && updateState.status === 'checking') publishUpdateState('unsupported', { message: 'ตัวติดตั้งนี้อัปเดตอัตโนมัติไม่ได้' });
     return updateState;
   } catch (error) {
     publishUpdateState('error', { message: error instanceof Error ? error.message : String(error) });
     return updateState;
   }
-});
-ipcMain.handle('desktop:update:download', async event => {
-  assertLocalSender(event);
+}
+
+async function downloadUpdate() {
   if (updateState.status !== 'available') throw new Error('ยังไม่มีอัปเดตให้ดาวน์โหลด');
-  await autoUpdater.downloadUpdate();
+  publishUpdateState('downloading', { version: updateState.version, percentage: 0 });
+  try {
+    await autoUpdater.downloadUpdate();
+    return updateState;
+  } catch (error) {
+    publishUpdateState('error', { message: error.message });
+    return updateState;
+  }
+}
+
+function installUpdate() {
+  if (updateState.status !== 'downloaded') throw new Error('ดาวน์โหลดอัปเดตให้เสร็จก่อน');
+  publishUpdateState('installing', { version: updateState.version });
+  // quitAndInstall closes the window before Electron emits before-quit.
+  app.isQuitting = true;
+  setImmediate(() => autoUpdater.quitAndInstall());
   return updateState;
+}
+
+ipcMain.handle('desktop:update:check', event => {
+  assertLocalSender(event);
+  return checkForUpdates();
+});
+ipcMain.handle('desktop:update:download', event => {
+  assertLocalSender(event);
+  return downloadUpdate();
 });
 ipcMain.handle('desktop:update:install', event => {
   assertLocalSender(event);
-  if (updateState.status !== 'downloaded') throw new Error('ดาวน์โหลดอัปเดตให้เสร็จก่อน');
-  setImmediate(() => autoUpdater.quitAndInstall());
-  return { status: 'installing' };
+  return installUpdate();
 });
 
-function createWindow() {
-  const openLocalPage = page => {
-    const window = BrowserWindow.getFocusedWindow();
-    if (window && serverOrigin) void window.loadURL(`${serverOrigin}${page}`);
+function iconPath() {
+  const packagedIcon = path.join(process.resourcesPath, 'drone-studio-resources', 'icon.png');
+  return fs.existsSync(packagedIcon) ? packagedIcon : path.join(app.getAppPath(), 'src', 'app', 'icon.png');
+}
+
+async function showWindow(page) {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  const window = mainWindow;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  if (page && serverReady && window.webContents.getURL() !== `${serverOrigin}${page}`) {
+    try { await window.loadURL(`${serverOrigin}${page}`); }
+    catch (error) { if (error.code !== 'ERR_ABORTED') throw error; }
+  }
+  return window;
+}
+
+function showFromMenu(page) {
+  void showWindow(page).catch(error => {
+    if (!app.isQuitting) dialog.showErrorBox('เปิดหน้าใน Drone Studio ไม่ได้', error.message);
+  });
+}
+
+const announcedUpdates = new Set();
+function notifyUpdate(status, version) {
+  const key = `${status}:${version}`;
+  if (announcedUpdates.has(key) || !Notification.isSupported()) return;
+  announcedUpdates.add(key);
+  updateNotification?.close();
+  updateNotification = new Notification({
+    title: 'Lukhamhan Drone Studio',
+    body: status === 'downloaded' ? `เวอร์ชัน ${version} พร้อมติดตั้ง` : `เวอร์ชัน ${version} พร้อมดาวน์โหลด`,
+    icon: iconPath(),
+  });
+  updateNotification.on('click', () => showFromMenu('/studio'));
+  updateNotification.on('failed', () => {});
+  updateNotification.show();
+}
+
+function updateMenuItems() {
+  const busy = ['checking', 'downloading', 'installing'].includes(updateState.status);
+  if (updateState.status === 'available') {
+    return [{ label: `ดาวน์โหลดเวอร์ชัน ${updateState.version}`, click: () => { void downloadUpdate(); } }];
+  }
+  if (updateState.status === 'downloaded') {
+    return [{ label: `ติดตั้งและเปิดใหม่ · ${updateState.version}`, click: () => installUpdate() }];
+  }
+  const statusLabels = {
+    checking: 'กำลังตรวจสอบอัปเดต…', downloading: 'กำลังดาวน์โหลดอัปเดต…', installing: 'กำลังติดตั้งอัปเดต…',
+    current: 'ใช้เวอร์ชันล่าสุดแล้ว', error: 'ตรวจอัปเดตไม่สำเร็จ', unsupported: 'อัปเดตได้ในแอปที่ติดตั้งแล้ว',
   };
+  return [
+    ...(statusLabels[updateState.status] ? [{ label: statusLabels[updateState.status], enabled: false }] : []),
+    ...(!busy ? [{ label: 'ตรวจสอบอัปเดต', enabled: app.isPackaged, click: () => { void checkForUpdates(); } }] : []),
+  ];
+}
+
+function refreshMenus() {
+  if (!app.isReady() || !projects) return;
+  const pages = [
+    { label: 'Studio', click: () => showFromMenu('/studio') },
+    { label: 'Simulator', click: () => showFromMenu('/simulator') },
+    { label: 'คู่มือ', click: () => showFromMenu('/docs') },
+  ];
+  const projectItems = [
+    { label: 'เปิดโปรเจกต์…', accelerator: 'CmdOrCtrl+O', click: () => { void projects.chooseFile(); } },
+    { label: 'โปรเจกต์ล่าสุด', submenu: projects.recentItems() },
+  ];
+  const quit = { label: 'ออกจาก Drone Studio', role: 'quit' };
+  const updateItems = updateMenuItems();
+
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Drone Studio', submenu: [
-      { label: 'Studio', click: () => openLocalPage('/studio') },
-      { label: 'Simulator', click: () => openLocalPage('/simulator') },
-      { label: 'Docs', click: () => openLocalPage('/docs') },
-      { type: 'separator' },
-      { role: 'quit' },
+      ...pages, { type: 'separator' }, ...projectItems, { type: 'separator' },
+      ...updateItems, { type: 'separator' }, quit,
     ] },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }] },
   ]));
-  const packagedIcon = path.join(process.resourcesPath, 'drone-studio-resources', 'icon.png');
-  const developmentIcon = path.join(app.getAppPath(), 'src', 'app', 'icon.png');
-  const iconPath = fs.existsSync(packagedIcon) ? packagedIcon : developmentIcon;
-  const iconData = fs.existsSync(iconPath) ? fs.readFileSync(iconPath).toString('base64') : '';
+  if (tray && !tray.isDestroyed()) {
+    tray.setToolTip(updateState.status === 'available' ? `Drone Studio · เวอร์ชัน ${updateState.version} พร้อมดาวน์โหลด`
+      : updateState.status === 'downloaded' ? `Drone Studio · เวอร์ชัน ${updateState.version} พร้อมติดตั้ง` : 'Lukhamhan Drone Studio');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: `Drone Studio ${app.getVersion()}`, enabled: false },
+      { label: 'แสดงหน้าต่าง', click: () => showFromMenu() },
+      { label: 'ซ่อนหน้าต่าง', click: () => mainWindow?.hide() },
+      { type: 'separator' }, ...pages, { type: 'separator' }, ...projectItems,
+      { type: 'separator' }, ...updateItems, { type: 'separator' }, quit,
+    ]));
+  }
+}
+
+function createTray() {
+  const size = process.platform === 'darwin' ? 18 : 24;
+  const icon = nativeImage.createFromPath(iconPath()).resize({ width: size, height: size });
+  if (icon.isEmpty()) return;
+  try {
+    tray = new Tray(icon);
+    tray.setToolTip('Lukhamhan Drone Studio');
+    tray.on('click', () => showFromMenu());
+  } catch (error) {
+    console.warn('Could not create the Drone Studio tray:', error.message);
+  }
+}
+
+function createWindow() {
+  const icon = iconPath();
+  const iconData = fs.existsSync(icon) ? fs.readFileSync(icon).toString('base64') : '';
   const splashUrl = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lukhamhan Drone Studio</title><style>*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0}body{display:grid;place-items:center;background:#f5f6f7;color:#18181b;font:14px system-ui,sans-serif}.card{display:grid;justify-items:center;gap:14px}.logo{width:88px;height:88px;object-fit:contain}.spinner{width:22px;height:22px;border:2px solid #d4d4d8;border-top-color:#27272a;border-radius:50%;animation:spin .8s linear infinite}.hint{color:#71717a}@keyframes spin{to{transform:rotate(360deg)}}</style></head><body><main class="card">${iconData ? `<img class="logo" src="data:image/png;base64,${iconData}" alt="">` : ''}<strong>Lukhamhan Drone Studio</strong><span class="hint">กำลังเปิด Studio…</span><span class="spinner" aria-label="กำลังโหลด"></span></main></body></html>`)}`;
   const window = new BrowserWindow({
     width: 1500,
@@ -234,7 +401,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 650,
     title: 'Lukhamhan Drone Studio',
-    icon: iconPath,
+    icon,
     show: false,
     backgroundColor: '#f5f6f7',
     webPreferences: {
@@ -245,6 +412,12 @@ function createWindow() {
     },
   });
   mainWindow = window;
+  window.on('close', event => {
+    if (app.isQuitting || !tray || tray.isDestroyed()) return;
+    event.preventDefault();
+    window.hide();
+  });
+  window.once('closed', () => { mainWindow = undefined; });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
@@ -257,15 +430,30 @@ function createWindow() {
   return window;
 }
 
-app.whenReady().then(async () => {
+if (primaryInstance) app.whenReady().then(async () => {
   const window = createWindow();
   try {
     await new Promise(resolve => window.webContents.once('did-finish-load', resolve));
     await new Promise(resolve => setImmediate(resolve));
     await startLocalServer();
+    projects = createProjects({
+      dataDirectory: app.getPath('userData'),
+      showWindow,
+      currentWindow: () => mainWindow,
+      assertStudioSender,
+      onRecentChange: refreshMenus,
+    });
     if (!window.isDestroyed()) {
       await window.loadURL(`${serverOrigin}/studio`);
-      if (app.isPackaged) void autoUpdater.checkForUpdates().catch(error => publishUpdateState('error', { message: error.message }));
+      serverReady = true;
+      createTray();
+      refreshMenus();
+      if (launchProject) void projects.openFile(launchProject);
+      if (app.isPackaged) {
+        void checkForUpdates();
+        updateTimer = setInterval(() => { void checkForUpdates(); }, 6 * 60 * 60_000);
+        updateTimer.unref();
+      }
     }
   } catch (error) {
     dialog.showErrorBox('เปิด Drone Studio ไม่ได้', error instanceof Error ? error.message : String(error));
@@ -275,7 +463,11 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   app.isQuitting = true;
+  clearInterval(updateTimer);
+  updateNotification?.close();
+  if (tray && !tray.isDestroyed()) tray.destroy();
   for (const { port } of ports.values()) if (port.isOpen) port.close(() => {});
   serverProcess?.kill();
 });
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (mainWindow) showFromMenu(); });
+app.on('window-all-closed', () => { if (!app.isQuitting) app.quit(); });

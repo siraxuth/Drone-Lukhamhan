@@ -66,6 +66,11 @@ type NativeSerialBridge = {
   downloadUpdate(): Promise<DesktopUpdateState>;
   installUpdate(): Promise<DesktopUpdateState>;
   onUpdateState(listener: (state: DesktopUpdateState) => void): () => void;
+  chooseProject?(): Promise<void>;
+  getPendingProject?(): Promise<{ id: string; text: string } | null>;
+  completeProjectOpen?(id: string, accepted: boolean): Promise<void>;
+  saveProject?(name: string, text: string): Promise<string | null>;
+  onProjectPending?(listener: () => void): () => void;
 };
 
 function isDroneUsbSerialInfo(port: NativePortInfo) {
