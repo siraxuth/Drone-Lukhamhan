@@ -86,6 +86,7 @@ docker network inspect 46554454 --format '{{.Name}} {{.Driver}}'
 | `BETTER_AUTH_SECRET` | ค่าเดียวกับบน Vercel | ลับ · ถ้าเปลี่ยนเป็นค่าใหม่ ทุกคนจะถูกล็อกเอาต์ |
 | `BETTER_AUTH_URL` | `https://drone.dekgp.com` | |
 | `NEXT_PUBLIC_SITE_URL` | `https://drone.dekgp.com` | ฝังตอน build |
+| `DRONE_STUDIO_INSTALLER_URL` | URL ดาวน์โหลดตรงของ `drone-studio.tar.xz` เช่น `https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download/drone-studio.tar.xz` | ไม่บังคับ · ถ้าเว้นว่าง route จะหา `release/drone-studio.tar.xz` ใน image |
 | `ADMIN_EMAILS` | อีเมลแอดมิน คั่นด้วย `,` | |
 | `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` | ชุดเดิม | ลับ · redirect URI `https://drone.dekgp.com/api/auth/callback/google` ลงทะเบียนไว้แล้วตาม DEPLOY.md ไม่ต้องแก้ |
 | `ALLOWED_EMAIL_DOMAIN` | `lukhamhan.ac.th` | ไม่ใส่ก็ได้ |
@@ -95,6 +96,18 @@ docker network inspect 46554454 --format '{{.Name}} {{.Driver}}'
 | `IMAGE_TAG` | `latest` | ไม่บังคับ ใช้ตั้งเลขเวอร์ชัน image |
 
 ตัวแปรที่ขาด `compose.yaml` จะหยุดพร้อมข้อความบอกว่าขาดตัวไหน ก่อนเริ่ม build
+
+### ตั้ง URL ตัวติดตั้ง Linux
+
+Docker image ของเว็บไม่ได้รวม AppImage และ Arduino toolchain ขนาดใหญ่ไว้ด้วย จึงให้ตั้ง `DRONE_STUDIO_INSTALLER_URL` ใน Environment ของ Stack เป็น URL `.tar.xz` ที่เปิดสาธารณะและดาวน์โหลดไฟล์ได้โดยตรง เช่น GitHub Release URL ด้านบน หรือ URL สาธารณะจาก Cloudflare R2 อย่าใส่ลิงก์หน้าเว็บ release หรือ URL ที่ต้องล็อกอิน
+
+หลัง Save และ Deploy Stack ใหม่ ตรวจปลายทางด้วย:
+
+```bash
+curl -sSI https://drone.dekgp.com/api/studio/desktop-installer | head
+```
+
+เมื่อใช้ค่านี้ คำตอบแรกควรเป็น `302` และ `Location` ต้องตรงกับ URL ไฟล์ที่ตั้งไว้ ถ้าต้องการให้ route ส่งไฟล์จากใน container เอง ให้ build ด้วย `bun run desktop:linux` และวาง `release/drone-studio.tar.xz` ใน working directory ที่ runtime อ่านได้
 
 ### Deploy อัตโนมัติเมื่อออกเวอร์ชัน
 

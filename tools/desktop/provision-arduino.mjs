@@ -34,7 +34,13 @@ mkdirSync(downloadRoot, { recursive: true });
 for (const directory of [data, user, downloads]) mkdirSync(directory, { recursive: true });
 
 const api = `https://api.github.com/repos/arduino/arduino-cli/releases/tags/v${cliVersion}`;
-const releaseResponse = await fetch(api, { headers: { 'User-Agent': 'Lukhamhan-Drone-Studio-Builder' }, signal: AbortSignal.timeout(30_000) });
+const releaseResponse = await fetch(api, {
+  headers: {
+    'User-Agent': 'Lukhamhan-Drone-Studio-Builder',
+    ...(process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {}),
+  },
+  signal: AbortSignal.timeout(30_000),
+});
 if (!releaseResponse.ok) throw new Error(`Arduino CLI release lookup failed (${releaseResponse.status})`);
 const release = await releaseResponse.json();
 const checksumAsset = release.assets.find(asset => asset.name === `${cliVersion}-checksums.txt`);
@@ -56,9 +62,7 @@ if (actualHash.toLowerCase() !== expectedHash.toLowerCase()) throw new Error('Ar
 writeFileSync(archivePath, archive);
 
 if (process.platform === 'win32') {
-  const escapedArchive = archivePath.replaceAll("'", "''");
-  const escapedDestination = cliRoot.replaceAll("'", "''");
-  const extracted = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${escapedArchive}' -DestinationPath '${escapedDestination}' -Force`], { stdio: 'inherit', windowsHide: true });
+  const extracted = spawnSync('tar', ['-xf', archivePath, '-C', cliRoot], { stdio: 'inherit', windowsHide: true });
   if (extracted.status !== 0) throw new Error('Could not extract the Arduino CLI archive');
 } else {
   const extracted = spawnSync('tar', ['-xzf', archivePath, '-C', cliRoot], { stdio: 'inherit' });

@@ -64,6 +64,8 @@ jobs:
           - platform: macos-x64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:

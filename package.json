@@ -1,6 +1,6 @@
 {
   "name": "drone-lukhamhan",
-  "version": "1.9.6",
+  "version": "1.9.7",
   "description": "Drone Studio for Lukhamhan Drone Club",
   "desktopName": "drone-studio",
   "private": true,
@@ -17,10 +17,10 @@
     "desktop:dev": "electron .",
     "desktop:build": "bun tools/desktop/build.mjs",
     "desktop:dir": "bun run desktop:build && electron-builder --dir",
-    "desktop:linux": "bun run desktop:build && electron-builder --linux AppImage && bun tools/desktop/package-app-tar-xz.mjs",
-    "desktop:linux:packages": "bun run desktop:build && electron-builder --linux deb rpm",
-    "desktop:windows": "bun run desktop:build && electron-builder --win nsis",
-    "desktop:macos": "bun run desktop:build && electron-builder --mac dmg zip"
+    "desktop:linux": "bun run desktop:build && electron-builder --linux AppImage --publish never && bun tools/desktop/package-app-tar-xz.mjs",
+    "desktop:linux:packages": "bun run desktop:build && electron-builder --linux deb rpm --publish never",
+    "desktop:windows": "bun run desktop:build && electron-builder --win nsis --publish never",
+    "desktop:macos": "bun run desktop:build && electron-builder --mac dmg zip --publish never"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",

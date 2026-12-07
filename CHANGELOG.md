@@ -12,6 +12,12 @@
 
 ## [Unreleased]
 
+## [1.9.7] - 2026-12-07
+
+### แก้
+- ปิด implicit publish ของ electron-builder ระหว่าง build แล้วอัปโหลดแพ็กเกจด้วย release workflow โดยตรง เพื่อให้ metadata ของตัวอัปเดตถูกแนบครบ
+- ให้ขั้น provision toolchain ใช้ GitHub Actions token และแตก Arduino CLI ZIP บน Windows ด้วย tar ที่มีใน runner
+
 ## [1.9.6] - 2026-12-07
 
 ### เพิ่ม

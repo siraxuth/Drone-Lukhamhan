@@ -19,7 +19,7 @@ async function installerResponse(request: Request, includeBody: boolean) {
   } catch {
     return Response.json({
       error: 'Linux installer is not present on this server.',
-      hint: 'Build it with bun run desktop:linux, or set DRONE_STUDIO_INSTALLER_URL to a hosted installer file.',
+      hint: 'Set DRONE_STUDIO_INSTALLER_URL to a public installer URL, or include release/drone-studio.tar.xz in the runtime image.',
     }, { status: 503 });
   }
 
