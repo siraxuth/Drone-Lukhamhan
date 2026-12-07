@@ -4,7 +4,8 @@ import { Gamepad2, RotateCcw, Smartphone, Usb } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import type { ManualStick } from './environment';
-import { c05FrameReader, c05ToStick, DEFAULT_STICK_REVERSE, openC05Remote, watchC05Remote, type C05RemoteTransport, type C05StickSample, type StickReverse } from './remote-input';
+import { c05FrameReader, c05ToStick, decodeE01, DEFAULT_STICK_REVERSE, E01_CENTERS, E01_STICK_REVERSE, E01_CALIBRATE, E01_TAKEOFF, e01FrameReader, e01SimKey, e01ToStick, findE01Telemetry, openC05Remote, openE01Telemetry, watchC05Remote, type C05RemoteTransport, type C05StickSample, type E01Sample, type StickReverse } from './remote-input';
+import { holdSerial, serialBusy } from '@/studio/serial';
 import { NEUTRAL_STICK } from './radio-physics';
 
 type LinkState = 'idle' | 'opening' | 'waiting' | 'connected';
@@ -20,7 +21,7 @@ const STICK_AXES = [
 export type PhoneRemoteReadout = { axes: ManualStick; lastKey: number | null };
 export const EMPTY_PHONE_READOUT: PhoneRemoteReadout = { axes: NEUTRAL_STICK, lastKey: null };
 
-export function RemotePanel({ active, locked, calibration, calibrated, onStick, onLost, onKey, onConnectionChange, onCalibrationComplete, rescueMode = false, autoConnect = false, phoneReadout }: {
+export function RemotePanel({ active, locked, calibration, calibrated, onStick, onLost, onKey, onConnectionChange, onCalibrationComplete, onRemoteMode, rescueMode = false, autoConnect = false, phoneReadout }: {
   active: boolean;
   locked: boolean;
   calibration: CalibrationState;
@@ -30,15 +31,24 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
   onKey: (key: number) => void;
   onConnectionChange: (connected: boolean) => void;
   onCalibrationComplete: (calibrated: boolean) => void;
+  /** E01 has its own mode button: true = manual, false = program, null = no E01 mode available (K1 switches as before). */
+  onRemoteMode?: (manual: boolean | null) => void;
   rescueMode?: boolean;
   autoConnect?: boolean;
   phoneReadout?: RefObject<PhoneRemoteReadout>;
 }) {
   const [connection, setConnection] = useState<LinkState>('idle');
+  const [device, setDevice] = useState<'C05' | 'E01' | null>(null);
+  const [telemetry, setTelemetry] = useState<E01Sample | null>(null);
+  const [e01Sticks, setE01Sticks] = useState(false);
+  const toStick = useRef(c05ToStick);
+  const remoteMode = useRef<number | undefined>(undefined);
   const [message, setMessage] = useState('');
   const [axes, setAxes] = useState(NEUTRAL_STICK);
   const [reverse, setReverse] = useState<StickReverse>(DEFAULT_STICK_REVERSE);
   const [lastKey, setLastKey] = useState<number | null>(null);
+  /** Name of the last E01 button, which does not follow the K numbers in manual mode. */
+  const [e01Button, setE01Button] = useState<string | null>(null);
   const [phone, setPhone] = useState(EMPTY_PHONE_READOUT);
   useEffect(() => {
     if (!phoneReadout) { setPhone(EMPTY_PHONE_READOUT); return; }
@@ -68,8 +78,8 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
   const centersRef = useRef([2048, 2048, 2048, 2048]);
   const activeRef = useRef(active);
   const reverseRef = useRef(reverse);
-  const callbacks = useRef({ onStick, onLost, onKey, onConnectionChange, onCalibrationComplete });
-  callbacks.current = { onStick, onLost, onKey, onConnectionChange, onCalibrationComplete };
+  const callbacks = useRef({ onStick, onLost, onKey, onConnectionChange, onCalibrationComplete, onRemoteMode });
+  callbacks.current = { onStick, onLost, onKey, onConnectionChange, onCalibrationComplete, onRemoteMode };
   activeRef.current = active;
   reverseRef.current = reverse;
   calibrationRef.current = calibration;
@@ -89,6 +99,7 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
       if (watchdog.current) clearInterval(watchdog.current);
       const current = transport.current;
       transport.current = null;
+      setDevice(null);
       void current?.close().catch(() => {});
     };
   }, []);
@@ -106,17 +117,17 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
         setMessage('จำตำแหน่งก้านแล้ว');
         callbacks.current.onCalibrationComplete(true);
       } else {
-        setMessage('อ่านก้านได้ไม่ครบ ลองเช็กสายแล้วกด K2 อีกครั้ง');
+        setMessage(`อ่านก้านได้ไม่ครบ ลองเช็กสายแล้วกด ${toStick.current === e01ToStick ? 'calibrate' : 'K2'} อีกครั้ง`);
         callbacks.current.onCalibrationComplete(false);
       }
     }
     previousCalibration.current = calibration;
   }, [calibration]);
 
-  const handleSample = (sample: C05StickSample) => {
+  const handleSample = (sample: C05StickSample, toSimKey: (code: number) => number = code => code) => {
     lastSampleAt.current = Date.now();
     setSignal(true);
-    setAxes(c05ToStick(sample.adc, centersRef.current, reverseRef.current));
+    setAxes(toStick.current(sample.adc, centersRef.current, reverseRef.current));
     if (calibrationRef.current === 'running') calibrationSamples.current.push(sample.adc.slice(0, 4));
 
     // C05 keeps the button event in the 0E telemetry payload. Trigger on the
@@ -126,13 +137,14 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
       else if (sample.buttonCode !== previousButtonCode.current) {
         previousButtonCode.current = sample.buttonCode;
         setLastKey(sample.buttonCode);
-        callbacks.current.onKey(sample.buttonCode);
+        const key = toSimKey(sample.buttonCode);
+        if (key) callbacks.current.onKey(key);
       }
     }
 
     const focused = document.hasFocus() && !document.hidden;
     if (activeRef.current) callbacks.current.onStick(focused && calibrationRef.current !== 'running'
-      ? c05ToStick(sample.adc, centersRef.current, reverseRef.current)
+      ? toStick.current(sample.adc, centersRef.current, reverseRef.current)
       : NEUTRAL_STICK);
   };
 
@@ -145,11 +157,17 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
     try {
       link = await openC05Remote(authorizedOnly) ?? undefined;
       if (!link) {
-        setMessage('เสียบสายแล้วรอเชื่อม ถ้าใช้ครั้งแรกให้กดเลือกรีโมท USB');
+        setMessage('กำลังหารีโมตอัตโนมัติ · เปิดสวิตช์แล้วเสียบสาย USB (บนเว็บ ครั้งแรกกดปุ่มรุ่นรีโมตเพื่ออนุญาตพอร์ต)');
         return;
       }
       if (!mounted.current) { await link.close(); return; }
       transport.current = link;
+      setDevice('C05');
+      if (toStick.current !== c05ToStick) {
+        toStick.current = c05ToStick;
+        centersRef.current = [2048, 2048, 2048, 2048];
+        setReverse(DEFAULT_STICK_REVERSE);
+      }
       lastSampleAt.current = 0;
       openedAt.current = Date.now();
       previousButtonCode.current = 0;
@@ -184,6 +202,7 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
         if (watchdog.current) clearInterval(watchdog.current);
         watchdog.current = null;
         transport.current = null;
+        setDevice(null);
         await link?.close().catch(() => {});
         if (mounted.current) {
           setSignal(false);
@@ -198,11 +217,127 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
 
   connectRef.current = connect;
 
+  const connectE01 = async (automatic = false) => {
+    if (opening.current || transport.current) return;
+    opening.current = true;
+    if (!automatic) {
+      setConnection('opening');
+      setMessage('เลือกพอร์ต CH340 แล้วตรวจโปรโตคอล E01…');
+    }
+    let link: C05RemoteTransport | undefined;
+    try {
+      link = (automatic ? await findE01Telemetry() : await openE01Telemetry()) ?? undefined;
+      if (!link) return;
+      if (!mounted.current) { await link.close(); return; }
+      transport.current = link;
+      setDevice('E01');
+      toStick.current = e01ToStick;
+      centersRef.current = E01_CENTERS;
+      setReverse(E01_STICK_REVERSE);
+      setE01Sticks(false);
+      setE01Button(null);
+      setTelemetry(null);
+      remoteMode.current = undefined;
+      previousButtonCode.current = 0;
+      lastSampleAt.current = Date.now();
+      setConnection('waiting');
+      setMessage('รอข้อมูลจาก E01 · เปิดสวิตช์รีโมต');
+      watchdog.current = window.setInterval(() => {
+        if (Date.now() - lastSampleAt.current > 750 && hasSignal.current) {
+          setSignal(false);
+          callbacks.current.onLost();
+          setAxes(NEUTRAL_STICK);
+        }
+      }, 150);
+      const readFrames = e01FrameReader();
+      let centred = false;
+      let shownAt = 0;
+      while (transport.current === link) {
+        const chunk = await link.read();
+        if (!chunk) throw new Error('พอร์ต E01 ถูกตัดการเชื่อมต่อ');
+        for (const payload of readFrames(chunk)) {
+          const sample = decodeE01(payload);
+          if (!sample) continue;
+          lastSampleAt.current = Date.now();
+          if (Date.now() - shownAt > 100) { shownAt = Date.now(); setTelemetry(sample); }
+          if (!sample.adc) {
+            setE01Sticks(false);
+            setConnection('connected');
+            setMessage('รีโมตยังใช้เฟิร์มแวร์เดิม จึงไม่ส่งค่าก้าน · ลงเฟิร์มแวร์ Drone Studio จากปุ่ม “รีโมต / เฟิร์มแวร์” ใน Studio');
+            continue;
+          }
+          // Take the resting position of this unit as centre; the calibrate button can redo it.
+          if (!centred && sample.adc.slice(0, 4).every((value, index) => Math.abs(value - E01_CENTERS[index]) < 250)) {
+            centred = true;
+            centersRef.current = sample.adc.slice(0, 4);
+            setE01Sticks(true);
+            setMessage('อ่านก้าน E01 ได้แล้ว · ปิดโดรนจริงก่อนฝึก เพราะรีโมตยังส่งวิทยุตามปกติ');
+          }
+          if (!centred) { setMessage('ปล่อยก้านทั้งสองไว้ตรงกลาง'); continue; }
+          if (sample.buttonCode) setE01Button(sample.mode === 1 && sample.buttonCode === E01_CALIBRATE ? 'calibrate'
+            : sample.mode === 1 && sample.buttonCode === E01_TAKEOFF ? 'takeoff' : `K${sample.buttonCode}`);
+          handleSample({ adc: sample.adc, buttonCode: sample.buttonCode }, code => e01SimKey(code, sample.mode));
+          if (sample.mode && sample.mode !== remoteMode.current) {
+            callbacks.current.onRemoteMode?.(sample.mode === 1);
+            remoteMode.current = sample.mode;
+          }
+        }
+      }
+    } catch (error) {
+      if (mounted.current && (!link || transport.current === link)) {
+        if (error instanceof DOMException && error.name === 'NotFoundError') setMessage('ยกเลิกการเลือกพอร์ต USB');
+        else setMessage(error instanceof Error ? error.message : 'เชื่อม E01 ไม่สำเร็จ');
+      }
+    } finally {
+      if (!link || transport.current === link) {
+        if (watchdog.current) clearInterval(watchdog.current);
+        watchdog.current = null;
+        transport.current = null;
+        await link?.close().catch(() => {});
+        if (mounted.current) {
+          callbacks.current.onRemoteMode?.(null);
+          setSignal(false);
+          setAxes(NEUTRAL_STICK);
+          setTelemetry(null);
+          setDevice(null);
+          setConnection('idle');
+          if (link) callbacks.current.onLost();
+        }
+      }
+      opening.current = false;
+    }
+  };
+
+  const connectE01Ref = useRef(connectE01);
+  connectE01Ref.current = connectE01;
+
+  // Let go of the port while firmware is being written; the retry below reconnects afterwards.
+  useEffect(() => holdSerial(async () => {
+    const current = transport.current;
+    if (!current) return;
+    transport.current = null;
+    if (watchdog.current) clearInterval(watchdog.current);
+    watchdog.current = null;
+    await current.close().catch(() => {});
+    callbacks.current.onRemoteMode?.(null);
+    hasSignal.current = false;
+    callbacks.current.onConnectionChange(false);
+    callbacks.current.onLost();
+    setConnection('idle');
+    setDevice(null);
+    setTelemetry(null);
+    setAxes(NEUTRAL_STICK);
+    setMessage('พักการเชื่อมรีโมตระหว่างลงเฟิร์มแวร์');
+  }), []);
+
   useEffect(() => {
     if (!autoConnect) return;
     const reconnect = () => {
-      if (!paused.current && !document.hidden && !transport.current && !opening.current)
-        void connectRef.current(true);
+      if (paused.current || document.hidden || transport.current || opening.current || serialBusy()) return;
+      // C05 first: it has its own USB chip. Then look for an E01 among the CH340 ports.
+      void connectRef.current(true).then(() => {
+        if (!paused.current && !transport.current) return connectE01Ref.current(true);
+      });
     };
     const stopWatching = watchC05Remote(() => { paused.current = false; reconnect(); });
     reconnect();
@@ -222,7 +357,9 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
     if (watchdog.current) clearInterval(watchdog.current);
     watchdog.current = null;
     await current?.close().catch(() => {});
+    callbacks.current.onRemoteMode?.(null);
     setSignal(false);
+    setDevice(null);
     callbacks.current.onLost();
     setAxes(NEUTRAL_STICK);
     setConnection('idle');
@@ -233,8 +370,8 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
   const input = fromPhone ? phone.axes : axes;
   const recentKey = fromPhone ? phone.lastKey : lastKey;
   const status = fromPhone ? 'เชื่อมกับมือถือแล้ว'
-    : connection === 'connected' ? 'อ่านก้านได้แล้ว'
-    : connection === 'waiting' ? 'เสียบสายแล้ว กำลังรอค่าก้าน'
+    : connection === 'connected' ? device === 'E01' && !e01Sticks ? 'รับ telemetry E01 แล้ว' : 'อ่านก้านได้แล้ว'
+    : connection === 'waiting' ? device === 'E01' ? 'กำลังรอข้อมูล E01' : 'เสียบสายแล้ว กำลังรอค่าก้าน'
     : connection === 'opening' ? 'กำลังเชื่อมรีโมท'
     : 'ยังไม่ได้เชื่อมรีโมท';
   const SourceIcon = fromPhone ? Smartphone : Gamepad2;
@@ -242,19 +379,25 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
   return <section className="grid min-w-0 gap-3 squircle-2xl border border-line bg-surface-2 p-3" aria-label="ก้านและปุ่มรีโมท">
     <div className="flex flex-wrap items-center gap-2">
       <SourceIcon className="size-4" aria-hidden />
-      <h3 className="text-sm font-bold">{fromPhone ? 'รีโมทมือถือ' : 'รีโมท LiteBee Ghost C05'}</h3>
+      <h3 className="text-sm font-bold">{fromPhone ? 'รีโมทมือถือ' : device === 'E01' ? 'รีโมท RCSA E01-RC-V2.0' : 'รีโมท LiteBee Ghost C05'}</h3>
       <span className="ml-auto squircle-xl border border-line bg-surface px-2 py-1 text-xs" role="status">{status}</span>
     </div>
     {(!fromPhone || recentKey !== null) && <div className="flex flex-wrap items-center gap-2">
       {!fromPhone && (connection === 'idle'
-        ? <Button type="button" size="sm" onClick={() => { paused.current = false; void connect(); }}><Usb className="size-4" /> เลือกรีโมท USB</Button>
+        ? <><Button type="button" size="sm" onClick={() => { paused.current = false; void connect(); }}><Usb className="size-4" /> LiteBee C05</Button><Button type="button" size="sm" variant="outline" onClick={() => { paused.current = false; void connectE01(); }}><Usb className="size-4" /> RCSA E01 · CH340</Button></>
         : <Button type="button" size="sm" variant="outline" disabled={connection === 'opening'} onClick={() => void disconnect()}>
           {connection === 'opening' ? 'กำลังเชื่อม…' : 'ตัดการเชื่อมต่อ'}
         </Button>)}
-      {recentKey !== null && <span className="squircle-xl border border-line bg-surface px-2 py-1 text-xs">ปุ่มล่าสุด K{recentKey}</span>}
+      {recentKey !== null && !(device === 'E01' && !fromPhone) && <span className="squircle-xl border border-line bg-surface px-2 py-1 text-xs">ปุ่มล่าสุด K{recentKey}</span>}
+      {device === 'E01' && !fromPhone && e01Button && <span className="squircle-xl border border-line bg-surface px-2 py-1 text-xs">ปุ่มล่าสุด {e01Button}</span>}
     </div>}
 
-    <div className="grid min-w-0 grid-cols-2 gap-2" aria-label="ตำแหน่งก้าน">
+    {device === 'E01' && telemetry && <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6" aria-label="ค่าจากโดรน">
+      {([['x', telemetry.x, 'ซม.'], ['y', telemetry.y, 'ซม.'], ['z', telemetry.z, 'ซม.'], ['roll', telemetry.roll, '°'], ['pitch', telemetry.pitch, '°'], ['yaw', telemetry.yaw, '°']] as const).map(([name, value, unit]) =>
+        <div key={name} className="squircle-xl border border-line bg-surface px-2 py-1"><dt className="text-[11px] text-muted-foreground">{name} {unit}</dt><dd className="font-mono text-sm tabular-nums">{value}</dd></div>)}
+    </dl>}
+
+    {(device !== 'E01' || e01Sticks) && <div className="grid min-w-0 grid-cols-2 gap-2" aria-label="ตำแหน่งก้าน">
       {[
         { label: 'ก้านซ้าย', hint: 'หมุนหัวและปรับความสูง', x: input.yaw, y: input.up },
         { label: 'ก้านขวา', hint: 'เลื่อนโดรนไปตามทิศที่โยก', x: input.right, y: input.forward },
@@ -266,9 +409,9 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
         </div>
         <div className="min-w-0"><p className="text-xs font-semibold">{stick.label}</p><p className="text-[11px] leading-4 text-muted-foreground">{stick.hint}</p></div>
       </div>)}
-    </div>
+    </div>}
 
-      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+      {(device !== 'E01' || e01Sticks) && <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
         {STICK_AXES.map(axis => {
           const value = input[axis.key];
           const percent = Math.round(Math.abs(value) * 100);
@@ -291,11 +434,14 @@ export function RemotePanel({ active, locked, calibration, calibrated, onStick, 
             </label>}
           </div>;
         })}
-      </div>
+      </div>}
 
       <div className="flex flex-wrap items-start justify-between gap-2 border-t border-line pt-2">
         <div className="min-w-0 text-xs leading-5 text-muted-foreground">
-          {rescueMode ? <>
+          {device === 'E01' && !e01Sticks ? <p>เฟิร์มแวร์เดิมของ E01 ส่งเฉพาะค่าจากโดรนและปุ่ม ไม่ส่งค่าก้าน</p> : device === 'E01' && !rescueMode ? <>
+            <p>สลับ Manual / Coding ด้วยปุ่มเปลี่ยนโหมดบนรีโมต สนามจำลองจะเปลี่ยนตาม (K1 เป็นปุ่มโค้ดปกติ)</p>
+            <p>โหมด Manual: กดปุ่ม calibrate ตั้งศูนย์ แล้วกดปุ่ม takeoff ขึ้นบิน · ลงจอดโดยดึงก้านซ้ายลงสุดค้าง 5 วินาที · โหมด Coding: กด K เพื่อรันโค้ด</p>
+          </> : rescueMode ? <>
             <p>ขึ้นบินโดยดึงก้านซ้าย ↘ และก้านขวา ↙ ค้างพร้อมกันประมาณ 1 วินาที แล้วปล่อยกลับกลาง</p>
             <p>ก้านซ้ายหมุนหัวและปรับความสูง ก้านขวาบินไปข้างหน้า ถอยหลัง หรือเลื่อนไปด้านข้าง</p>
           </> : <>

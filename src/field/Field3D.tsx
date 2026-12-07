@@ -1136,6 +1136,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       dpr={low ? [1, 1.4] : [1, 2]}
       camera={{ position: [0, 15.5, 0.01], fov: 42, near: 0.05, far: 80 }}
       gl={{ antialias: !low, powerPreference: low ? 'low-power' : 'high-performance', stencil: false }}
+      className="squircle-2xl"
       style={{ touchAction: 'none' }}
       onContextMenu={placement ? event => event.preventDefault() : undefined}
       aria-label="สนามแข่งขัน 3 มิติ"

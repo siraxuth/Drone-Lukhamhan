@@ -6,10 +6,22 @@ import { getSessionCookie } from 'better-auth/cookies';
  * (ตรวจแค่การมีคุกกี้ เพื่อความเร็ว การตรวจจริงอยู่ที่ layout ของ /learn ฝั่งเซิร์ฟเวอร์)
  */
 export function proxy(request: NextRequest) {
+  if (process.env.DRONE_STUDIO_LOCAL === '1') {
+    const { pathname } = request.nextUrl;
+    if (pathname === '/') return NextResponse.redirect(new URL('/studio', request.url));
+    const page = ['/studio', '/simulator', '/docs', '/login'].some(path => pathname === path || pathname.startsWith(`${path}/`));
+    const api = pathname.startsWith('/api/studio/') || pathname === '/api/search'
+      || ['/api/simulator/phone', '/api/simulator/workspace', '/api/simulator/rescue'].includes(pathname);
+    const asset = pathname.startsWith('/_next/') || pathname === '/studio-worker.js'
+      || /\.(?:avif|webp|png|jpe?g|svg|glb|gltf|stl|mp4|woff2?|ico|webmanifest|json)$/.test(pathname);
+    if (!page && !api && !asset) return new NextResponse('Not Found', { status: 404 });
+    return NextResponse.next();
+  }
+  if (request.nextUrl.pathname !== '/learn' && !request.nextUrl.pathname.startsWith('/learn/')) return NextResponse.next();
   if (getSessionCookie(request)) return NextResponse.next();
   const url = new URL('/login', request.url);
   url.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search);
   return NextResponse.redirect(url);
 }
 
-export const config = { matcher: ['/learn/:path*'] };
+export const config = { matcher: ['/:path*'] };

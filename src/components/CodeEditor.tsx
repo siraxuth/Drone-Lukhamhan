@@ -4,30 +4,57 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMMANDS, KNOWN, canon, type Cmd } from '@/flight/commands';
 
 const LINE = 24; // px ต่อบรรทัด (leading-6)
+const CPP_SUGGESTIONS: Cmd[] = [
+  { name: 'if', insert: 'if (drone.heightCm() > [[120]]) {\n  \n} else {\n  \n}', sig: 'if (drone.heightCm() > 120) { … } else { … }', desc: 'เลือกคำสั่งตามความสูงที่โดรนอ่านได้', group: 'ภารกิจ' },
+  { name: 'else', insert: 'else {\n  \n}', sig: 'else { … }', desc: 'กำหนดคำสั่งกรณีเงื่อนไข if ไม่ผ่าน', group: 'ภารกิจ' },
+  { name: 'void', insert: 'void [[key1]]() {\n  \n}', sig: 'void key1() { … }', desc: 'สร้างฟังก์ชันภารกิจที่ผูกกับปุ่มรีโมท', group: 'ภารกิจ' },
+  ...[
+    ['setup', 'void setup() {\n  \n}', 'ฟังก์ชันเริ่มต้น Arduino'], ['loop', 'void loop() {\n  \n}', 'ฟังก์ชันที่ Arduino เรียกวนซ้ำ'],
+    ['return', 'return;', 'ออกจากฟังก์ชัน'], ['const', 'const ', 'ประกาศค่าคงที่'], ['int', 'int [[value]]', 'จำนวนเต็ม'], ['long', 'long [[value]]', 'จำนวนเต็มขนาดใหญ่'],
+    ['float', 'float [[value]]', 'เลขทศนิยม'], ['bool', 'bool [[value]]', 'ค่าจริง/เท็จ'], ['true', 'true', 'ค่าจริง'], ['false', 'false', 'ค่าเท็จ'], ['nullptr', 'nullptr', 'ตัวชี้ว่าง'],
+    ['for', 'for (int i = 0; i < [[count]]; i++) {\n  \n}', 'วนซ้ำตามจำนวนครั้ง'], ['while', 'while ([[condition]]) {\n  \n}', 'วนซ้ำเมื่อเงื่อนไขเป็นจริง'],
+    ['pinMode', 'pinMode([[13]], OUTPUT);', 'กำหนดโหมดขา Arduino'], ['digitalWrite', 'digitalWrite([[13]], HIGH);', 'เขียนค่า HIGH/LOW ที่ขา'],
+    ['digitalRead', 'digitalRead([[13]])', 'อ่านค่า digital จากขา'], ['analogRead', 'analogRead([[A0]])', 'อ่านค่า analog จากขา'], ['millis', 'millis()', 'เวลาเป็นมิลลิวินาทีตั้งแต่เริ่ม'],
+    ['micros', 'micros()', 'เวลาเป็นไมโครวินาทีตั้งแต่เริ่ม'], ['delayMicroseconds', 'delayMicroseconds([[1000]]);', 'หน่วงเวลาเป็นไมโครวินาที'],
+    ['constrain', 'constrain([[value]], 0, 255)', 'จำกัดค่าตัวเลขให้อยู่ในช่วง'],
+  ].map(([name, insert, desc]) => ({ name, insert, sig: name, desc, group: 'ภารกิจ' as const, owner: 'any' })),
+];
 
 /** ไฮไลต์: คอมเมนต์ · ชื่อคำสั่งที่รู้จัก (น้ำเงิน) · ชื่อที่ไม่รู้จัก (ขีดเส้นแดง) · ตัวเลข · เครื่องหมาย */
-export function highlightCode(code: string) {
+export function highlightCode(code: string, extraCommands: readonly Cmd[] = [], language: 'mission' | 'cpp' = 'mission') {
   // ชื่อฟังก์ชันที่ผู้ใช้เขียนเอง (void ชื่อ()) ไม่ต้องขีดเส้นแดง
+  const extraNames = new Set(extraCommands.map(command => canon(command.name)));
   const defined = new Set([...code.matchAll(/\bvoid\s+(\w+)/g)].map((m) => m[1]));
+  let blockComment = false;
   return code.split('\n').map((line, i) => {
-    const ci = line.indexOf('//');
-    const body = ci >= 0 ? line.slice(0, ci) : line;
-    const comment = ci >= 0 ? line.slice(ci) : '';
     const out: React.ReactNode[] = [];
-    const re = /([A-Za-z_]\w*)(?=\s*\()|(\b\d+(?:\.\d+)?\b)|([();,])|(\s+)|([^\s();,]+)/g;
+    const re = /\/\*|\*\/|\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|^\s*#\s*[A-Za-z_]\w*.*|\b\d+(?:\.\d+)?\b|[A-Za-z_]\w*|[^\s]|\s+/g;
     let m: RegExpExecArray | null, k = 0;
-    while ((m = re.exec(body))) {
-      if (m[1]) {
-        const known = KNOWN.has(canon(m[1])) || defined.has(m[1]) || m[1] === 'drone';
-        out.push(<span key={k++} className={known ? 'font-semibold text-blue-700 dark:text-sky-300' : 'underline decoration-red-500 decoration-wavy decoration-1 underline-offset-4 text-red-600 dark:text-red-300'}>{m[1]}</span>);
-      } else if (m[2]) out.push(<span key={k++} className="font-semibold text-orange-600 dark:text-amber-300">{m[2]}</span>);
-      else if (m[3]) out.push(<span key={k++} className="text-zinc-500 dark:text-zinc-400">{m[3]}</span>);
-      else out.push(<span key={k++}>{m[0]}</span>);
+    while ((m = re.exec(line))) {
+      const token = m[0];
+      if (blockComment) {
+        const end = token.indexOf('*/');
+        if (end >= 0) { out.push(<span key={k++} className="italic text-emerald-700 dark:text-emerald-400/80">{token.slice(0, end + 2)}</span>); blockComment = false; if (end + 2 < token.length) out.push(<span key={k++}>{token.slice(end + 2)}</span>); }
+        else out.push(<span key={k++} className="italic text-emerald-700 dark:text-emerald-400/80">{token}</span>);
+      } else if (token === '/*') { blockComment = true; out.push(<span key={k++} className="italic text-emerald-700 dark:text-emerald-400/80">{token}</span>); }
+      else if (token.startsWith('//')) out.push(<span key={k++} className="italic text-emerald-700 dark:text-emerald-400/80">{token}</span>);
+      else if (token.startsWith('"') || token.startsWith("'") ) out.push(<span key={k++} className="text-amber-700 dark:text-amber-300">{token}</span>);
+      else if (token.trimStart().startsWith('#')) out.push(<span key={k++} className="font-semibold text-violet-700 dark:text-violet-300">{token}</span>);
+      else if (/^\d/.test(token)) out.push(<span key={k++} className="font-semibold text-orange-600 dark:text-amber-300">{token}</span>);
+      else if (/^[A-Za-z_]/.test(token)) {
+        const keywords = /^(?:if|else|for|while|switch|case|break|continue|return|void|const|constexpr|static|volatile|unsigned|signed|char|short|int|long|float|double|bool|true|false|nullptr|class|struct|enum|public|private|protected|template|typename|auto|using|namespace|include|define)$/;
+        const known = keywords.test(token) || KNOWN.has(canon(token)) || extraNames.has(canon(token)) || defined.has(token) || token === 'drone' || token === 'pArduino';
+        const functionName = /^\s*\(/.test(line.slice(re.lastIndex));
+        const cls = keywords.test(token) ? 'font-semibold text-violet-700 dark:text-violet-300' : functionName ? 'font-semibold text-blue-700 dark:text-sky-300' : language === 'cpp' ? 'text-foreground' : known ? 'font-semibold text-blue-700 dark:text-sky-300' : 'underline decoration-red-500 decoration-wavy decoration-1 underline-offset-4 text-red-600 dark:text-red-300';
+        out.push(<span key={k++} className={cls}>{token}</span>);
+      } else if (/^[(){}\[\].,;:+*/%<>=!&|?-]+$/.test(token)) out.push(<span key={k++} className="text-zinc-500 dark:text-zinc-400">{token}</span>);
+      else out.push(<span key={k++}>{token}</span>);
     }
-    if (comment) out.push(<span key={k++} className="italic text-emerald-700 dark:text-emerald-400/80">{comment}</span>);
     return <div key={i} className="min-h-6">{out.length ? out : '​'}</div>;
   });
 }
+
+export type HoverInfo = { name: string; kind: string; type: string; typeNote?: string; value?: string; note?: string; decl: string; doc?: string; where: string };
 
 type Sugg = { cmd: Cmd; word: string; start: number };
 
@@ -35,7 +62,7 @@ type Sugg = { cmd: Cmd; word: string; start: number };
  * ตัวแก้โค้ดของตัวจำลอง: ไฮไลต์สีตามชนิด · ชื่อคำสั่งผิดขีดเส้นแดง · พิมพ์แล้วมี suggestion (↑↓ เลือก, Tab/Enter ใส่, Esc ปิด)
  * ใต้ช่องมีปุ่มแทรกคำสั่งที่ใช้บ่อย ไม่ต้องพิมพ์เอง
  */
-export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, commands = COMMANDS, quickLayout = 'row', showQuick = true }: { value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean }) {
+export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe }: { /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp' }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const pre = useRef<HTMLDivElement>(null);
   const suggestions = useRef<HTMLUListElement>(null);
@@ -70,7 +97,11 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
   }, []);
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
   const [sugg, setSugg] = useState<Sugg[]>([]);
+  const [hoverTip, setHoverTip] = useState<{ cmd: Cmd; x: number; y: number } | null>(null);
   const [sel, setSel] = useState(0);
+  const [info, setInfo] = useState<{ data: HoverInfo; offset: number; x: number; y: number; above: boolean } | null>(null);
+  const measurer = useRef<CanvasRenderingContext2D | null>(null);
+  useEffect(() => setInfo(null), [value]);
   const [caret, setCaret] = useState({ line: 0, col: 0 });
   useEffect(() => {
     const list = suggestions.current;
@@ -83,7 +114,46 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
   const copiedLine = useRef<string | null>(null);
 
   const lines = useMemo(() => value.split('\n').length, [value]);
-  const html = useMemo(() => highlightCode(value), [value]);
+  const markLayer = useRef<HTMLDivElement>(null);
+  const markNodes = useMemo(() => {
+    if (!marks?.length) return null;
+    const nodes: React.ReactNode[] = [];
+    let at = 0;
+    for (const { start, end } of marks) {
+      if (start < at || end > value.length) continue;
+      const active = reveal?.start === start && reveal.end === end;
+      nodes.push(value.slice(at, start), <mark key={start} data-active={active || undefined} className={`rounded-sm text-transparent ${active ? 'bg-orange-500/55 outline outline-1 outline-orange-500' : 'bg-amber-400/35'}`}>{value.slice(start, end)}</mark>);
+      at = end;
+    }
+    nodes.push(value.slice(at));
+    return nodes;
+  }, [marks, value, reveal]);
+  // ขีดบอกตำแหน่งที่เจอทั้งไฟล์ ข้างแถบเลื่อน
+  const ruler = useMemo(() => {
+    if (!marks?.length) return [];
+    const rows = new Set<number>();
+    let line = 0, at = 0;
+    for (const { start } of marks) {
+      for (; at < start && at < value.length; at++) if (value[at] === '\n') line++;
+      rows.add(line);
+    }
+    return [...rows].slice(0, 400).map(row => row / Math.max(1, lines - 1));
+  }, [marks, value, lines]);
+  useEffect(() => {
+    const input = ta.current;
+    if (!input || !reveal || reveal.end > input.value.length) return;
+    if (reveal.focus) input.focus({ preventScroll: true });
+    input.setSelectionRange(reveal.start, reveal.end);
+    const top = (input.value.slice(0, reveal.start).split('\n').length - 1) * LINE;
+    if (top < input.scrollTop || top > input.scrollTop + input.clientHeight - LINE * 3) input.scrollTop = Math.max(0, top - input.clientHeight / 2);
+    const frame = requestAnimationFrame(() => {
+      const mark = markLayer.current?.querySelector<HTMLElement>('[data-active]');
+      if (!mark) return;
+      if (mark.offsetLeft < input.scrollLeft + 20 || mark.offsetLeft + mark.offsetWidth > input.scrollLeft + input.clientWidth - 20) input.scrollLeft = Math.max(0, mark.offsetLeft - input.clientWidth / 3);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reveal?.nonce]);
+  const html = useMemo(() => highlightCode(value, commands, language), [value, commands, language]);
 
   const place = (raw: string, from: number, to: number) => {
     const text = raw;
@@ -101,14 +171,23 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     const before = v.slice(0, pos);
     const lineIdx = before.split('\n').length - 1;
     setCaret({ line: lineIdx, col: before.length - before.lastIndexOf('\n') - 1 });
-    const mm = /(?:^|[^\w.])([A-Za-z_]\w*)$/.exec(before);
+    const memberWord = /\b([A-Za-z_]\w*)\s*(\.|->)\s*([A-Za-z_]\w*)?$/.exec(before);
+    const atMember = memberWord ? { owner: memberWord[1], word: memberWord[3] ?? '' } : null;
+    const mm = /(?:^|[^\w.>])([A-Za-z_]\w*)$/.exec(before);
     const inComment = before.slice(before.lastIndexOf('\n') + 1).includes('//');
-    if (!mm || inComment) { setSugg([]); return; }
-    const w = mm[1], cw = canon(w);
-    const list = commands.filter((c) => canon(c.name).startsWith(cw) && canon(c.name) !== cw)
-      .concat(commands.filter((c) => !canon(c.name).startsWith(cw) && canon(c.name).includes(cw) && cw.length >= 2))
+    if ((!mm && !atMember) || inComment) { setSugg([]); return; }
+    const w = atMember ? atMember.word : mm![1], cw = canon(w);
+    const source = atMember
+      ? commands.filter(command => command.owner === atMember.owner || (command.owner === 'any' && !['drone', 'pArduino'].includes(atMember.owner)) || (!command.owner && atMember.owner === 'drone'))
+      : language === 'cpp' ? [...CPP_SUGGESTIONS, ...commands.filter(command => !command.owner || command.owner === 'bare' || command.owner === 'any')]
+        : member === 'drone' ? [...CPP_SUGGESTIONS, ...commands.filter(command => command.owner === 'bare')] : commands;
+    const list = source.filter((c) => canon(c.name).startsWith(cw) && canon(c.name) !== cw)
+      .concat(source.filter((c) => !canon(c.name).startsWith(cw) && canon(c.name).includes(cw) && cw.length >= 2))
       .slice(0, 7);
-    setSugg(list.map((cmd) => ({ cmd, word: w, start: pos - w.length })));
+    setSugg(list.map((cmd) => ({
+      cmd: atMember ? { ...cmd, insert: cmd.insert.replace(/^(?:drone\.|pArduino\s*->)/, '') } : cmd,
+      word: w, start: pos - w.length,
+    })));
     setSel(0);
   };
 
@@ -294,6 +373,66 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     if ((key === ')' || key === ']' || key === '}') && ss === se && v[ss] === key) { e.preventDefault(); el.setSelectionRange(ss + 1, ss + 1); return; }
   };
 
+  /** ตำแหน่งตัวอักษรใต้เมาส์ วัดความกว้างจริงของฟอนต์ (ภาษาไทยในบรรทัดก็ยังตรง) */
+  const offsetAt = (el: HTMLTextAreaElement, clientX: number, lineIndex: number) => {
+    const all = value.split('\n');
+    const line = all[lineIndex];
+    if (line === undefined) return -1;
+    const style = getComputedStyle(el);
+    const context = measurer.current ??= document.createElement('canvas').getContext('2d');
+    if (!context) return -1;
+    context.font = `${style.fontSize} ${style.fontFamily}`;
+    const x = clientX - el.getBoundingClientRect().left - parseFloat(style.paddingLeft) + el.scrollLeft;
+    let column = 0;
+    while (column < line.length && context.measureText(line.slice(0, column + 1)).width <= x) column++;
+    if (x < 0 || column >= line.length) return -1;
+    return all.slice(0, lineIndex).reduce((sum, item) => sum + item.length + 1, 0) + column;
+  };
+
+  const onCodeHover = (event: React.MouseEvent<HTMLTextAreaElement>) => {
+    const el = event.currentTarget;
+    const rect = el.getBoundingClientRect();
+    if (describe) {
+      const offset = offsetAt(el, event.clientX, Math.floor((event.clientY - rect.top - 12 + el.scrollTop) / LINE));
+      const data = offset < 0 ? null : describe(offset);
+      const box = el.parentElement?.getBoundingClientRect() ?? rect;
+      if (data) {
+        const above = event.clientY - box.top > box.height / 2;
+        setHoverTip(null);
+        setInfo(previous => previous?.data.where === data.where && previous.data.name === data.name && Math.abs(previous.offset - offset) < 40 ? previous : {
+          data, offset, above, x: Math.max(8, Math.min(event.clientX - box.left, box.width - 440)),
+          y: above ? box.bottom - event.clientY + 14 : event.clientY - box.top + 16,
+        });
+        return;
+      }
+      setInfo(null);
+    }
+    const lineIndex = Math.floor((event.clientY - rect.top - 12 + el.scrollTop) / LINE);
+    const line = value.split('\n')[lineIndex] ?? '';
+    const column = Math.floor((event.clientX - rect.left - 12 + el.scrollLeft) / 8.4);
+    const member = /\bdrone\.([A-Za-z_]\w*)\s*\(/g;
+    let name = '';
+    for (const match of line.matchAll(member)) {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      if (column >= start && column <= end) { name = match[1]; break; }
+    }
+    if (!name) {
+      const calls = /\b([A-Za-z_]\w*)\s*\(/g;
+      for (const match of line.matchAll(calls)) {
+        const start = match.index ?? 0;
+        if (column >= start && column <= start + match[1].length) { name = match[1]; break; }
+      }
+    }
+    const command = commands.find(item => canon(item.name) === canon(name));
+    if (!command) { setHoverTip(null); return; }
+    const box = el.parentElement?.getBoundingClientRect() ?? rect;
+    const x = Math.max(8, Math.min(event.clientX - box.left + 14, box.width - 360));
+    const y = Math.max(8, Math.min(event.clientY - box.top + 14, box.height - 210));
+    setHoverTip(previous => previous?.cmd.name === command.name && Math.abs(previous.x - x) < 8 && Math.abs(previous.y - y) < 8
+      ? previous : { cmd: command, x, y });
+  };
+
   const onCopy = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
     if (el.selectionStart !== el.selectionEnd) { copiedLine.current = null; return; }
@@ -349,11 +488,12 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
         ))}
       </div>}
 
-      <div className={`relative grid grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-[#fbfbfd] font-mono text-sm leading-6 dark:bg-[#10131a] ${fill ? 'min-h-0 flex-1' : 'squircle-2xl border border-line focus-within:border-brand-blue'}`}>
+      <div className={`relative grid grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-[#fbfbfd] font-mono ${large ? 'text-base' : 'text-sm'} leading-6 dark:bg-[#10131a] ${fill ? 'min-h-0 flex-1' : 'squircle-2xl border border-line focus-within:border-brand-blue'}`}>
         <div aria-hidden className="select-none overflow-hidden border-r border-line bg-surface-2/60 px-2 py-3 text-right text-zinc-400" style={fill ? undefined : { height: rows * LINE + 24 }}>
           <div style={{ transform: `translateY(${-scroll.top}px)` }}>{Array.from({ length: Math.max(lines, rows) }, (_, i) => <div key={i} className="h-6">{i + 1}</div>)}</div>
         </div>
         <div className="relative min-w-0 overflow-hidden" style={fill ? undefined : { height: rows * LINE + 24 }}>
+          {markNodes && <div ref={markLayer} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3 text-transparent" style={{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{markNodes}</div>}
           <div ref={pre} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3" style={{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{html}</div>
           <textarea
             ref={ta}
@@ -362,6 +502,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
             name={name}
             aria-label={label}
             value={value}
+            maxLength={maxLength}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -369,12 +510,31 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
             onChange={(e) => { onChange(e.target.value); update(e.target.value, e.target.selectionStart); }}
             onKeyDown={onKey}
             onClick={() => setSugg([])}
+            onMouseMove={onCodeHover}
+            onMouseLeave={() => { setHoverTip(null); setInfo(null); }}
             onCopy={onCopy}
             onPaste={onPaste}
             onBlur={() => setTimeout(() => setSugg([]), 120)}
             onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })}
-            className="absolute inset-0 size-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono text-sm leading-6 text-transparent caret-foreground outline-none selection:bg-brand-blue/25"
+            className={`absolute inset-0 size-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-transparent caret-foreground outline-none selection:bg-brand-blue/25`}
           />
+          {ruler.map(position => <span key={position} aria-hidden className="pointer-events-none absolute right-0 z-10 h-0.5 w-2 bg-orange-500" style={{ top: `calc(${position * 100}% - ${position * 2}px)` }} />)}
+          {info && !sugg.length && <div role="tooltip" data-symbol-card className="pointer-events-none absolute z-30 w-[min(27rem,92%)] rounded-xl border border-line bg-popover p-3 text-left text-popover-foreground shadow-xl" style={{ left: info.x, ...(info.above ? { bottom: info.y } : { top: info.y }) }}>
+            <div className="flex items-baseline justify-between gap-3"><b className="break-all font-mono text-sm">{info.data.name}</b><span className="shrink-0 text-xs text-muted-foreground">{info.data.kind}</span></div>
+            <dl className="mt-2 grid grid-cols-[3rem_1fr] gap-x-2 gap-y-1 text-xs">
+              <dt className="text-muted-foreground">ชนิด</dt><dd className="break-all font-mono">{info.data.type}{info.data.typeNote && <span className="ml-2 font-sans text-muted-foreground">{info.data.typeNote}</span>}</dd>
+              {info.data.value !== undefined && <><dt className="text-muted-foreground">ค่า</dt><dd className="break-all font-mono font-bold">{info.data.value}</dd></>}
+            </dl>
+            <pre className="mt-2 overflow-hidden whitespace-pre-wrap break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">{info.data.decl}</pre>
+            {info.data.doc && <p className="mt-2 line-clamp-5 whitespace-pre-line text-xs">{info.data.doc}</p>}
+            {info.data.note && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{info.data.note}</p>}
+            <p className="mt-1.5 text-[0.7rem] text-muted-foreground">{info.data.where}</p>
+          </div>}
+          {hoverTip && <div role="tooltip" className="pointer-events-none absolute z-30 max-h-[min(16rem,65%)] w-[min(23rem,calc(100%-1rem))] overflow-auto squircle-xl border border-line bg-popover p-3 font-sans text-popover-foreground shadow-xl" style={{ left: hoverTip.x, top: hoverTip.y }}>
+            <p className="text-sm font-semibold">{hoverTip.cmd.name} · {hoverTip.cmd.sig}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{hoverTip.cmd.desc}</p>
+            {hoverTip.cmd.implementation && <><p className="mt-2 text-[11px] font-semibold text-muted-foreground">Arduino mapping · โค้ดที่แมปไปใช้</p><pre className="mt-1 whitespace-pre-wrap rounded-lg bg-neutral-950 p-2 font-mono text-[11px] leading-4 text-emerald-300">{hoverTip.cmd.implementation}</pre></>}
+          </div>}
           {sugg.length > 0 && cursorVisible && suggestionHeight >= 28 && (
             <ul ref={suggestions} role="listbox" aria-label="คำแนะนำคำสั่ง" className="absolute z-20 w-[min(22rem,calc(100%-1rem))] overflow-y-auto overscroll-contain squircle-xl border border-line bg-popover p-1 shadow-xl"
               style={{
@@ -388,6 +548,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
                   className={`flex cursor-pointer flex-col px-2.5 py-1.5 ${i === sel ? 'bg-brand-blue/12' : ''}`}>
                   <span className="font-mono text-sm font-semibold text-blue-700 dark:text-sky-300">{s.cmd.sig}</span>
                   <span className="font-sans text-sm text-muted-foreground">{s.cmd.desc}</span>
+                  {s.cmd.implementation && <code className="mt-1 whitespace-pre-wrap font-mono text-[11px] leading-4 text-muted-foreground">{s.cmd.implementation}</code>}
                 </li>
               ))}
               <li className="px-2.5 pb-1 pt-1 font-sans text-xs text-muted-foreground">↑↓ เลือก · Tab หรือ Enter ใส่ · Esc ปิด</li>

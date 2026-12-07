@@ -1,0 +1,43 @@
+# Drone Studio Desktop
+
+The desktop installers package Studio, Simulator, Docs, the encrypted firmware bundle, Arduino CLI 1.6.0, Arduino AVR Boards 1.8.8, and IRremote 4.7.1. The installer provisions the toolchain for its target OS during the build. Once installed, Studio can compile, tune a connected servo, and upload while the computer is offline.
+
+## Build an installer
+
+Build on each target operating system with Bun installed. The first desktop build downloads the official Arduino CLI release and its SHA-256 checksum, installs the pinned AVR core and IRremote library into the package resources, then builds the app.
+
+```sh
+bun install
+bun run desktop:linux    # AppImage and app-installable tar.xz for Linux x64
+bun run desktop:linux:packages  # optional deb and rpm packages
+bun run desktop:windows  # Windows x64 NSIS installer (.exe)
+bun run desktop:macos    # macOS installer (.dmg) and update archive (.zip)
+```
+
+The first build needs internet access to obtain the signed Arduino CLI release, AVR core, and IRremote. The packaged application does not download libraries or require Arduino IDE, Arduino CLI, a database, Google OAuth, or an application `.env` at first launch. Build on the target OS. The release workflow produces Windows x64, macOS Intel, and macOS Apple Silicon packages on native runners. Windows users run the `.exe` installer; Mac users open the `.dmg` and drag Drone Studio to Applications. Unsigned macOS builds may require Control-click → Open on first launch.
+
+The Linux build also creates `release/drone-studio.tar.xz`. It contains the executable AppImage, desktop launcher, and icon, so the local `app` installer can install it with `app install release/drone-studio.tar.xz`. Studio's **Linux · install with app install** download serves this installer; the TAR.XZ project export is only mission source and downloads as `drone-studio-project.tar.xz`. When deploying the website, set `DRONE_STUDIO_INSTALLER_URL` to the hosted `drone-studio.tar.xz` URL because the release artifact is not committed to the repository. The download endpoint supports range requests for resumable large downloads.
+
+Packaged desktop builds check the public GitHub Releases page for newer versions when the app starts and show an update action in Studio. The release workflow builds all OS packages and attaches the updater metadata before publishing the release. Updating requires write access to the installed application location on Linux; distro-installed `.deb`/`.rpm` builds use the distro package manager instead.
+
+## First launch and offline sign-in
+
+Studio opens a local sign-in form. Enter a school-domain email address to create a local profile on that computer. The profile and its signed session stay in the app's user-data directory; sign-in does not call Google or a database. Programs, configs, and servo calibration are stored in that profile. The local sign-in checks the configured school domain and is intended for a trusted, single-user desktop installation.
+
+The app runs the bundled Arduino CLI and preinstalled AVR core directly from its installer, keeping only the writable download cache in the operating system's user-data directory. This avoids a large first-launch toolchain copy. It then starts its local web server on an available loopback port. No separate server, environment file, or library installation is needed.
+
+User data directories:
+
+- Linux: `~/.config/Lukhamhan Drone Studio/`
+- Windows: `%APPDATA%/Lukhamhan Drone Studio/`
+- macOS: `~/Library/Application Support/Lukhamhan Drone Studio/`
+
+## Servo tuning and upload
+
+The servo tab shows the supplied SG90/A1/A2/A3 STL models and can send live pulse-width commands to any of PORT1–PORT6 through the selected USB serial port. Press “Connect board”; if the selected Nano does not have the live-tuning service, Studio compiles and uploads the current Studio firmware, then reconnects automatically. The slider sends live commands without a mission key. Disconnect the tuner before uploading another sketch because both operations use the same serial port. Servo power must come from a suitable external supply with a shared ground; the board USB port is used for communication.
+
+The same slider values can be inserted into the mission C++ and exported with the Arduino sketch. The editable Firmware C++ tab is available beside mission C++ and Blocks after school-email local sign-in. Changes are stored per local Studio profile and included in compile/upload; use “Restore this file” to return a file to the packaged source.
+
+## Building offline installers without another developer setup
+
+The toolchain provisioning script is repeatable and skips downloads when the matching versions already exist in `.desktop-resources/arduino/`. Its package versions are pinned in `tools/desktop/provision-arduino.mjs`. To refresh a toolchain, remove `.desktop-resources/arduino/toolchain.json` and rebuild the installer.

@@ -27,7 +27,7 @@ const ALIAS: Record<string, { to: string; pick?: (a: number[]) => number[] }> = 
     // ตามเวลา: ใส่เป็นมิลลิวินาที เอนจินแปลงเป็นระยะด้วยความเร็วเดียวกับคำสั่งแบบซม.
     move_forward_time: { to: "fwt" }, move_backward_time: { to: "bwt" }, move_left_time: { to: "mlt" }, move_right_time: { to: "mrt" },
     moveforwardtime: { to: "fwt" }, movebackwardtime: { to: "bwt" }, movelefttime: { to: "mlt" }, moverighttime: { to: "mrt" },
-    calibrate_and_delay: { to: "calibration" },
+    calibrate_and_delay: { to: "calibrateAndDelay" },
 };
 
 /** ข้ามเงียบๆ: ของโครงสเก็ตช์ Arduino ที่ตัวจำลองไม่ต้องใช้ (ไม่กระทบการบิน) */
@@ -213,7 +213,7 @@ export function parseBlockProgram(code: string): { program: BlockProgram; skippe
             const prefix = call[1] ? "drone" : call[2] ? "parduino" : null;
             const name = call[3];
             const rawArgs = call[4].trim() === "" ? [] : splitArgs(call[4]).map((x) => x.trim());
-            const keyMatch = prefix && /^onKey(1[01]|[1-9])$/.exec(name);
+            const keyMatch = prefix && /^onKey(1[0-2]|[1-9])$/.exec(name);
             if (keyMatch) {
                 if (!inSetup || rawArgs.length !== 1 || !/^[A-Za-z_]\w*$/.test(rawArgs[0]) || !functions.has(rawArgs[0])) { skipped++; continue; }
                 out.push({ kind: "key", key: Number(keyMatch[1]), functionName: rawArgs[0] });
@@ -463,7 +463,7 @@ export function parse(code: string, style: Style = "any", selectedKey?: number):
         const rawName = m[3];
         const prefix = m[1] ? "drone" : m[2] ? "parduino" : null;
         const argv = m[4].trim() === "" ? [] : splitArgs(m[4]);
-        const keyMatch = (prefix === "drone" || prefix === "parduino") ? /^onKey(1[01]|[1-9])$/.exec(rawName) : null;
+        const keyMatch = (prefix === "drone" || prefix === "parduino") ? /^onKey(1[0-2]|[1-9])$/.exec(rawName) : null;
         if (keyMatch) {
             const key = Number(keyMatch[1]);
             const functionName = argv[0]?.trim();

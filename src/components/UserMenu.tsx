@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { GraduationCap, LayoutDashboard, LogIn, LogOut } from 'lucide-react';
+import { CodeXml, GraduationCap, LayoutDashboard, LogIn, LogOut } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { authClient } from '@/lib/auth-client';
+import { clearStudioOffline } from '@/studio/offline';
 
 const ROLE: Record<string, string> = { ADMIN: 'แอดมิน', TEACHER: 'ครู', MEMBER: 'สมาชิก' };
 const btn = 'grid size-10 shrink-0 place-items-center squircle-xl border border-line bg-surface-2 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue';
@@ -49,6 +50,9 @@ export function UserMenu() {
         <DropdownMenuItem render={<Link href="/learn" />} className="min-h-11 squircle-xl px-3 text-base">
           <GraduationCap className="size-5" aria-hidden /> การเรียนของฉัน
         </DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/studio" />} className="min-h-11 squircle-xl px-3 text-base">
+          <CodeXml className="size-5" aria-hidden /> Drone Studio
+        </DropdownMenuItem>
         {role !== 'MEMBER' && (
           <DropdownMenuItem render={<Link href="/admin" />} className="min-h-11 squircle-xl px-3 text-base">
             <LayoutDashboard className="size-5" aria-hidden /> จัดการเว็บไซต์
@@ -56,7 +60,7 @@ export function UserMenu() {
         )}
         <DropdownMenuItem
           className="min-h-11 squircle-xl px-3 text-base text-brand-red"
-          onClick={async () => { await authClient.signOut(); router.refresh(); }}
+          onClick={async () => { await authClient.signOut(); await clearStudioOffline().catch(() => {}); router.refresh(); }}
         >
           <LogOut className="size-5" aria-hidden /> ออกจากระบบ
         </DropdownMenuItem>
@@ -101,13 +105,16 @@ export function UserMenuMobile({ onNavigate }: { onNavigate?: () => void }) {
       <Link href="/learn" onClick={onNavigate} className={`${row} bg-surface hover:bg-muted`}>
         <GraduationCap className="size-5" aria-hidden /> การเรียนของฉัน
       </Link>
+      <Link href="/studio" onClick={onNavigate} className={`${row} bg-surface hover:bg-muted`}>
+        <CodeXml className="size-5" aria-hidden /> Drone Studio
+      </Link>
       {role !== 'MEMBER' && (
         <Link href="/admin" onClick={onNavigate} className={`${row} bg-surface hover:bg-muted`}>
           <LayoutDashboard className="size-5" aria-hidden /> จัดการเว็บไซต์
         </Link>
       )}
       <button type="button" className={`${row} bg-surface text-brand-red hover:bg-muted`}
-        onClick={async () => { await authClient.signOut(); onNavigate?.(); router.refresh(); }}>
+        onClick={async () => { await authClient.signOut(); await clearStudioOffline().catch(() => {}); onNavigate?.(); router.refresh(); }}>
         <LogOut className="size-5" aria-hidden /> ออกจากระบบ
       </button>
     </div>

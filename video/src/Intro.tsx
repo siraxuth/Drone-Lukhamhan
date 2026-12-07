@@ -40,7 +40,7 @@ const HomeHero = () => <WebSequence desktop={shots([{ key: 'hero', title: 'จ�
 const HowItWorks = () => <WebSequence desktop={shots(how, 'desktop')} mobile={shots(how, 'mobile')} duration={390} poster />;
 const Features = () => <WebSequence desktop={shots(features, 'desktop')} mobile={shots(features, 'mobile')} duration={222} />;
 const Competition = () => <WebSequence desktop={shots(events, 'desktop')} mobile={shots(events, 'mobile')} duration={210} />;
-const Lettering = () => <WebSequence desktop={shots([{ key: 'lettering', title: 'ออกแบบโชว์โดรนแปรอักษร', note: 'เรียนรู้การสร้างโชว์ใน Blender' }], 'desktop')} mobile={shots([{ key: 'lettering', title: 'ออกแบบโชว์โดรนแปรอักษร', note: 'เรียนรู้การสร้างโชว์ใน Blender' }], 'mobile')} duration={180} />;
+const dronelightshow = () => <WebSequence desktop={shots([{ key: 'dronelightshow', title: 'ออกแบบโชว์โดรนแปรอักษร', note: 'เรียนรู้การสร้างโชว์ใน Blender' }], 'desktop')} mobile={shots([{ key: 'dronelightshow', title: 'ออกแบบโชว์โดรนแปรอักษร', note: 'เรียนรู้การสร้างโชว์ใน Blender' }], 'mobile')} duration={180} />;
 const Showcase = () => <WebSequence desktop={shots(works, 'desktop')} mobile={shots(works, 'mobile')} duration={192} />;
 const Practice = () => <WebSequence desktop={shots([{ key: 'simulator-page', title: 'ลองเขียนคำสั่ง แล้วดูโดรนบิน' }, { key: 'field-page', title: 'ซ้อมในสนามจำลอง' }], 'desktop')} mobile={shots([{ key: 'simulator-page', title: 'ลองเขียนคำสั่ง แล้วดูโดรนบิน' }, { key: 'field-page', title: 'ซ้อมในสนามจำลอง' }], 'mobile')} duration={180} />;
 const Join = () => <WebSequence desktop={shots([{ key: 'join', title: 'เริ่มจากบทเรียน แล้วลองบินในจอ' }, { key: 'closing', title: 'มาซ้อมด้วยกันที่ชมรมโดรน' }, { key: 'makers', title: 'ก้าวข้ามขีดจำกัด ทะยานเหนือทุกสิ่ง' }, { key: 'footer', title: 'ติดตามข้อมูลล่าสุดของเว็บ' }], 'desktop')} mobile={shots([{ key: 'join', title: 'เริ่มจากบทเรียน แล้วลองบินในจอ' }, { key: 'closing', title: 'มาซ้อมด้วยกันที่ชมรมโดรน' }, { key: 'makers', title: 'ก้าวข้ามขีดจำกัด ทะยานเหนือทุกสิ่ง' }, { key: 'footer', title: 'ติดตามข้อมูลล่าสุดของเว็บ' }], 'mobile')} duration={210} />;
@@ -51,7 +51,7 @@ export const SCENES = [
   { C: HowItWorks, dur: 390 },
   { C: Features, dur: 222 },
   { C: Competition, dur: 210 },
-  { C: Lettering, dur: 180 },
+  { C: dronelightshow, dur: 180 },
   { C: Showcase, dur: 192 },
   { C: Practice, dur: 180 },
   { C: Join, dur: 210 },

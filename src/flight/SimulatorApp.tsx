@@ -16,7 +16,7 @@ import { buildScenarioConfig } from './config';
 import { FlightRunner } from './FlightRunner';
 import { Tour, type TourStep } from '@/components/Tour';
 import { programs } from './programs';
-import { convertStyle, STYLES, type Style } from './style';
+import type { Style } from './style';
 import type { Result } from './engine';
 import { TuningLab } from './TuningLab';
 import { countsFor, EMPTY_PAYLOAD, PAYLOAD_CHANNELS, type Payload } from './payload';
@@ -28,7 +28,6 @@ import { readWorkspace, WORKSPACE_STORAGE_KEY, type SimulatorWorkspaceData } fro
 
 const LEVEL_TONE: Record<string, string> = { เริ่มต้น: 'bg-surface-2 text-foreground', กลาง: 'bg-brand-blue/10 text-brand-blue', ยาก: 'bg-emphasis text-emphasis-foreground', 'โหดมาก': 'bg-destructive/10 text-destructive' };
 const LEGACY: Record<string, string> = { mission: 'mission-start', aviation: 'aviation-start', innovation: 'innovation-start' };
-const STYLE_KEY = 'sim-style-v1';
 const LAST_KEY = 'sim-last-mission-v1';
 const DONE_KEY = 'sim-progress-v1';
 /** ด่านสำหรับคนเพิ่งเริ่ม เรียงจากง่ายไปยาก (ด่านที่ไม่มีในฐานข้อมูลจะถูกข้าม) */
@@ -294,7 +293,6 @@ const CODE_COURSE: TourStep[] = [
 export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly = false }: { scenarios: ScenarioView[]; initialWorkspace: SimulatorWorkspaceData | null; signedIn: boolean; remoteOnly?: boolean }) {
   const qs = useSearchParams();
   const [radioMode, setRadioMode] = useState(remoteOnly);
-  const styleKey = remoteOnly ? `${STYLE_KEY}-remote` : STYLE_KEY;
   const workspaceKey = remoteOnly ? `${WORKSPACE_STORAGE_KEY}-remote` : WORKSPACE_STORAGE_KEY;
   const lastMissionKey = remoteOnly ? `${LAST_KEY}-remote` : LAST_KEY;
   const wanted = LEGACY[qs.get('tab') ?? ''] ?? qs.get('tab') ?? null;
@@ -307,7 +305,6 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const [drafts, setDrafts] = useState<Record<string, string>>(legacyProgram ? { ...initialWorkspace?.drafts, [initial.slug]: bindStarterToKey(legacyProgram.code) } : initialWorkspace?.drafts ?? {});
   const [briefOpen, setBriefOpen] = useState(false);
   const [panel, setPanel] = useState<null | 'pick'>(null);
-  const [styleSel, setStyleSel] = useState<Style>(initialWorkspace?.style ?? 'full');
   const [editorMode, setEditorMode] = useState<'cpp' | 'blocks'>(initialWorkspace?.editorMode ?? 'cpp');
   const [blockPrograms, setBlockPrograms] = useState<Record<string, BlockProgram>>(initialWorkspace?.blockPrograms ?? {});
   const [blockProgram, setBlockProgram] = useState<BlockProgram | null>(initialWorkspace?.editorMode === 'blocks' ? initialWorkspace.blockPrograms[initial.slug] ?? parseBlockProgram(initialWorkspace.drafts[initial.slug] ?? initial.starter).program : null);
@@ -343,14 +340,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [workspaceReady, setWorkspaceReady] = useState(signedIn);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const latestWorkspace = useRef<{ ready: boolean; data: SimulatorWorkspaceData }>({ ready: workspaceReady, data: { slug, drafts, style: styleSel, editorMode, blockPrograms } });
-  latestWorkspace.current = { ready: workspaceReady, data: { slug, drafts, style: styleSel, editorMode, blockPrograms } };
+  const latestWorkspace = useRef<{ ready: boolean; data: SimulatorWorkspaceData }>({ ready: workspaceReady, data: { slug, drafts, style: 'any', editorMode, blockPrograms } });
+  latestWorkspace.current = { ready: workspaceReady, data: { slug, drafts, style: 'any', editorMode, blockPrograms } };
   const sc = scenarios.find((s) => s.slug === slug) ?? scenarios[0];
   const code = drafts[sc.slug] ?? sc.starter;
   const edited = code !== sc.starter;
   const ev = season.events.find((e) => e.id === sc.config.event)!;
-  const style: Style = styleSel;
-  const commands = useMemo(() => commandsFor(style), [style]);
+  const style: Style = 'any';
+  const commands = useMemo(() => commandsFor('any'), []);
   const payload = payloads[sc.slug] ?? EMPTY_PAYLOAD;
   const payloadChannels = countsFor(payload);
   const requestedChannels = countsFor(loadCount);
@@ -358,7 +355,6 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     payloadChannels[channel] === requestedChannels[channel]
     && (payload.installed ?? payloadChannels)[channel] === requestedChannels[channel]);
   const config = useMemo(() => ({ ...buildScenarioConfig(sc.config), style, initialPayload: payload }), [sc, style, payload]);
-  const converted = useMemo(() => convertStyle(code, style), [code, style]);
   const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
   const max = maxScore(sc.config);
   const pat = PATTERNS.find((p) => p.id === sc.config.pattern);
@@ -369,7 +365,6 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
       const saved = readWorkspace(JSON.parse(localStorage.getItem(workspaceKey) ?? 'null'));
       if (saved) {
         setDrafts(saved.drafts);
-        setStyleSel(saved.style);
         setEditorMode(saved.editorMode);
         setBlockPrograms(saved.blockPrograms);
         const target = hasLink ? initial.slug : scenarios.some(item => item.slug === saved.slug) ? saved.slug : initial.slug;
@@ -378,9 +373,6 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           setBlockProgram(saved.blockPrograms[target] ?? parseBlockProgram(saved.drafts[target] ?? scenarios.find(item => item.slug === target)?.starter ?? '').program);
           setBlockProgramSlug(target);
         }
-      } else {
-        const style = localStorage.getItem(styleKey);
-        if (style === 'full' || style === 'any' || style === 'drone' || style === 'parduino') setStyleSel(style);
       }
     } catch { /* storage may be disabled */ }
     setWorkspaceReady(true);
@@ -407,7 +399,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
       } catch { setSaveStatus('error'); }
     }, 600);
     return () => clearTimeout(timer);
-  }, [workspaceReady, signedIn, slug, drafts, styleSel, editorMode, blockPrograms]);
+  }, [workspaceReady, signedIn, slug, drafts, editorMode, blockPrograms]);
   useEffect(() => {
     if (!signedIn) return;
     const flush = () => {
@@ -430,7 +422,6 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
       setSaveStatus('saved');
     } catch { setSaveStatus('error'); }
   };
-  const chooseStyle = (v: Style) => { setStyleSel(v); if (v !== 'any') setCode(convertStyle(code, v)); try { localStorage.setItem(styleKey, v); } catch { /* ไม่เป็นไร */ } };
 
   useEffect(() => { document.title = `${remoteOnly ? 'สนามรีโมท' : 'ตัวจำลองการบิน'} · ชมรมโดรน ลือคำหาญฯ`; }, [remoteOnly]);
 
@@ -461,7 +452,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     setBlockPrograms(current => ({ ...current, [targetSlug]: program }));
     setBlockProgramSlug(targetSlug);
     setBlockSkipped(skipped);
-    setDrafts((current) => ({ ...current, [targetSlug]: convertStyle(generateBlockProgram(program), style) }));
+    setDrafts((current) => ({ ...current, [targetSlug]: generateBlockProgram(program) }));
     setEditorMode('blocks');
     setPendingBlockImport(null);
     if (targetSlug !== slug) commitPick(targetSlug);
@@ -509,7 +500,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const onBlockProgramChange = (program: BlockProgram) => {
     setBlockProgram(program);
     setBlockPrograms(current => ({ ...current, [blockProgramSlug]: program }));
-    setDrafts((current) => ({ ...current, [blockProgramSlug]: convertStyle(generateBlockProgram(program), style) }));
+    setDrafts((current) => ({ ...current, [blockProgramSlug]: generateBlockProgram(program) }));
   };
 
   const categories = [...new Set(scenarios.flatMap((s) => s.config.tags?.length ? s.config.tags : [s.config.event]))];
@@ -545,6 +536,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         {!remoteOnly && qs.get('lesson') !== '1' && <Button variant="outline" className="min-h-10 px-2 sm:px-4" data-sim-guide aria-label="วิธีใช้"><CircleHelp className="size-4" /><span className="hidden sm:inline">วิธีใช้</span></Button>}
         <Link href={remoteOnly ? '/simulator' : '/simulator/remote'} className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Gamepad2 className="size-4" aria-hidden /> {remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'}</Link>
         {remoteOnly && <Link href="/simulator/rescue" className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Map className="size-4" aria-hidden /> ห้องกู้ภัย 3D</Link>}
+        {!remoteOnly && signedIn && <Link href="/studio" className="inline-flex min-h-10 items-center squircle-xl border border-line px-3 text-sm font-semibold hover:bg-surface-2">Drone Studio</Link>}
         {!remoteOnly && <Link href="/battle" className="hidden min-h-10 items-center squircle-xl border border-line px-3 text-sm font-semibold hover:bg-surface-2 sm:inline-flex">Battle</Link>}
         <Button type="button" variant="outline" className="min-h-10 px-2 sm:px-4" disabled={!workspaceReady || saveStatus === 'saving'} onClick={saveNow}><Save className="size-4" />{saveStatus === 'saving' ? 'กำลังเซฟ' : 'เซฟ'}</Button>
         <span role="status" className="col-span-2 min-w-0 text-xs text-muted-foreground sm:order-none sm:w-auto">{saveStatus === 'saving' ? 'กำลังบันทึก…' : saveStatus === 'saved' ? signedIn ? 'บันทึกในบัญชีแล้ว' : 'บันทึกในเครื่องแล้ว' : saveStatus === 'error' ? 'บันทึกไม่สำเร็จ กดเซฟอีกครั้ง' : ''}</span>
@@ -584,7 +576,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             <h2 className="flex items-center gap-2 text-lg font-bold"><Gamepad2 aria-hidden className="size-5" /> ฝึกบินบังคับ</h2>
             <ol className="grid gap-2 text-sm">
               {[
-                ['K1', 'สลับได้ระหว่างบิน', 'เข้า Coding แล้วกด K2–K10 เพื่อเรียกฟังก์ชัน กด K1 อีกครั้งเพื่อบังคับต่อ'],
+                ['K1', 'สลับได้ระหว่างบิน', 'เข้า Coding แล้วกด K2–K10 เพื่อเรียกฟังก์ชัน กด K1 อีกครั้งเพื่อบังคับต่อ · รีโมต RCSA E01 ใช้ปุ่มเปลี่ยนโหมดบนรีโมตแทน K1 และใช้ปุ่ม calibrate / takeoff แทน K2 / K8'],
                 ['K2', 'ตั้งศูนย์', 'วางก้านไว้กลาง แล้วรอ 3 วินาที'],
                 ['K8', 'ขึ้นบิน', 'ใบพัดเร่งรอบ 3 วินาที แล้วโดรนจึงยกตัว'],
               ].map(([key, title, detail]) => <li key={key} className="grid grid-cols-[auto_1fr] gap-2 squircle-xl border border-line bg-surface-2 p-2">
@@ -617,20 +609,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           <button type="button" role="tab" aria-selected={editorMode === 'blocks'} onClick={enterBlocks} className={`inline-flex h-8 items-center gap-1.5 squircle-lg px-3 text-sm font-semibold transition-colors ${editorMode === 'blocks' ? 'bg-brand-blue text-background' : 'hover:bg-surface-2'}`}><Blocks className="size-4" /> บล็อก</button>
           <button type="button" role="tab" aria-selected={editorMode === 'cpp'} onClick={() => setEditorMode('cpp')} className={`inline-flex h-8 items-center gap-1.5 squircle-lg px-3 text-sm font-semibold transition-colors ${editorMode === 'cpp' ? 'bg-brand-blue text-background' : 'hover:bg-surface-2'}`}><Braces className="size-4" /> C++</button>
         </div>
-        {editorMode === 'cpp' && (
-          <Popover>
-            <PopoverTrigger render={<Button variant="outline" className="min-h-9" data-tour="sim-style" />}>ชื่อคำสั่ง: {STYLES.find((x) => x.id === style)?.label}</PopoverTrigger>
-            <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-3">
-              <p className="text-sm font-semibold">รูปแบบชื่อคำสั่ง</p>
-              <p className="mb-2 mt-1 text-xs leading-5 text-muted-foreground">ตัวอย่างโจทย์ใช้ชื่อเต็ม (`take_off()`) ไม่ต้องเปลี่ยนถ้าเขียนตามโจทย์ ที่เหลือเป็นชื่อสั้นหรือรูปแบบของ Arduino ใช้เมื่อโค้ดจากที่อื่นเขียนไว้อีกแบบ พอเลือกรูปแบบใหม่ โค้ดที่เขียนไว้จะถูกแปลงชื่อคำสั่งให้ทันที</p>
-              <div role="group" aria-label="แบบการเขียนโค้ด" className="flex flex-wrap items-center gap-1 squircle-xl border border-line bg-surface p-1">
-                {STYLES.map((x) => <button key={x.id} type="button" aria-pressed={style === x.id} onClick={() => chooseStyle(x.id)} title={x.hint} className={"h-9 squircle-xl px-2.5 font-mono text-sm font-semibold transition-colors " + (style === x.id ? "bg-brand-blue text-background" : "hover:bg-surface-2")}>{x.label}</button>)}
-              </div>
-            </PopoverContent>
-          </Popover>
-        )}
         <Button variant="outline" className="min-h-9" onClick={() => setTuningOpen(true)}>ปรับจูนขั้นสูง</Button>
-        {editorMode === 'cpp' && style !== 'any' && converted !== code && <Button variant="outline" className="min-h-9" onClick={() => setCode(converted)}>แปลงชื่อคำสั่ง</Button>}
         {edited && <Button variant="outline" onClick={resetCode}><RotateCcw className="size-4" /> คืนโค้ดตั้งต้น</Button>}
             </div>
             {editorMode === 'cpp'
@@ -655,7 +634,6 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
       {!remoteOnly && qs.get('lesson') !== '1' && <Tour id="simulator-guide-v2" steps={SIM_TOUR} autoOpenImmediately trigger="[data-sim-guide]" allowTargetInteraction paused={panel === 'pick' || tuningOpen || payloadDialogOpen} />}
       <TuningLab open={tuningOpen} onOpenChange={setTuningOpen} config={config} mission={code}
         onApply={sketch => {
-          setStyleSel('any');
           setEditorMode('cpp');
           setCode(sketch);
           setTuningOpen(false);

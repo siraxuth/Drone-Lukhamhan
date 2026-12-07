@@ -74,7 +74,7 @@ export async function placementFinish(raw: unknown): Promise<PlacementResult> {
   await Promise.all([...fresh].map(([skill, v]) => db.skillStat.upsert({ where: { userId_skill: { userId, skill } }, update: { mastery: v.m, answered: v.n, correct: v.c, lastAt: now }, create: { userId, skill, mastery: v.m, answered: v.n, correct: v.c, lastAt: now } })));
 
   const all = [...(await loadStats(userId))];
-  const levels = { code: levelOfTrack('code', all), basics: levelOfTrack('basics', all), physics: levelOfTrack('physics', all), lettering: levelOfTrack('lettering', all) };
+  const levels = { code: levelOfTrack('code', all), basics: levelOfTrack('basics', all), physics: levelOfTrack('physics', all), dronelightshow: levelOfTrack('dronelightshow', all) };
   const skills = [...fresh].map(([skill, v]) => ({ skill, mastery: v.m, band: bandOf(effective(v.m, now), v.n), correct: v.c, answered: v.n }));
 
   // ปลดล็อกหน่วยตั้งแต่ต้นสาย (ต่อเนื่อง) ที่ทักษะทุกตัวที่หน่วยนั้นใช้ผ่านเกณฑ์

@@ -1,7 +1,7 @@
 import type { ScenarioConfig } from '@/lib/scenarios';
 
 /** โครงเนื้อหาของแพลตฟอร์มเรียน (/learn) เขียนเป็นโค้ดเพื่อให้ตรวจชนิดได้และรีวิวผ่าน git */
-export type TrackId = 'code' | 'basics' | 'systems' | 'physics' | 'lettering';
+export type TrackId = 'code' | 'basics' | 'systems' | 'physics' | 'dronelightshow';
 
 /** ทักษะที่ระบบวิเคราะห์ (ใช้ติดป้ายให้แบบฝึกทุกข้อ) */
 export const SKILLS = {

@@ -8,7 +8,10 @@ out/
 next-env.d.ts
 src/generated/
 *.tsbuildinfo
+scripts
+reverse-engineering
 
+logs
 # environment variables (ห้ามขึ้น repo เด็ดขาด ใช้ .env.example เป็นแม่แบบ)
 .env
 .env.*
@@ -31,3 +34,14 @@ pnpm-debug.log*
 # remotion video
 video/node_modules/
 video/out/
+
+# Local Studio firmware maintenance sources
+/firmware/studio/
+
+# Electron installers
+/release/
+.desktop-resources/
+.desktop-cache/
+
+# Flight controller images from the drone vendor: never commit
+electron/fc/*.bin

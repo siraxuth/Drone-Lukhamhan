@@ -18,11 +18,18 @@ const config = {
   experimental: { inlineCss: true },
   // ไฟล์ที่อ่านด้วย fs ตอนรัน ต้องบอกให้ Vercel แพ็กไปกับฟังก์ชันด้วย
   outputFileTracingIncludes: {
+    '/api/studio/firmware': ['./firmware/studio.avr.aes'],
+    '/api/studio/firmware/source': ['./firmware/studio.avr.aes'],
     '/sitemap.xml': ['./CHANGELOG.md'],
     '/changelog': ['./CHANGELOG.md'],
     '/simulator/rescue': ['./content/rescue/**/*.json', './public/rescue/models/*.glb'],
     // ท้ายเว็บอ่าน CHANGELOG.md เพื่อโชว์ "มีอะไรใหม่" ทุกหน้า
     '/**': ['./CHANGELOG.md'],
+  },
+  outputFileTracingExcludes: {
+    // The desktop download endpoint reads a large, locally-built release artifact.
+    // Keep release packages out of the standalone app that contains this endpoint.
+    '/api/studio/desktop-installer': ['./release/**/*'],
   },
   async headers() {
     const security = [

@@ -60,12 +60,13 @@ export const TRACK_SKILLS = {
   code: ['syntax', 'api', 'timing', 'direction', 'height', 'structure', 'debug'],
   basics: ['drone'],
   physics: ['physics'],
-  lettering: ['blender', 'show'],
+  dronelightshow: ['blender', 'show'],
 } satisfies Record<string, SkillId[]>;
 export type TrackKey = keyof typeof TRACK_SKILLS;
 
 /** ทักษะของสายโดรนแปรอักษร ไม่อยู่ในแบบทดสอบก่อนเรียน */
-export const LETTERING_SKILLS: SkillId[] = TRACK_SKILLS.lettering;
+export const dronelightshow_SKILLS: SkillId[] = TRACK_SKILLS.dronelightshow;
+export const LETTERING_SKILLS: SkillId[] = TRACK_SKILLS.dronelightshow;
 
 export type Level = 'เริ่มต้น' | 'กลาง' | 'สูง';
 /** ระดับของสายจากความชำนาญเฉลี่ยของทักษะที่วัดแล้ว (ไม่มีข้อมูล = null) */

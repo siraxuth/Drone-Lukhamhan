@@ -10,5 +10,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const q = await searchParams;
   const next = safeNext(q.next);
   if (await getSession()) redirect(next);
-  return <LoginForm next={next} error={q.error} domain={ALLOWED_DOMAIN} googleReady={googleConfigured()} devPassword={devPasswordLogin()} />;
+  return <LoginForm next={next} error={q.error} domain={ALLOWED_DOMAIN} googleReady={googleConfigured()} devPassword={devPasswordLogin()} localDesktop={process.env.DRONE_STUDIO_LOCAL === '1'} />;
 }

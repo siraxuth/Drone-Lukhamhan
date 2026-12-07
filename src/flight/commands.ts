@@ -2,10 +2,14 @@ import { BARE_OK, convertStyle, DRONE_NAMES, FULL_NAMES, PARDUINO_NAMES, type St
 /** รายการคำสั่งของตัวจำลอง: ใช้ทำ suggestion, ไฮไลต์สี และตารางคำสั่ง (ชื่อให้ตรงกับ switch ใน engine.ts) */
 export type Cmd = {
   name: string;
+  /** Optional C++ receiver whose members this completion belongs to. */
+  owner?: string;
   /** ข้อความที่แทรกเมื่อเลือก ส่วน [[ ]] = ช่วงที่เลือกค้างไว้ให้พิมพ์ทับ */
   insert: string;
   sig: string;
   desc: string;
+  /** Public Arduino runtime calls shown when hovering a Studio command. */
+  implementation?: string;
   group: 'เริ่มและจบการบิน' | 'เคลื่อนที่' | 'ภารกิจ';
   /** ปุ่มแทรกเร็วใต้ตัวแก้โค้ด */
   quick?: boolean;
@@ -54,7 +58,7 @@ export const KNOWN = new Set([
   ...DRONE_NAMES, ...PARDUINO_NAMES, ...FULL_NAMES, ...BARE_OK, 'servo_degree_to_pulse', 'servo_degree_to_pulse_custom',
   'calibrateandelay', 'calibrateanddelay', 'calibrate', 'setheight', 'turn', 'wait', 'fwt', 'bwt', 'mlt', 'mrt', 'delay', 'hold', 'rotatebyhand', 'handturn', 'needle', 'shot_b', 'shootb', 'shoots1', 'shoots2',
   'open_pair_ch1_ch4', 'open_pair_ch2_ch3', 'open_all_ball_gate',
-  ...Array.from({ length: 11 }, (_, i) => `onKey${i + 1}`),
+  ...Array.from({ length: 12 }, (_, i) => `onKey${i + 1}`),
   'for', 'if', 'while', 'switch', 'return', 'setup', 'loop', 'begin', 'beginDefault', 'poll', 'print', 'println', 'pinMode', 'digitalWrite', 'keyDo', 'main',
 ].map(canon));
 

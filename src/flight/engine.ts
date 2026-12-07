@@ -23,6 +23,10 @@ const MS_PER_CM_CLIMB = 12;
 const MS_PER_DEG_YAW = 42; // yaw_block ใน config.hpp
 const YAW_SETTLE_MS = 220;
 const TAKEOFF_CM = 80;
+/** Waits the real board needs after calibration and after takeOff. */
+export const CALIB_MS = 3000, SPINUP_MS = 3000;
+/** Hand-flown takeoff stays under 1 m above the floor, whatever the mission profile says: pad and legs add 27 cm and it coasts a little higher. */
+const MANUAL_TAKEOFF_CLIMB_CM = 60;
 const SHOT_MIN_DIST_CM = 100;
 // ลูกดอกถึงเป้า ~220 ms, เอฟเฟกต์กระทบ ~550 ms, ป้ายคะแนน ~1350 ms และกล้องคืนมุม ~1550 ms
 // ค้างภาพเป้าแรกอีก 1 วินาทีหลังป้ายคะแนนและกล้องแสดงผลจบ ก่อนทำคำสั่งถัดไป
@@ -78,6 +82,15 @@ export type FlightConfig = {
     initialPayload?: Payload;
     servoBench?: boolean;
     stopAtFinish?: boolean;
+    /** Studio can supply measured firmware calibration while keeping the same simulator physics. */
+    motionMultipliers?: Partial<Record<'fw' | 'bw' | 'ml' | 'mr' | 'fwFast' | 'bwFast' | 'mlFast' | 'mrFast', number>>;
+    yawMsPerDegree?: number;
+    yawSettleMs?: number;
+    autoLandHoldMs?: number;
+    /** ความสูงที่ลดลงไปก่อนส่งคำสั่งลงจอด (0 หรือไม่ระบุ = ไม่ลดก่อน) */
+    landApproachCm?: number;
+    landDescendMs?: number;
+    motionModel?: { takeoffHeightCm?: number; climbSpeedCmPerSec?: number; descentSpeedCmPerSec?: number; responseMs?: number };
 };
 
 /** rpm = รอบใบพัด 0–1 (ช่วงสตาร์ทหมุนจากช้าไปเร็วตาม delay หลัง takeOff) */
@@ -243,7 +256,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const difficulty = environment?.difficulty ?? 'medium';
     const timeLimit = Math.min(TIME_LIMIT_MS, Math.max(0, environment?.timeLimitMs ?? TIME_LIMIT_MS));
     const radio = !!environment?.radio;
-    const dynamic = radio || difficulty === 'hard' || !!environment?.actions?.some(action => action.type !== 'walk');
+    const dynamic = radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
     const actions = [...(environment?.actions ?? [])].sort((a, b) => a.t - b.t);
     let actionIndex = 0;
     let player: PlayerPosition = { x: 0, y: -4.5 };
@@ -305,7 +318,6 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const mediumHeightGain = conditions.seed ? 1.025 + (100 - conditions.batteryPercent) * 0.0015 : 1;
 
     /** ตั้งศูนย์/สตาร์ทมอเตอร์ในโค้ดจริงเป็นแค่ "ส่งคำสั่ง" ไม่รอให้เสร็จ: ผู้เขียนต้อง delay เอง */
-    const CALIB_MS = 3000, SPINUP_MS = 3000;
     let calibStart: number | null = radio ? -CALIB_MS : null; // เวลาที่สั่ง calibration ล่าสุด (null = ยังไม่เคยสั่ง)
     let armedAt: number | null = null; // เวลาที่สั่ง takeOff แต่ยังไม่ยกตัว
     const rpmNow = () => powerOff || (emergency && z <= ((onPadAt(x, y) || cfg.platforms.some(platform => Math.hypot(platform.x - x, platform.y - y) <= platform.r) ? PAD_TOP_CM : 0) + LEG_CM + 0.5)) ? 0 : (flying ? 1 : armedAt !== null ? Math.min(1, Math.max(0, (t - armedAt) / SPINUP_MS)) : 0);
@@ -402,9 +414,10 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 }
             } else {
                 if (grounded) { velocityX = 0; velocityY = 0; }
-                else if (difficulty === 'hard') {
-                    const response = 1 - Math.exp(-dt / (175 + (1 - q) * 680));
-                    const disturbance = (0.3 + 1 - q) * 0.00004 * dt;
+                else if (difficulty === 'hard' || cfg.motionModel?.responseMs) {
+                    const responseMs = difficulty === 'hard' ? 175 + (1 - q) * 680 : cfg.motionModel?.responseMs ?? 160;
+                    const response = 1 - Math.exp(-dt / responseMs);
+                    const disturbance = difficulty === 'hard' ? (0.3 + 1 - q) * 0.00004 * dt : 0;
                     velocityX += (desiredX - velocityX) * response + Math.sin(seed * 0.000019 + t / 3400) * disturbance;
                     velocityY += (desiredY - velocityY) * response + Math.cos(seed * 0.000023 + t / 2700) * disturbance;
                 } else {
@@ -728,7 +741,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         const commandStart = t;
         const wasFlying = flying;
         consumeActions(t);
-        const a = c.args[0];
+        const a = c.args[0], b = c.args[1];
         if ((powerOff || emergency) && ['autoland', 'drop', 'pop', 'needle', 'shoot', 'shootb', 'shotb', 'shoots1', 'shoots2'].includes(name)) {
             ev({ kind: 'warn', line: c.line, text: `บรรทัด ${c.line}: ${powerOff ? 'มอเตอร์ดับแล้ว' : 'กำลังลงฉุกเฉิน'} คำสั่ง ${c.name} ไม่มีผล` });
             commandTimeline.push({ start: commandStart, end: t, line: c.line });
@@ -744,8 +757,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     armedAt = null;
                     flying = true;
                     leftHoop = !inHoopBox();
-                    ev({ kind: "takeoff", line: c.line, text: `ใบพัดหมุนเต็มที่หลังรอ ${Math.round(waited)} ms · ยกตัวขึ้น (ลอยสูงจากแท่น ${TAKEOFF_CM} ซม.)`, at: { x, y, z } });
-                    travel(0, 0, TAKEOFF_CM, 0, TAKEOFF_CM * MS_PER_CM_CLIMB * 2, c.line);
+                    const configured = cfg.motionModel?.takeoffHeightCm ?? TAKEOFF_CM;
+                    const takeoffHeight = radio ? Math.min(configured, MANUAL_TAKEOFF_CLIMB_CM) : configured;
+                    const climbTime = 1000 / (cfg.motionModel?.climbSpeedCmPerSec ?? (1000 / MS_PER_CM_CLIMB));
+                    ev({ kind: "takeoff", line: c.line, text: `ใบพัดหมุนเต็มที่หลังรอ ${Math.round(waited)} ms · ยกตัวขึ้น (ลอยสูงจากแท่น ${takeoffHeight} ซม.)`, at: { x, y, z } });
+                    travel(0, 0, takeoffHeight, 0, takeoffHeight * climbTime * 2, c.line);
                     return true;
                 }
                 ev({ kind: "error", line: c.line, text: `บรรทัด ${c.line}: สั่ง ${what} หลัง takeOff แค่ ${Math.round(waited)} ms ใบพัดยังหมุนไม่เร็วพอ โดรนบินไม่ขึ้น (ต้อง delay(${SPINUP_MS}) ขึ้นไปหลัง takeOff())` });
@@ -806,7 +822,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         line: c.line,
                         text: `บรรทัด ${c.line}: ยกสูงเกินกรอบห่วงขณะยังอยู่ในห่วง (ห่วงสูงสุด ${cfg.hoop.zMax} ซม.) อาจชนคานบน`,
                     });
-                travel(0, 0, target - z, 0, Math.abs(target - z) * MS_PER_CM_CLIMB, c.line);
+                const speed = target >= z ? cfg.motionModel?.climbSpeedCmPerSec : cfg.motionModel?.descentSpeedCmPerSec;
+                const msPerCm = speed ? 1000 / speed : MS_PER_CM_CLIMB;
+                travel(0, 0, target - z, 0, Math.abs(target - z) * msPerCm, c.line);
                 break;
             }
             case "fw":
@@ -820,7 +838,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if (!needFly(`${c.name}()`)) break;
                 // fwt/bwt/mlt/mrt: ระบุเป็นเวลา (ms) บินด้วยความเร็วเดียวกับแบบซม. ระยะ = เวลา ÷ มิลลิวินาทีต่อซม.
                 const base = name.slice(0, 2) as "fw" | "bw" | "ml" | "mr";
-                const requestedCm = name.length === 3 ? Math.abs(a ?? 0) / MS_PER_CM[base] : Math.abs(a ?? 0);
+                const fast = (b ?? 0) >= 3;
+                const fastKey = `${base}Fast` as 'fwFast' | 'bwFast' | 'mlFast' | 'mrFast';
+                const multiplier = (fast ? cfg.motionMultipliers?.[fastKey] : undefined)
+                    ?? cfg.motionMultipliers?.[base] ?? MS_PER_CM[base];
+                const requestedCm = name.length === 3 ? Math.abs(a ?? 0) / multiplier : Math.abs(a ?? 0);
                 const cm = requestedCm * distanceScale;
                 if (cm > SPEED_LIMIT_CM)
                     ev({ kind: "warn", line: c.line, text: `ระยะ ${cm} ซม. ไกลมากในคำสั่งเดียว ลองแบ่งเป็นหลายช่วง` });
@@ -834,7 +856,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                           : base === "mr"
                             ? right
                             : { x: -right.x, y: -right.y };
-                if (!travel(v.x * cm, v.y * cm, 0, 0, cm * MS_PER_CM[base], c.line, { shape: true })) break;
+                if (!travel(v.x * cm, v.y * cm, 0, 0, cm * multiplier, c.line, { shape: true })) break;
                 brake(c.line);
                 if (x < -SIM_MARGIN_CM || x > FIELD_CM + SIM_MARGIN_CM || y < -SIM_MARGIN_CM || y > FIELD_CM + SIM_MARGIN_CM) {
                     ev({
@@ -854,7 +876,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 }
                 if (!needFly("yaw()")) break;
                 const deg = a ?? 0;
-                travel(0, 0, 0, deg, Math.abs(deg) * MS_PER_DEG_YAW + YAW_SETTLE_MS, c.line, { holdPosition: true });
+                travel(0, 0, 0, deg, Math.abs(deg) * (cfg.yawMsPerDegree ?? MS_PER_DEG_YAW) + (cfg.yawSettleMs ?? YAW_SETTLE_MS), c.line, { holdPosition: true });
                 break;
             }
             case "settle":
@@ -917,6 +939,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if (!flying) {
                     ev({ kind: "warn", line: c.line, text: "โดรนอยู่บนพื้นแล้ว" });
                     break;
+                }
+                if (!travel(0, 0, 0, 0, cfg.autoLandHoldMs ?? 0, c.line)) break;
+                if (cfg.landApproachCm && z > cfg.landApproachCm) {
+                    const descendMs = cfg.landDescendMs ?? 0;
+                    if (!travel(0, 0, cfg.landApproachCm - z, 0, descendMs, c.line)) break;
+                    if (!travel(0, 0, 0, 0, cfg.autoLandHoldMs ?? 0, c.line)) break;
                 }
                 let onRealPad = onPadAt(x, y);
                 let plat = cfg.platforms.find(p => Math.hypot(p.x - x, p.y - y) <= p.r);

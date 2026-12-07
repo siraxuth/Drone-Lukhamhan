@@ -14,7 +14,7 @@ const COMMAND_TEXT: Record<BlockCommand, { name: string; args: number }> = {
 
 export const BLOCK_COMMANDS = COMMAND_TEXT;
 
-export const BLOCK_KEYS = Array.from({ length: 11 }, (_, index) => index + 1);
+export const BLOCK_KEYS = Array.from({ length: 12 }, (_, index) => index + 1);
 
 export function blockProgramKeys(program: BlockProgram): number[] {
   return BLOCK_KEYS.filter((key) => key === program.selectedKey || Object.hasOwn(program.scripts, key));

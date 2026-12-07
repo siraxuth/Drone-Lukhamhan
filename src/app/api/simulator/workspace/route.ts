@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { readWorkspace } from '@/flight/workspace';
+import { writeLocalSimulatorWorkspace } from '@/lib/local-simulator-workspace';
 
 export async function PUT(request: Request) {
   const session = await getSession();
@@ -12,6 +13,10 @@ export async function PUT(request: Request) {
   try { payload = JSON.parse(text); } catch { return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 }); }
   const data = readWorkspace(payload);
   if (!data) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+  if (process.env.DRONE_STUDIO_LOCAL === '1') {
+    await writeLocalSimulatorWorkspace(session.user.id, data);
+    return NextResponse.json({ ok: true });
+  }
   await db.simulatorWorkspace.upsert({
     where: { userId: session.user.id },
     create: { userId: session.user.id, data },

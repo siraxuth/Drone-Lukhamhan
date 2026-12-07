@@ -40,29 +40,10 @@ const canonOf = (n: string) => n.toLowerCase().replace(/_/g, '');
 
 /** ตรวจว่าการเขียนคำสั่งนี้ถูกตามโหมด คืนข้อความผิดพลาด หรือ null ถ้าผ่าน */
 export function styleError(style: Style, prefix: 'drone' | 'parduino' | null, name: string): string | null {
-  if (style === 'any') return null;
-  if (style === 'full') {
-    if (prefix === 'drone') return 'โหมดชื่อเต็มเขียนแบบ set_height(100); หรือ pArduino->set_height(100); (ถ้าอยากใช้ drone. ให้เลือกโหมด drone.)';
-    if (prefix === null && BARE_OK.has(name)) return null;
-    if (FULL_NAMES.has(name)) return null;
-    const c = canonOf(name);
-    const short = SHORT_TO_FULL[c];
-    if (short) return `ใช้ชื่อเต็ม ${short}(...) แทนตัวย่อ ${name}(...)`;
-    const near = [...FULL_NAMES].find((n) => canonOf(n) === c);
-    return near ? `ชื่อเต็มคือ ${near}(...) (ตัวพิมพ์เล็กและขีดล่าง)` : `ไม่รู้จักคำสั่ง ${name}() ในโหมดชื่อเต็ม (ดูตารางคำสั่งที่ปุ่ม "คำสั่ง")`;
-  }
-  const want = style === 'drone' ? 'drone.' : 'pArduino->';
-  const set = style === 'drone' ? DRONE_NAMES : PARDUINO_NAMES;
-  const other = prefix && prefix !== style;
-  if (other) return `โหมดนี้บังคับเขียนแบบ ${want}ชื่อ() ใช้ ${prefix === 'drone' ? 'drone.' : 'pArduino->'} ไม่ได้`;
-  if (prefix === null) {
-    if (BARE_OK.has(name)) return null;
-    if (set.has(name)) return `ต้องเขียน ${want}${name}(...) ไม่ใช่ ${name}(...) เฉยๆ`;
-    return `ต้องเขียน ${want}ชื่อ() และ ${name} ไม่ใช่ชื่อที่ถูกต้อง (ดูตารางเทียบชื่อที่ปุ่ม "คำสั่ง")`;
-  }
-  if (set.has(name)) return null;
-  const near = [...set].find((n) => canonOf(n) === canonOf(name));
-  return near ? `ไม่มี ${want}${name}() ลองใช้ ${want}${near}() (ตัวพิมพ์เล็กใหญ่ต้องตรง)` : `ไม่มี ${want}${name}() ในโหมดนี้ (ดูตารางเทียบชื่อที่ปุ่ม "คำสั่ง")`;
+  // Syntax is permissive across Studio and Simulator: accept bare, drone., and pArduino-> calls.
+  // Unknown calls are reported by the command parser/engine with the actual command name.
+  void style; void prefix; void name;
+  return null;
 }
 
 type Map1 = Record<string, string>;

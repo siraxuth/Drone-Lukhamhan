@@ -18,7 +18,8 @@ test('radio flight spools for three seconds before liftoff, and lands independen
   assert.equal(result.events.find(event => event.kind === 'takeoff')?.t, 3000);
   assert.equal(frameAt(result.frames, 1500).z, REST_CM);
   assert.equal(frameAt(result.frames, 1500).rpm, 0.5);
-  assert.ok(frameAt(result.frames, RADIO_READY_MS).z > 100);
+  const liftoff = frameAt(result.frames, RADIO_READY_MS).z;
+  assert.ok(liftoff > 60 && liftoff <= 100);
   assert.equal(result.commandTimeline.length, 0);
   assert.equal(result.ok, true);
   assert.equal(result.landedOnPad, true);
@@ -124,4 +125,10 @@ test('LiteBee USB diagnostics ignore noise and assemble split status frames', ()
   assert.deepEqual(read(Uint8Array.of(0xba, 2, 0xe9)), { replies: 0, version: undefined });
   assert.deepEqual(read(Uint8Array.of(0, 0xdc, 0xba, 3, 0x0d, 110, 123)), { replies: 2, version: 123 });
   assert.deepEqual(read(Uint8Array.of(0xdc, 0xba, 1, 0x0d, 0xff)), { replies: 0, version: undefined });
+});
+
+test('hand-flown takeoff stays under 1 m even with a higher mission profile', () => {
+  const high = { ...config, motionModel: { takeoffHeightCm: 150, climbSpeedCmPerSec: 65, descentSpeedCmPerSec: 50, responseMs: 160 } };
+  const result = simulate('', high, 0, undefined, { difficulty: 'medium', lights: LIGHTS_OFF, radio: true, radioUntilMs: 14_000, actions: [] });
+  assert.ok(Math.max(...result.frames.map(frame => frame.z)) <= 100);
 });

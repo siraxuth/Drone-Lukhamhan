@@ -9,7 +9,7 @@ const clip = (name: string, title: string): ReadVideo => ({ title, src: `${M}/${
  * ตรวจได้เฉพาะแบบฝึกเลือกตอบและเติมคำ เพราะงานจริงทำใน Blender ตัวจำลองบินตรวจให้ไม่ได้
  */
 export const letteringTrack: Track = {
-  id: 'lettering',
+  id: 'dronelightshow',
   title: 'โดรนแปรอักษร',
   tagline: 'ออกแบบโชว์โดรนเป็นตัวอักษรและรูปทรงด้วย Blender 4.5 LTS ตั้งแต่ติดตั้งจนลงสี',
   optional: true,

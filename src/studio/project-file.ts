@@ -1,0 +1,156 @@
+import { commands, defaultConfig, setupDefaults, type ModelConfig, type StudioConfig } from './catalog';
+import { defaultServoTuneSettings, readServoTuneSettings, type ServoTuneSettings } from './ServoTuner';
+import { maxSourceLength, readConfig, type Mission, type Step } from './program';
+
+export const studioProjectExtension = '.droneproj';
+export const studioProjectMime = 'application/vnd.lukhamhan.drone-studio+json';
+export const studioProjectFormat = 'lukhamhan-drone-studio-project';
+export const studioProjectVersion = 1;
+const maxProjectBytes = 2_000_000;
+const firmwareFileNames = new Set([
+  'DroneEasy.cpp', 'DroneEasy.hpp', 'FcAttitudeFrame.hpp', 'GroundRangeGuard.hpp', 'Servo.ino',
+  'config.hpp', 'ledStrip.cpp', 'ledStrip.hpp', 'protocol.cpp', 'protocol.hpp',
+]);
+
+export type StudioProject = {
+  format: typeof studioProjectFormat;
+  version: typeof studioProjectVersion;
+  name: string;
+  savedAt: string;
+  workspace: {
+    source: string;
+    blockDraft: Mission[];
+    config: StudioConfig;
+    model: ModelConfig;
+    servoTune: ServoTuneSettings;
+    mode: 'blocks' | 'cpp' | 'servo';
+    firmwareSource: Record<string, string>;
+  };
+};
+
+type ProjectInput = Omit<StudioProject, 'format' | 'version' | 'savedAt'>;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validSteps(value: unknown, depth = 0): value is Step[] {
+  if (!Array.isArray(value) || value.length > 500 || depth > 12) return false;
+  return value.every(step => {
+    if (!record(step)) return false;
+    if (typeof step.name === 'string' && commands.has(step.name) && Array.isArray(step.args)) {
+      return step.args.length <= 5 && step.args.every(arg => typeof arg === 'number' && Number.isFinite(arg));
+    }
+    if (step.kind === 'call') return typeof step.name === 'string' && /^[A-Za-z_]\w{0,59}$/.test(step.name);
+    if (step.kind === 'repeat') return Number.isInteger(step.count) && Number(step.count) >= 1 && Number(step.count) <= 100 && validSteps(step.steps, depth + 1);
+    if (step.kind === 'if') return step.sensor === 'heightCm'
+      && ['>', '>=', '<', '<=', '==', '!='].includes(String(step.operator))
+      && typeof step.value === 'number' && Number.isFinite(step.value)
+      && validSteps(step.then, depth + 1) && validSteps(step.otherwise, depth + 1);
+    return false;
+  });
+}
+
+function validMissions(value: unknown): value is Mission[] {
+  if (!Array.isArray(value) || value.length > 24) return false;
+  return value.every(item => {
+    if (!record(item) || !Number.isInteger(item.key) || Number(item.key) < 1 || Number(item.key) > 12
+      || typeof item.doubleTap !== 'boolean' || !validSteps(item.steps)) return false;
+    if (item.name !== undefined && (typeof item.name !== 'string' || item.name.length > 60)) return false;
+    if (item.setupSteps !== undefined && !validSteps(item.setupSteps)) return false;
+    if (item.setupOnly !== undefined && typeof item.setupOnly !== 'boolean') return false;
+    if (item.functions !== undefined && (!Array.isArray(item.functions) || item.functions.length > 64
+      || !item.functions.every(fn => record(fn) && typeof fn.name === 'string' && /^[A-Za-z_]\w{0,59}$/.test(fn.name) && validSteps(fn.steps)))) return false;
+    return true;
+  });
+}
+
+function validModel(value: unknown): ModelConfig {
+  if (!record(value)) throw new Error('ไฟล์โปรเจกต์ไม่มีค่าโมเดลจำลอง');
+  const model = { ...setupDefaults };
+  for (const key of Object.keys(setupDefaults) as (keyof ModelConfig)[]) {
+    const candidate = value[key];
+    if (candidate !== undefined) {
+      if (typeof candidate !== 'number' || !Number.isFinite(candidate) || candidate <= 0 || candidate > 2500) {
+        throw new Error(`ค่าโมเดล ${key} ไม่อยู่ในช่วงที่รองรับ`);
+      }
+      model[key] = candidate;
+    }
+  }
+  return model;
+}
+
+export function createStudioProject(input: ProjectInput): StudioProject {
+  if (input.workspace.source.length > maxSourceLength) throw new Error('โค้ดภารกิจยาวเกินกำหนด');
+  if (!validMissions(input.workspace.blockDraft)) throw new Error('บล็อกในโปรเจกต์มีข้อมูลไม่ถูกต้อง');
+  let sourceBytes = 0;
+  for (const [name, content] of Object.entries(input.workspace.firmwareSource)) {
+    if (!firmwareFileNames.has(name) || typeof content !== 'string' || content.length > 256_000) throw new Error(`ไฟล์ซอร์ส ${name} ไม่รองรับ`);
+    sourceBytes += content.length;
+  }
+  if (sourceBytes > 500_000) throw new Error('ซอร์ส C++ รวมเกิน 500 KB');
+  const project: StudioProject = {
+    format: studioProjectFormat,
+    version: studioProjectVersion,
+    name: input.name.trim().slice(0, 80) || 'Drone Studio Project',
+    savedAt: new Date().toISOString(),
+    workspace: {
+      source: input.workspace.source.slice(0, maxSourceLength),
+      blockDraft: input.workspace.blockDraft,
+      config: readConfig(input.workspace.config),
+      model: validModel(input.workspace.model),
+      servoTune: readServoTuneSettings(input.workspace.servoTune),
+      mode: input.workspace.mode,
+      firmwareSource: input.workspace.firmwareSource,
+    },
+  };
+  const serialized = JSON.stringify(project, null, 2);
+  if (new TextEncoder().encode(serialized).byteLength > maxProjectBytes) throw new Error('โปรเจกต์ใหญ่เกิน 2 MB');
+  return project;
+}
+
+export function parseStudioProject(text: string): StudioProject {
+  if (new TextEncoder().encode(text).byteLength > maxProjectBytes) throw new Error('ไฟล์ใหญ่เกิน 2 MB');
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { throw new Error('ไฟล์นี้ไม่ใช่ JSON โปรเจกต์ Drone Studio'); }
+  if (!record(value) || value.format !== studioProjectFormat) throw new Error('ไม่รู้จักรูปแบบไฟล์นี้ · เลือกไฟล์ .droneproj ของ Drone Studio');
+  if (value.version !== studioProjectVersion) throw new Error(`โปรเจกต์ schema ${String(value.version)} ไม่รองรับ · เวอร์ชันนี้รองรับ ${studioProjectVersion}`);
+  if (!record(value.workspace)) throw new Error('ไฟล์โปรเจกต์ไม่มีข้อมูล workspace');
+  const workspace = value.workspace;
+  if (typeof workspace.source !== 'string' || workspace.source.length > maxSourceLength) throw new Error('โค้ดภารกิจยาวเกินกำหนดหรืออ่านไม่ได้');
+  if (!validMissions(workspace.blockDraft)) throw new Error('ข้อมูลบล็อกในโปรเจกต์ไม่ถูกต้อง');
+  if (!record(workspace.firmwareSource)) throw new Error('ไฟล์โปรเจกต์ไม่มีซอร์ส C++');
+  const firmwareSource: Record<string, string> = {};
+  let sourceBytes = 0;
+  for (const [name, content] of Object.entries(workspace.firmwareSource)) {
+    if (!firmwareFileNames.has(name) || typeof content !== 'string' || content.length > 256_000) throw new Error(`ไฟล์ซอร์ส ${name} ไม่รองรับ`);
+    sourceBytes += content.length;
+    firmwareSource[name] = content;
+  }
+  if (sourceBytes > 500_000) throw new Error('ซอร์ส C++ รวมเกิน 500 KB');
+  if (!['blocks', 'cpp', 'servo'].includes(String(workspace.mode))) throw new Error('โหมดแก้ไขในโปรเจกต์ไม่ถูกต้อง');
+  if (typeof value.name !== 'string' || value.name.length > 80) throw new Error('ชื่อโปรเจกต์ไม่ถูกต้อง');
+  return createStudioProject({
+    name: value.name,
+    workspace: {
+      source: workspace.source,
+      blockDraft: workspace.blockDraft,
+      config: readConfig(record(workspace.config) ? workspace.config : defaultConfig),
+      model: validModel(workspace.model),
+      servoTune: readServoTuneSettings(workspace.servoTune ?? defaultServoTuneSettings),
+      mode: workspace.mode as StudioProject['workspace']['mode'],
+      firmwareSource,
+    },
+  });
+}
+
+export function downloadStudioProject(project: StudioProject) {
+  const safeName = project.name.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, '-').slice(0, 60) || 'drone-studio-project';
+  const blob = new Blob([JSON.stringify(project, null, 2)], { type: `${studioProjectMime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${safeName}${studioProjectExtension}`;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

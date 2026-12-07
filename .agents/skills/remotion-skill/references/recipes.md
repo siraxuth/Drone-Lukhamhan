@@ -101,7 +101,7 @@ const lift = lerp(PHASE.up, 0, 1) - lerp(PHASE.land, 0, 1); // ใช้ scale �
 
 ส่วนเสริม: หาง (วาดวงกลมซ้ำที่ตำแหน่ง frame − 3k), ใบพัดหมุน (เส้นใน rotor `rotate(frame * k)`), กล้องซูมสนามตอนรัน, คะแนนนับขึ้น, ป้าย "ผ่าน!" + `Rings` + `Burst` · ไฮไลต์ syntax: `pArduino` ม่วง `->` เทา ชื่อคำสั่งฟ้า ตัวเลขเหลือง `void` ชมพู
 
-## 8. จุดแสง morph เป็นรูปและคำ (`S7Lettering.tsx`)
+## 8. จุดแสง morph เป็นรูปและคำ (`S7dronelightshow.tsx`)
 
 ```tsx
 // รูปพาราเมตริก

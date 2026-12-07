@@ -1,0 +1,130 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildFirmware, exportArduino, firmwareSketch } from '../src/studio/build';
+import { defaultConfig, setupDefaults } from '../src/studio/catalog';
+import { parseProgram, printProgram } from '../src/studio/program';
+import { flashNano, readHex, readNano } from '../src/studio/serial';
+import { firmwareFiles, openFirmware, sealFirmware, type FirmwareFiles } from '../src/studio/firmware-bundle';
+import { unzipSync } from 'fflate';
+import { simulateStudio } from '../src/studio/simulation';
+
+describe('Studio program', () => {
+  test('round-trips the same commands across C++ and blocks and binds both tap types', () => {
+    const missions = parseProgram(`// A flight
+      void key2() { drone.takeOff(); drone.wait(1500); drone.moveTimeDir(1, 50, 15.83f); drone.autoLand(); }
+      void key2Double() { drone.setPos(-20, +12); }`);
+    assert.deepEqual(parseProgram(printProgram(missions)), missions);
+    const sketch = firmwareSketch(missions);
+    assert.ok(sketch.includes('onKeyTap(Arduino::KEY_2, key2, key2Double)'));
+    assert.ok(sketch.includes('if (pArduino->cancelled()) return;'));
+  });
+
+  test('maps named original-style handlers in loop and preserves their key choices when round-tripping', () => {
+    const missions = parseProgram(`void climb() { drone.up(); }
+      void land() { drone.autoLand(); }
+      void loop() {
+        drone.onKeyTap(Arduino::KEY_4, nullptr, land);
+        drone.onKey2(climb);
+      }`);
+    assert.deepEqual(missions.map(({ key, doubleTap, name }) => ({ key, doubleTap, name })), [
+      { key: 4, doubleTap: true, name: 'land' },
+      { key: 2, doubleTap: false, name: 'climb' },
+    ]);
+    assert.deepEqual(parseProgram(printProgram(missions)), missions);
+    assert.throws(() => parseProgram('void loop() { drone.onKey1(unknown); }'), /unknown/);
+    assert.throws(() => parseProgram('void arm() {} void loop() { drone.onKey1(arm); drone.onKey2(arm); }'), /ซ้ำ/);
+  });
+
+  test('firmware bundle rejects the wrong key and modified ciphertext', () => {
+    const files = Object.fromEntries(firmwareFiles.map(file => [file, 'fixture text'])) as FirmwareFiles;
+    const key = Buffer.alloc(32, 17);
+    const bundle = sealFirmware(files, key);
+    assert.equal(bundle.includes('fixture text'), false);
+    assert.deepEqual(openFirmware(bundle, key), files);
+    assert.throws(() => openFirmware(bundle, Buffer.alloc(32, 18)));
+    bundle[20] ^= 1;
+    assert.throws(() => openFirmware(bundle, key));
+  });
+
+  for (const source of [
+    '#include <stdio.h>',
+    'void key14() { drone.takeOff(); }',
+    'void key1() { drone.raw(); }',
+    'void key1() { drone.wait(10 + 30); }',
+    'void key1() { drone.up(99); }',
+    'void key1() { drone.moveForward(20,); }',
+  ]) {
+    test(`rejects input outside the Studio grammar (${source})`, () => {
+      assert.throws(() => parseProgram(source));
+    });
+  }
+
+  test('changing the real movement multiplier adjusts the elapsed time', () => {
+    const [{ steps }] = parseProgram('void key1() { drone.takeOff(); drone.moveForward(100); }');
+    const original = simulateStudio(steps, defaultConfig, setupDefaults);
+    const changed = simulateStudio(steps, { ...defaultConfig, MS_PER_CM_FWD: 20 }, setupDefaults);
+    assert.equal(changed.duration - original.duration, 417);
+    assert.ok(changed.frames.at(-1)!.y > original.frames.at(-1)!.y);
+  });
+
+  test('builds a valid Nano application with Arduino CLI', { skip: !process.env.STUDIO_TEST_AVR, timeout: 90_000 }, async () => {
+    const missions = parseProgram('void key1() { drone.takeOff(); drone.fw(80); drone.smartYaw(90); drone.autoLand(); }');
+    const binary = readHex(await buildFirmware(missions, defaultConfig));
+    assert.ok(binary.length > 1000);
+    assert.ok(binary.length <= 30_720);
+  });
+
+  test('exports editable missions with a compiled library', { skip: !process.env.STUDIO_TEST_AVR, timeout: 90_000 }, async () => {
+    const missions = parseProgram('void check() { drone.fw(50); } void loop() { drone.onKey2(check); }');
+    const project = unzipSync(await exportArduino(missions, defaultConfig));
+    const sketch = Buffer.from(project['DroneStudio/DroneStudio.ino']).toString();
+    const library = unzipSync(project['DroneStudioRuntime.zip']);
+    assert.match(sketch, /drone.onKey2\(mission_check\)/);
+    assert.ok(library['DroneStudioRuntime/src/atmega328p/libDroneStudioRuntime.a'].length > 1000);
+    assert.equal(Object.keys(library).some(name => name.endsWith('.cpp') || name.includes('/protocol.')), false);
+  });
+});
+
+describe('Studio USB transport', () => {
+  test('rejects a damaged HEX record', () => {
+    assert.throws(() => readHex(':0100000012EC\n:00000001FF'), /Checksum/);
+  });
+
+  test('writes and reads back a full page using word addressing', async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const flash = new Uint8Array(256).fill(0xff);
+    let offset = 0;
+    const readable = new ReadableStream<Uint8Array>({ start(value) { controller = value; } });
+    // One write may carry several STK500 commands; answer each like the bootloader does.
+    const board = {
+      write(bytes: Uint8Array) {
+        for (let at = 0; at < bytes.length;) {
+          const length = bytes[at] === 0x55 ? 4 : bytes[at] === 0x64 ? 5 + (bytes[at + 1] << 8 | bytes[at + 2]) : bytes[at] === 0x74 ? 5 : bytes.length - at;
+          const command = bytes.slice(at, at + length);
+          at += length;
+          assert.equal(command.at(-1), 0x20);
+          let data: number[] = [];
+          switch (command[0]) {
+            case 0x75: data = [0x1e, 0x95, 0x0f]; break;
+            case 0x55: offset = (command[1] | command[2] << 8) * 2; break;
+            case 0x64: flash.set(command.slice(4, -1), offset); break;
+            case 0x74: data = Array.from({ length: command[2] }, (_, index) => flash[offset + index] ?? 0xff); break;
+          }
+          controller.enqueue(Uint8Array.of(0x14, ...data, 0x10));
+        }
+      },
+    };
+    const writable = new WritableStream<Uint8Array>(board);
+    const progress: number[] = [];
+    const port = { open: async () => {}, close: async () => {}, setSignals: async () => {}, readable, writable };
+    const binary = readHex(':0100000012ED\n:01008000344B\n:00000001FF');
+    await flashNano(port, binary, 57600, percent => progress.push(percent));
+    assert.deepEqual(flash, binary);
+    assert.equal(progress.at(-1), 100);
+    // The same board can then be read back for a backup. Streams were locked once, so give the port new ones.
+    const again = { ...port,
+      readable: new ReadableStream<Uint8Array>({ start(value) { controller = value; } }),
+      writable: new WritableStream<Uint8Array>(board) };
+    assert.deepEqual(await readNano(again, 57600, () => {}), binary);
+  });
+});

@@ -19,3 +19,5 @@ docs-images.md
 .env
 .env.*
 !.env.example
+
+/firmware/studio/

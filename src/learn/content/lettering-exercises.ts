@@ -2,7 +2,7 @@ import type { Step } from '../types';
 import { fill, quiz } from './builders';
 
 /** แบบฝึกสายโดรนแปรอักษร (ต่อท้ายการ์ดอ่านของแต่ละหน่วย) เฉลยอยู่ฝั่งเซิร์ฟเวอร์เท่านั้น */
-export const LETTERING_EXERCISES: Record<string, Step[]> = {
+export const dronelightshow_EXERCISES: Record<string, Step[]> = {
   'lt-start': [
     quiz('รุ่นของ Blender', 'งานโดรนแปรอักษรของชมรมใช้ Blender รุ่นไหน', 'รุ่น 4.5.x LTS', ['รุ่นล่าสุดเสมอ', 'รุ่น 2.8', 'รุ่นไหนก็ได้'], 1, ['blender'], 1, 'สไลด์และ add-on อ้างอิงรุ่น 4.5.x LTS ใช้รุ่นเดียวกันทั้งทีมเพื่อไม่ให้ไฟล์เพี้ยน'),
     quiz('ติดตั้ง add-on', 'ไฟล์ add-on ที่โหลดมาเป็น .zip ควรทำอย่างไร', 'ไม่ต้องแตกไฟล์ ใช้ Install from Disk เลือกไฟล์ .zip ตรงๆ', ['แตกไฟล์แล้วคัดลอกใส่โฟลเดอร์ Blender', 'เปลี่ยนนามสกุลเป็น .blend', 'ลากไฟล์ใส่ Outliner'], 0, ['blender'], 1, 'Edit → Preferences → Add-ons → Install from Disk แล้วติ๊กเปิดใช้งาน ถ้าแตกไฟล์ Blender จะหา add-on ไม่เจอ'),

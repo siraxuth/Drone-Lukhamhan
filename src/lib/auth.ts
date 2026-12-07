@@ -4,6 +4,7 @@ import { APIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { headers } from 'next/headers';
 import { db } from './db';
+import { getLocalStudioSession } from './local-studio-session';
 import { ALLOWED_DOMAIN, devPasswordLogin, googleConfigured, isAdminEmail, isAllowedEmail } from './school';
 
 export const auth = betterAuth({
@@ -38,6 +39,7 @@ export const auth = betterAuth({
     process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
     process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,
     ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000', 'http://localhost:3001']),
+    ...(process.env.DRONE_STUDIO_LOCAL === '1' ? ['http://localhost:3000'] : []),
   ].filter((o): o is string => !!o),
   user: {
     additionalFields: {
@@ -70,6 +72,9 @@ export const auth = betterAuth({
 });
 
 export async function getSession() {
+  if (process.env.DRONE_STUDIO_LOCAL === '1') {
+    return await getLocalStudioSession() as Awaited<ReturnType<typeof auth.api.getSession>>;
+  }
   return auth.api.getSession({ headers: await headers() });
 }
 

@@ -45,7 +45,7 @@ function useWordPoints(word: string) {
 const mix = (a: number[], b: number[], k: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
 
 /** S7 (39–47 วิ): จุดแสงรวมเป็นหัวใจ เปลี่ยนเป็นดาว แล้วเป็นคำว่าลือคำหาญ ตามด้วยภาพงานจริงใน Blender */
-export function S7Lettering() {
+export function S7dronelightshow() {
   const L = useLayout();
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();

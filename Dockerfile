@@ -39,7 +39,33 @@ ENV DATABASE_URL=postgresql://ci:ci@localhost/ci \
     BETTER_AUTH_URL=http://localhost:3000
 RUN bun run build
 
+# Toolchain for the authenticated Drone Studio firmware build endpoint.
+FROM node:22-alpine AS arduino
+ARG TARGETARCH
+RUN apk add --no-cache ca-certificates gcompat libstdc++
+ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) arch=64bit; sha=683cf2a6b8953e3d632e7e4512c36667839d2073349c4b6d312e4c67592359bd ;; \
+      arm64) arch=ARM64; sha=93159a5e27af6dab03bd3b5a441c86092d83c0422a5c17d0afc2ac21aee83612 ;; \
+      *) exit 1 ;; \
+    esac; \
+    archive="arduino-cli_1.4.1_Linux_${arch}.tar.gz"; \
+    wget -q -O "/tmp/$archive" "https://downloads.arduino.cc/arduino-cli/$archive"; \
+    printf '%s  %s\n' "$sha" "/tmp/$archive" | sha256sum -c -; \
+    tar -xzf "/tmp/$archive" -C /usr/local/bin arduino-cli; \
+    arduino-cli core update-index; \
+    arduino-cli core install arduino:avr@1.8.8; \
+    mkdir /tmp/StudioSmoke; \
+    printf '#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}\n' > /tmp/StudioSmoke/StudioSmoke.ino; \
+    arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old /tmp/StudioSmoke; \
+    rm -rf /opt/arduino/data/staging "/tmp/$archive" /tmp/StudioSmoke
+
 FROM node:22-alpine AS runner
+RUN apk add --no-cache gcompat libstdc++
+ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data
+COPY --from=arduino /usr/local/bin/arduino-cli /usr/local/bin/arduino-cli
+COPY --from=arduino --chown=node:node /opt/arduino /opt/arduino
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
