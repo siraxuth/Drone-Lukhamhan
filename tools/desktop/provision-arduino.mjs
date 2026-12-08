@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, w
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 const root = resolve('.desktop-resources/arduino');
 const cliVersion = '1.6.0';
@@ -17,7 +18,7 @@ const label = platformLabels[process.platform]?.[process.arch];
 if (!label) throw new Error(`Arduino CLI ${cliVersion} does not provide a binary for ${process.platform}/${process.arch}`);
 const suffix = process.platform === 'win32' ? '.zip' : '.tar.gz';
 const assetName = `arduino-cli_${cliVersion}_${label}${suffix}`;
-const expectedManifest = `${cliVersion}\n${avrVersion}\n${irremoteVersion}\n${process.platform}\n${process.arch}`;
+const expectedManifest = `${cliVersion}\n${avrVersion}\n${irremoteVersion}\n${process.platform}\n${process.arch}\nlibrary-index-v1`;
 if (existsSync(manifest) && readFileSync(manifest, 'utf8') === expectedManifest) {
   console.log(`Arduino toolchain already provisioned: CLI ${cliVersion}, AVR ${avrVersion}, IRremote ${irremoteVersion}.`);
   process.exit(0);
@@ -94,8 +95,10 @@ cli('lib', 'update-index');
 cli('lib', 'install', `IRremote@${irremoteVersion}`);
 cli('core', 'list');
 cli('lib', 'list');
-// Indexes and installer archives are only needed while provisioning; compiled
-// cores and libraries are self-contained in the package's data/user trees.
+// Keep a compressed library index outside the read-only Arduino data directory.
+// The desktop app expands it into writable user data on first launch.
+writeFileSync(join(root, 'library_index.json.gz'), gzipSync(readFileSync(join(data, 'library_index.json'))));
+copyFileSync(join(data, 'library_index.json.sig'), join(root, 'library_index.json.sig'));
 rmSync(join(data, 'library_index.json'), { force: true });
 rmSync(join(data, 'library_index.json.sig'), { force: true });
 rmSync(join(downloads, 'packages'), { recursive: true, force: true });

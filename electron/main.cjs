@@ -3,6 +3,7 @@ const { SerialPort } = require('serialport');
 const { spawn } = require('node:child_process');
 const { createServer } = require('node:net');
 const { randomUUID, randomBytes } = require('node:crypto');
+const { gunzipSync } = require('node:zlib');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -101,12 +102,41 @@ async function prepareArduinoToolchain(resourcesRoot, dataDirectory) {
   const executable = path.join(packaged, 'bin', process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli');
   try { await fsp.access(executable); } catch { throw new Error('ตัวติดตั้งไม่มี Arduino CLI ที่เตรียมไว้'); }
   const downloads = path.join(dataDirectory, 'arduino-downloads');
+  const writableData = path.join(dataDirectory, 'arduino-data');
   await fsp.mkdir(downloads, { recursive: true });
+  await fsp.mkdir(writableData, { recursive: true });
+  const packagesSource = path.join(packaged, 'data', 'packages');
+  const packagesLink = path.join(writableData, 'packages');
+  const existingPackages = await fsp.lstat(packagesLink).catch(() => null);
+  if (existingPackages?.isSymbolicLink()) {
+    const currentTarget = await fsp.realpath(packagesLink).catch(() => '');
+    const desiredTarget = await fsp.realpath(packagesSource).catch(() => '');
+    if (!desiredTarget) throw new Error('ตัวติดตั้งไม่มี Arduino cores และ libraries');
+    if (currentTarget !== desiredTarget) fs.rmSync(packagesLink, { recursive: true, force: true });
+  }
+  if (!fs.existsSync(packagesLink)) {
+    try { await fsp.access(packagesSource); } catch { throw new Error('ตัวติดตั้งไม่มี Arduino cores และ libraries'); }
+    fs.symlinkSync(packagesSource, packagesLink, process.platform === 'win32' ? 'junction' : 'dir');
+  }
+  const libraryIndex = path.join(writableData, 'library_index.json');
+  try {
+    await fsp.access(libraryIndex);
+  } catch {
+    const compressedIndex = path.join(packaged, 'library_index.json.gz');
+    try {
+      const compressed = await fsp.readFile(compressedIndex);
+      await fsp.writeFile(libraryIndex, gunzipSync(compressed));
+      const signature = path.join(packaged, 'library_index.json.sig');
+      if (fs.existsSync(signature)) await fsp.copyFile(signature, path.join(writableData, 'library_index.json.sig'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
   const configPath = path.join(dataDirectory, 'arduino-cli.yaml');
   const quote = value => JSON.stringify(value);
   await fsp.writeFile(configPath, [
     'directories:',
-    `  data: ${quote(path.join(packaged, 'data'))}`,
+    `  data: ${quote(writableData)}`,
     `  user: ${quote(path.join(packaged, 'user'))}`,
     `  downloads: ${quote(downloads)}`,
     '',
