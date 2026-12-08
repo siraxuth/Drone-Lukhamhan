@@ -339,13 +339,19 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     const serial = serialApi();
     setUsbSupported(Boolean(serial));
     if (serial) {
+      const showPortError = (error: unknown) => {
+        setPorts([]);
+        setPortIndex('');
+        setNotice(`อ่านรายการพอร์ตจากระบบไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+      };
       const refresh = () => {
         void serial.getPorts().then(found => {
           setPorts(found);
           setPortIndex(current => current && Number(current) < found.length ? current : found.length ? '0' : '');
-        }).catch(() => {});
+          setNotice(current => current.startsWith('อ่านรายการพอร์ตจากระบบไม่สำเร็จ:') ? '' : current);
+        }).catch(showPortError);
       };
-      void serial.getPorts().then(found => { setPorts(found); if (found.length) setPortIndex('0'); }).catch(() => {});
+      void serial.getPorts().then(found => { setPorts(found); if (found.length) setPortIndex('0'); }).catch(showPortError);
       serial.addEventListener('connect', refresh);
       serial.addEventListener('disconnect', refresh);
       window.addEventListener('focus', refresh);
