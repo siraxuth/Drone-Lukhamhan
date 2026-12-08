@@ -30,6 +30,9 @@ const config = {
     // The desktop download endpoint reads a large, locally-built release artifact.
     // Keep release packages out of the standalone app that contains this endpoint.
     '/api/studio/desktop-installer': ['./release/**/*'],
+    // Desktop bundles are generated inside the repository; never copy them back into
+    // Next's standalone tracing tree on a later build.
+    '/**': ['./src-tauri/**/*', './.tauri-resources/**/*', './.desktop-resources/**/*'],
   },
   async headers() {
     const security = [
