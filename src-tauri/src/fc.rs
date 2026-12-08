@@ -11,9 +11,10 @@ use tauri::{AppHandle, Emitter};
 use tokio::{process::Command, sync::Mutex, time::timeout};
 use uuid::Uuid;
 
-const PILOT_MD5: &str = "0939df3168f03e440859714e3f9b3527";
+const PILOT_MD5_STOCK: &str = "0939df3168f03e440859714e3f9b3527";
+const PILOT_MD5_LOW_ALT: &str = "f346c7878b11d1c4717f1441d27b1f40";
 const STOCK_HASH: &str = "2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e";
-const STUDIO_HASH_PREFIX: &str = "91bd6ba4207339db";
+const STUDIO_HASH_PREFIXES: [&str; 2] = ["91bd6ba4207339db", "1aca4e43a8959282"];
 const STAGE: &str = "/tmp/studio-fc";
 
 #[derive(Clone)]
@@ -40,6 +41,7 @@ pub struct FcFlashResult {
 #[derive(Serialize)]
 pub struct FcLowAltResult {
     pub state: String,
+    pub persistent: bool,
 }
 
 impl FcManager {
@@ -199,7 +201,7 @@ impl FcManager {
         if !["check", "patch", "restore"].contains(&action) {
             return Err("คำสั่งไม่ถูกต้อง".into());
         }
-        let serial = self.connect().await?;
+        let (serial, persistent) = self.connect().await?;
         let patcher = self.assets.join("lowalt");
         self.adb(
             &[
@@ -248,10 +250,11 @@ impl FcManager {
         }
         Ok(FcLowAltResult {
             state: state.to_owned(),
+            persistent,
         })
     }
 
-    async fn connect(&self) -> Result<String, String> {
+    async fn connect(&self) -> Result<(String, bool), String> {
         let devices = self.adb(&["devices"], 30).await?;
         let connected: Vec<String> = devices
             .lines()
@@ -274,14 +277,16 @@ impl FcManager {
         let md5 = self
             .adb(&["-s", &serial, "shell", "md5sum /img_app/pilot/pilot"], 30)
             .await?;
-        if !md5.starts_with(PILOT_MD5) {
+        let pilot_md5 = md5.split_whitespace().next().unwrap_or_default();
+        let persistent = pilot_md5 == PILOT_MD5_LOW_ALT;
+        if pilot_md5 != PILOT_MD5_STOCK && !persistent {
             return Err("โปรแกรมบินบนลำนี้เป็นคนละรุ่น · ไม่เขียนเฟิร์มแวร์".into());
         }
-        Ok(serial)
+        Ok((serial, persistent))
     }
 
     async fn inspect(&self) -> Result<(String, Vec<u8>, Option<String>), String> {
-        let serial = self.connect().await?;
+        let (serial, _) = self.connect().await?;
         let cmdline = self
             .adb(&["-s", &serial, "shell", "cat /proc/cmdline"], 30)
             .await?;
@@ -383,7 +388,10 @@ fn identify(image: &[u8]) -> Option<&'static str> {
     let digest = format!("{:x}", Sha256::digest(image));
     if digest == STOCK_HASH {
         Some("stock")
-    } else if digest.starts_with(STUDIO_HASH_PREFIX) {
+    } else if STUDIO_HASH_PREFIXES
+        .iter()
+        .any(|prefix| digest.starts_with(prefix))
+    {
         Some("studio")
     } else {
         None

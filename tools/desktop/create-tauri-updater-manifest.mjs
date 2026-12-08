@@ -6,7 +6,7 @@ if (!version) throw new Error('Usage: node create-tauri-updater-manifest.mjs <di
 
 const platforms = {};
 for (const name of readdirSync(directory)) {
-  const match = name.match(/^drone-studio-tauri-(linux-x86_64|windows-x86_64|darwin-x86_64|darwin-aarch64)\.(?:tar\.gz|nsis\.zip)$/);
+  const match = name.match(/^drone-studio-tauri-(linux-x86_64|windows-x86_64|darwin-x86_64|darwin-aarch64)\.(?:tar\.gz|nsis\.zip|exe)$/);
   if (!match) continue;
   const signature = readFileSync(join(directory, `${name}.sig`), 'utf8').trim();
   if (!signature) throw new Error(`Empty updater signature: ${name}.sig`);

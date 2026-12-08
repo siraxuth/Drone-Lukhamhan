@@ -12,6 +12,16 @@
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-08
+
+### เพิ่ม
+- ฝังขีดความสูงขั้นต่ำ 25 ซม. ใน Studio firmware ของ FC และตรวจสถานะถาวรได้หลังรีบูต
+- แสดง ghost suggestion ต่อท้ายตำแหน่งพิมพ์ และกด Tab เพื่อรับคำแนะนำ C++ ได้ทันที
+- แสดงคีย์ลัดย้าย/คัดลอกบรรทัดและเลือกคำซ้ำในแถบ Code
+
+### แก้
+- แอปเดสก์ท็อปรู้จัก Studio FC image รุ่นที่ฝังค่าบินต่ำ และยังตรวจ/สำรอง/คืนค่า FC ได้
+
 ## [1.11.0] - 2026-12-08
 
 ### เพิ่ม
@@ -682,7 +692,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.7...v1.10.0
 [1.9.1]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.0...v1.9.1

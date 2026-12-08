@@ -59,7 +59,7 @@ type NativeSerialBridge = {
   onError(id: string, listener: (message: string) => void): () => void;
   getUpdateState(): Promise<DesktopUpdateState>;
   fcStatus?(): Promise<{ serial: string; state: 'stock' | 'studio' | null }>;
-  fcLowAlt?(action: 'check' | 'patch' | 'restore'): Promise<{ state: 'low' | 'stock' | 'partial' }>;
+  fcLowAlt?(action: 'check' | 'patch' | 'restore'): Promise<{ state: 'low' | 'stock' | 'partial'; persistent: boolean }>;
   fcFlash?(action: 'install' | 'restore'): Promise<{ state: 'stock' | 'studio'; changed: boolean; backup?: string }>;
   onFcProgress?(listener: (state: { percent: number; step: string }) => void): () => void;
   checkForUpdates(): Promise<DesktopUpdateState>;

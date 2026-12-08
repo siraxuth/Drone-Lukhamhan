@@ -17,9 +17,11 @@ function walk(directory) {
 walk(bundleRoot);
 
 const updaterPattern = platform === 'linux' ? /\.AppImage\.tar\.gz$/i
-  : platform === 'windows' ? /\.nsis\.zip$/i
+  : platform === 'windows' ? /\.(?:nsis\.zip|exe)$/i
     : /\.app\.tar\.gz$/i;
-const updater = files.find(path => updaterPattern.test(path));
+const updater = platform === 'windows'
+  ? files.find(path => /\.nsis\.zip$/i.test(path)) ?? files.find(path => /\.exe$/i.test(path))
+  : files.find(path => updaterPattern.test(path));
 
 mkdirSync(output, { recursive: true });
 
@@ -38,7 +40,7 @@ if (!updater || !files.includes(`${updater}.sig`)) {
   throw new Error(`Signed Tauri update bundle missing for ${platform}: ${updater ?? 'no archive found'}`);
 }
 
-const suffix = platform === 'windows' ? 'nsis.zip' : 'tar.gz';
+const suffix = platform === 'windows' ? (updater.toLowerCase().endsWith('.nsis.zip') ? 'nsis.zip' : 'exe') : 'tar.gz';
 const signedName = `drone-studio-tauri-${target}.${suffix}`;
 copyFileSync(updater, join(output, signedName));
 copyFileSync(`${updater}.sig`, join(output, `${signedName}.sig`));

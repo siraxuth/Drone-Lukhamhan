@@ -7,14 +7,16 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
-const PILOT_MD5 = '0939df3168f03e440859714e3f9b3527';
+const PILOT_MD5S = new Set(['0939df3168f03e440859714e3f9b3527', 'f346c7878b11d1c4717f1441d27b1f40']);
+const LOW_ALT_PILOT_MD5 = 'f346c7878b11d1c4717f1441d27b1f40';
 const IMAGES = {
   stock: '2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e',
-  studio: '91bd6ba4207339db',
+  studio: ['91bd6ba4207339db', '1aca4e43a8959282'],
 };
 const STAGE = '/tmp/studio-fc';
 const sha256 = data => createHash('sha256').update(data).digest('hex');
-const identify = (data, known = IMAGES) => Object.keys(known).find(name => sha256(data).startsWith(known[name])) ?? null;
+const identify = (data, known = IMAGES) => Object.entries(known).find(([, prefixes]) =>
+  (Array.isArray(prefixes) ? prefixes : [prefixes]).some(prefix => sha256(data).startsWith(prefix)))?.[0] ?? null;
 
 const imageKey = stock => createHash('sha256').update('lukhamhan-fc-image-v1').update(stock).digest();
 function sealImage(image, stock) {
@@ -48,8 +50,9 @@ function createFc({ adb = runAdb, images = path.join(__dirname, 'fc'), backups, 
     if (devices.length !== 1) throw new Error(devices.length ? 'พบอุปกรณ์ ADB หลายตัว · เหลือไว้เฉพาะโดรนลำเดียว' : 'ไม่พบ Flight Controller · เสียบสาย USB ของ FC และเปิดแบตโดรน');
     const serial = devices[0];
     const on = (args, timeout) => adb(['-s', serial, ...args], timeout);
-    if (!(await on(['shell', 'md5sum /img_app/pilot/pilot'])).startsWith(PILOT_MD5)) throw new Error('โปรแกรมบินบนลำนี้เป็นคนละรุ่น · ไม่เขียนเฟิร์มแวร์');
-    return { serial, on };
+    const pilotMd5 = (await on(['shell', 'md5sum /img_app/pilot/pilot'])).trim().split(/\s+/)[0];
+    if (!PILOT_MD5S.has(pilotMd5)) throw new Error('โปรแกรมบินบนลำนี้เป็นคนละรุ่น · ไม่เขียนเฟิร์มแวร์');
+    return { serial, on, pilotMd5 };
   }
 
   async function inspect() {
@@ -148,7 +151,7 @@ function createFc({ adb = runAdb, images = path.join(__dirname, 'fc'), backups, 
   // Flying below 50 cm: patches the running flight program in memory. A reboot undoes it.
   const lowAlt = action => exclusive(async () => {
     if (!['check', 'patch', 'restore'].includes(action)) throw new Error('คำสั่งไม่ถูกต้อง');
-    const { on } = await connect();
+    const { on, pilotMd5 } = await connect();
     await on(['push', path.join(images, 'lowalt'), '/tmp/studio-lowalt']);
     const run = async argument => on(['shell', `chmod 700 /tmp/studio-lowalt; /tmp/studio-lowalt $(pidof pilot) ${argument} </dev/null`]);
     if (action !== 'check') {
@@ -157,7 +160,7 @@ function createFc({ adb = runAdb, images = path.join(__dirname, 'fc'), backups, 
     }
     const state = /STATE (low|stock|partial)/.exec(await run('check'))?.[1];
     if (!state) throw new Error('อ่านสถานะจาก FC ไม่ได้');
-    return { state };
+    return { state, persistent: pilotMd5 === LOW_ALT_PILOT_MD5 };
   });
 
   return { status, flash, lowAlt };

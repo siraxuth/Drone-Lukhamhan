@@ -65,9 +65,12 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
 
   const lowAlt = (action: 'check' | 'patch' | 'restore') => fc(async () => {
     setMessage('กำลังคุยกับ Flight Controller…');
-    const { state } = await window.droneStudioDesktop!.fcLowAlt!(action);
-    return state === 'low' ? 'ตอนนี้ FC ยอมบินต่ำได้ถึง 25 ซม. · รีบูตหรือถอดแบตแล้วกลับเป็นค่าเดิม ต้องกดใหม่'
-      : state === 'stock' ? 'ตอนนี้ FC ใช้ค่าเดิม: ต่ำสุด 50 ซม.' : 'แพตช์ค้างครึ่งเดียว · ถอดแบตแล้วเปิดใหม่';
+    const { state, persistent } = await window.droneStudioDesktop!.fcLowAlt!(action);
+    if (state === 'low') return persistent
+      ? 'FC บันทึกขีดต่ำสุด 25 ซม. ไว้ในเฟิร์มแวร์แล้ว · ค่านี้อยู่หลังรีบูต'
+      : 'ตอนนี้ FC ยอมบินต่ำได้ถึง 25 ซม. · เป็นค่าใน RAM รีบูตแล้วกลับเป็นค่าเดิม';
+    if (state === 'stock' && persistent) return 'RAM กลับไปใช้ขั้นต่ำ 50 ซม. ชั่วคราว · เฟิร์มแวร์ยังบันทึก 25 ซม. และจะกลับมาใช้หลังรีบูต';
+    return state === 'stock' ? 'ตอนนี้ FC ใช้ค่าเดิม: ต่ำสุด 50 ซม.' : 'แพตช์ค้างครึ่งเดียว · ถอดแบตแล้วเปิดใหม่';
   });
 
   const backupNano = () => run(async selected => {
@@ -133,7 +136,7 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
           <Button type="button" variant="outline" size="sm" onClick={() => setConfirmFc(null)}>ยกเลิก</Button>
         </div>}
         <h4 className="mt-2 font-semibold">บินต่ำกว่า 50 ซม.</h4>
-        <p className="text-xs text-muted-foreground">แก้ค่าในหน่วยความจำของ FC สองจุด (ขั้นต่ำความสูง และความสูงที่ใช้คิดความเร็วจากกล้อง) · ไม่เขียนแฟลช รีบูตแล้วหาย · ต้องกดตอนโดรนจอดอยู่ · <b>ยังไม่ได้ทดสอบบินจริง</b></p>
+        <p className="text-xs text-muted-foreground">Studio firmware รุ่นนี้บันทึกขั้นต่ำ 25 ซม. ไว้ใน FC และคงอยู่หลังรีบูต · “เปิดบินต่ำ” ใช้แพตช์ RAM กับ FC รุ่นเดิมชั่วคราว · ต้องทำตอนโดรนจอดนิ่งและถอดใบพัด</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void lowAlt('check')}>ตรวจ</Button>
           <Button type="button" disabled={busy} onClick={() => void lowAlt('patch')}>เปิดบินต่ำ</Button>

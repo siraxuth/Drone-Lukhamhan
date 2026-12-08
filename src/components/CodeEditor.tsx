@@ -224,6 +224,17 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     setSel(0);
   };
 
+  const ghost = (() => {
+    const selected = sugg[sel];
+    if (!selected) return '';
+    const insertion = selected.cmd.insert.replace(/\[\[(.*?)\]\]/g, '$1');
+    const index = insertion.toLowerCase().indexOf(selected.word.toLowerCase());
+    if (index < 0 || insertion.includes('\n')) return '';
+    const matched = insertion.slice(index, index + selected.word.length);
+    if (matched.toLowerCase() !== selected.word.toLowerCase()) return '';
+    return insertion.slice(index + selected.word.length);
+  })();
+
   /** Esc ครั้งเดียวปล่อยกับดัก Tab: กด Tab ต่อไปจะย้ายโฟกัสออกจากช่องโค้ด (เพื่อผู้ใช้คีย์บอร์ด) */
   const escaped = useRef(false);
   const IND = '  ';
@@ -555,6 +566,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
             onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })}
             className={`absolute inset-0 size-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-transparent caret-foreground outline-none selection:bg-brand-blue/25`}
           />
+          {ghost && sugg.length > 0 && cursorVisible && <span aria-hidden data-ghost-suggestion className={`pointer-events-none absolute z-10 whitespace-pre font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-muted-foreground/55`} style={{ left: 12 + caret.col * 8.4 - scroll.left, top: 12 + caret.line * LINE - scroll.top }}>{ghost}</span>}
           {ruler.map(position => <span key={position} aria-hidden className="pointer-events-none absolute right-0 z-10 h-0.5 w-2 bg-orange-500" style={{ top: `calc(${position * 100}% - ${position * 2}px)` }} />)}
           {info && !sugg.length && <div role="tooltip" data-symbol-card className="pointer-events-none absolute z-30 w-[min(27rem,92%)] rounded-xl border border-line bg-popover p-3 text-left text-popover-foreground shadow-xl" style={{ left: info.x, ...(info.above ? { bottom: info.y } : { top: info.y }) }}>
             <div className="flex items-baseline justify-between gap-3"><b className="break-all font-mono text-sm">{info.data.name}</b><span className="shrink-0 text-xs text-muted-foreground">{info.data.kind}</span></div>
