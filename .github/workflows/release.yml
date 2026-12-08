@@ -187,6 +187,7 @@ jobs:
         run: bunx tauri build --config src-tauri/tauri.conf.json
         env:
           APPIMAGE_EXTRACT_AND_RUN: ${{ matrix.platform == 'linux' && '1' || '' }}
+          NO_STRIP: ${{ matrix.platform == 'linux' && 'true' || '' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
       - name: Prepare update archive and platform installers
