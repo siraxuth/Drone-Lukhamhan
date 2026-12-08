@@ -12,6 +12,12 @@
 
 ## [Unreleased]
 
+## [1.13.4] - 2026-12-09
+
+### แก้
+- ติดตามสถานะคำสั่งเคลื่อนแนวราบและหยุดซ้ำเมื่อเข้า poshold
+- ให้ `setHeight()` เบรกด้วยคำสั่งล็อกตำแหน่งเฉพาะตอนยังมีคำสั่งบินแนวราบค้างอยู่ ป้องกันการล็อกซ้ำระหว่างลดระดับ
+
 ## [1.13.3] - 2026-12-09
 
 ### แก้
@@ -721,7 +727,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.3...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.4...HEAD
+[1.13.4]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.3...v1.13.4
 [1.13.3]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.2...v1.13.3
 [1.13.2]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.1...v1.13.2
 [1.13.1]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.0...v1.13.1
