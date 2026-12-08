@@ -20,7 +20,7 @@
     "active": true,
     "targets": "all",
     "createUpdaterArtifacts": true,
-    "icon": ["../src/app/icon.png"],
+    "icon": ["../src/app/icon.png", "icons/icon.ico"],
     "resources": {
       "../.next/standalone/": "webapp/",
       "../.tauri-resources/node/": "node/",
