@@ -12,6 +12,12 @@
 
 ## [Unreleased]
 
+## [1.13.2] - 2026-12-09
+
+### แก้
+- รีเซ็ตสถานะ mission และเป้าความสูงของ Nano เมื่อ FC แจ้งว่ากู้คืนจากการพลิกและรีโมตกลับตำแหน่งกลางแล้ว
+- ล้างค่าเป้าความสูงเมื่อเริ่ม takeoff ใหม่หรือคาลิเบรตขณะอยู่บนพื้น
+
 ## [1.13.1] - 2026-12-09
 
 ### แก้
@@ -709,7 +715,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.1...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.2...HEAD
+[1.13.2]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.1...v1.13.2
 [1.13.1]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.11.0...v1.12.0
