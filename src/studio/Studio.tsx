@@ -4,6 +4,7 @@ import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Down
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CodeEditor } from '@/components/CodeEditor';
+import './tauri-bridge';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { Cmd } from '@/flight/commands';

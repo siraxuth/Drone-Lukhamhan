@@ -15,6 +15,8 @@
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "desktop:dev": "electron .",
+    "desktop:rust:dev": "bunx tauri dev --config src-tauri/tauri.conf.json",
+    "desktop:rust:build": "bun run desktop:build && bunx tauri build --config src-tauri/tauri.conf.json",
     "desktop:build": "bun tools/desktop/build.mjs",
     "desktop:dir": "bun run desktop:build && electron-builder --dir",
     "desktop:linux": "bun run desktop:build && electron-builder --linux AppImage --publish never && bun tools/desktop/package-app-tar-xz.mjs",
@@ -23,6 +25,7 @@
     "desktop:macos": "bun run desktop:build && electron-builder --mac dmg zip --publish never"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "@types/canvas-confetti": "^1.9.0",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.6.5",

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lukhamhan Drone Studio Rust",
+  "version": "1.10.0",
+  "identifier": "org.lukhamhan.drone-studio.rust",
+  "build": {
+    "devUrl": "http://127.0.0.1:3100/studio",
+    "beforeDevCommand": "node tools/desktop/tauri-dev.mjs",
+    "frontendDist": "webview"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null,
+      "capabilities": ["default"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["../src/app/icon.png"],
+    "resources": {
+      "../.next/standalone/": "webapp/",
+      "../.tauri-resources/node/": "node/",
+      "../.desktop-resources/arduino/": "drone-studio-resources/arduino/",
+      "../.desktop-resources/firmware/": "drone-studio-resources/firmware/",
+      "../.desktop-resources/icon.png": "drone-studio-resources/icon.png"
+    },
+    "category": "Education",
+    "shortDescription": "Lukhamhan Drone Studio"
+  },
+  "plugins": {}
+}

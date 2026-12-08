@@ -11,7 +11,7 @@ const config = {
   allowedDevOrigins: Object.values(networkInterfaces()).flatMap(addresses =>
     (addresses ?? []).filter(address => address.family === 'IPv4' && !address.internal &&
       /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address.address) &&
-      address.netmask !== '255.255.255.255').map(address => address.address)),
+      address.netmask !== '255.255.255.255').map(address => address.address)).concat('127.0.0.1'),
   // Docker (Dockerfile) ตั้ง BUILD_STANDALONE=1 เพื่อได้โฟลเดอร์รันเดี่ยว · บน Vercel ไม่ตั้ง ไม่มีผล
   output: process.env.BUILD_STANDALONE ? 'standalone' : undefined,
   // ใส่ CSS ลงใน HTML เลย ไม่ต้องรอโหลดไฟล์ .css ก่อนวาดหน้า (ตัด render-blocking 60 KB)
