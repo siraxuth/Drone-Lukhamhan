@@ -19,12 +19,25 @@ walk(bundleRoot);
 const updaterPattern = platform === 'linux' ? /\.AppImage\.tar\.gz$/i
   : platform === 'windows' ? /\.nsis\.zip$/i
     : /\.app\.tar\.gz$/i;
-const updater = files.find(path => updaterPattern.test(path) && basename(path).includes(`_${version}_`));
+const updater = files.find(path => updaterPattern.test(path));
+
+mkdirSync(output, { recursive: true });
+
+// Linux AppImage bundling currently fails in GitHub Actions' linuxdeploy stage.
+// The Linux release still includes the Electron AppImage updater; Tauri Linux
+// packages ship as deb/rpm and use no Tauri-specific updater archive.
+if (platform === 'linux' && !updater) {
+  const installers = files.filter(path => basename(path).includes(`_${version}_`) && /\.(deb|rpm)$/i.test(path));
+  if (!installers.length) throw new Error('Tauri Linux .deb/.rpm installer missing');
+  for (const path of installers) copyFileSync(path, join(output, basename(path)));
+  console.log(`Prepared ${target} .deb/.rpm installers (Linux updates use Electron metadata).`);
+  process.exit(0);
+}
+
 if (!updater || !files.includes(`${updater}.sig`)) {
   throw new Error(`Signed Tauri update bundle missing for ${platform}: ${updater ?? 'no archive found'}`);
 }
 
-mkdirSync(output, { recursive: true });
 const suffix = platform === 'windows' ? 'nsis.zip' : 'tar.gz';
 const signedName = `drone-studio-tauri-${target}.${suffix}`;
 copyFileSync(updater, join(output, signedName));

@@ -16,7 +16,9 @@ for (const name of readdirSync(directory)) {
   };
 }
 
-for (const target of ['linux-x86_64', 'windows-x86_64', 'darwin-x86_64', 'darwin-aarch64']) {
+// Linux Tauri builds ship deb/rpm installers. The Linux desktop updater is
+// provided by the Electron AppImage metadata (latest-linux.yml).
+for (const target of ['windows-x86_64', 'darwin-x86_64', 'darwin-aarch64']) {
   if (!platforms[target]) throw new Error(`Missing signed updater artifact for ${target}`);
 }
 
