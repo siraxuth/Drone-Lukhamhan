@@ -42,6 +42,9 @@ video/out/
 /release/
 .desktop-resources/
 .desktop-cache/
+.tauri-resources/
+/src-tauri/target/
+/src-tauri/gen/schemas/
 
 # Flight controller images from the drone vendor: never commit
 electron/fc/*.bin

@@ -6,6 +6,7 @@ import { OG_IMAGE, SITE } from '@/lib/site';
 import { JsonLd } from '@/components/JsonLd';
 import { siteSchema } from '@/lib/schema';
 import Script from 'next/script';
+import { TauriDesktopRuntime } from '@/studio/TauriDesktopRuntime';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Script id="restore-model-seen" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('model-seen-v1'))document.documentElement.dataset.modelSeen='1'}catch(e){}" }} />
         <JsonLd data={siteSchema()} />
         <RootProvider theme={{ attribute: 'class', defaultTheme: 'system', enableSystem: true }}>
+          <TauriDesktopRuntime />
           {children}
         </RootProvider>
       </body>

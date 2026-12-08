@@ -12,6 +12,16 @@
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-08
+
+### เพิ่ม
+- แอปเดสก์ท็อป Tauri/Rust พร้อมเมนูถาดระบบ การเชื่อมต่อพอร์ตอนุกรม เปิด/บันทึกโปรเจกต์ และตรวจอัปเดตที่ลงลายเซ็นก่อนติดตั้ง
+- คำสั่ง Flight Controller สำหรับตรวจรุ่น สำรองข้อมูล ติดตั้ง/คืนค่าไฟล์ และตรวจงาน low-alt ผ่าน ADB
+- แพ็กเกจอัปเดต Tauri สำหรับ Linux, Windows และ macOS ใน workflow ออกรุ่น
+
+### แก้
+- เตรียม Prisma runtime, Arduino CLI/core/library และไฟล์ Studio/FC ให้พร้อมในชุดติดตั้งเดสก์ท็อป
+
 ## [1.10.0] - 2026-12-08
 
 ### เพิ่ม
@@ -672,7 +682,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.7...v1.10.0
 [1.9.1]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.8.1...v1.9.0

@@ -1,9 +1,10 @@
 'use client';
 
 import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CodeEditor } from '@/components/CodeEditor';
+import './tauri-bridge';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { Cmd } from '@/flight/commands';
@@ -338,13 +339,19 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     const serial = serialApi();
     setUsbSupported(Boolean(serial));
     if (serial) {
+      const showPortError = (error: unknown) => {
+        setPorts([]);
+        setPortIndex('');
+        setNotice(`อ่านรายการพอร์ตจากระบบไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+      };
       const refresh = () => {
         void serial.getPorts().then(found => {
           setPorts(found);
           setPortIndex(current => current && Number(current) < found.length ? current : found.length ? '0' : '');
-        }).catch(() => {});
+          setNotice(current => current.startsWith('อ่านรายการพอร์ตจากระบบไม่สำเร็จ:') ? '' : current);
+        }).catch(showPortError);
       };
-      void serial.getPorts().then(found => { setPorts(found); if (found.length) setPortIndex('0'); }).catch(() => {});
+      void serial.getPorts().then(found => { setPorts(found); if (found.length) setPortIndex('0'); }).catch(showPortError);
       serial.addEventListener('connect', refresh);
       serial.addEventListener('disconnect', refresh);
       window.addEventListener('focus', refresh);
@@ -371,19 +378,23 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(storage, JSON.stringify({ source, config, model, mode, servoTune }));
-      localStorage.setItem(`${storage}:blocks`, JSON.stringify(blockDraft));
-    }
-    catch { /* The current tab still holds the draft. */ }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(storage, JSON.stringify({ source, config, model, mode, servoTune }));
+        localStorage.setItem(`${storage}:blocks`, JSON.stringify(blockDraft));
+      }
+      catch { /* The current tab still holds the draft. */ }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [ready, storage, source, config, model, mode, servoTune, blockDraft]);
 
+  const parseSource = useDeferredValue(source);
   const parsed = useMemo(() => {
-    try { return { missions: parseProgram(source), error: '' }; }
+    try { return { missions: parseProgram(parseSource), error: '' }; }
     catch (error) { return { missions: [], error: String((error as Error).message) }; }
-  }, [source]);
+  }, [parseSource]);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || parseSource !== source) return;
     if (restoredBlockDraft.current) {
       restoredBlockDraft.current = false;
       return;
@@ -395,7 +406,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     blockGeneratedSource.current = null;
     if (parsed.error) return;
     setBlockDraft(current => JSON.stringify(current) === JSON.stringify(parsed.missions) ? current : parsed.missions);
-  }, [ready, source, parsed]);
+  }, [ready, source, parseSource, parsed]);
   const configError = useMemo(() => {
     try { readConfig(config); return ''; } catch (error) { return (error as Error).message; }
   }, [config]);
