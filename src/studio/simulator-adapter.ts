@@ -10,7 +10,7 @@ const commandForSimulator = (step: Step): string | null => {
     case 'calibration': return 'drone.calibration();';
     case 'calibrateAndDelay': return `drone.calibrate_and_delay(${a});`;
     case 'wait': return `drone.delay(${a});`;
-    case 'beep': return `drone.delay(${(a || 1) * 300});`;
+    case 'beep': return `drone.beep(${a || 1});`;
     case 'settle': return `drone.settle(${a || 220});`;
     case 'posHold': return 'drone.poshold();';
     case 'fw': case 'bw': case 'ml': case 'mr': return `drone.${step.name}(${a});`;

@@ -416,6 +416,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       setHoldKey((k) => k + 1); setHolding(true);
       later(() => setHolding(false), (e.dur ?? 1200) / sp);
     }
+    else if (e.kind === 'beep') a?.sfx('beep', e.n ?? 1);
     else if (e.kind === 'servo') {
       setGatePositions(e.gatePositions ?? {});
     }

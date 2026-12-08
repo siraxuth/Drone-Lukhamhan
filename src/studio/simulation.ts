@@ -141,6 +141,9 @@ export function simulateStudio(steps: Step[], config: StudioConfig, model: Model
       case 'calibrateAndDelay':
         advance(a);
         break;
+      case 'beep':
+        advance((a || 1) * 300);
+        break;
       case 'settle':
         direction(7, 2); advance(a ?? 220);
         break;

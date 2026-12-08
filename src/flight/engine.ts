@@ -95,7 +95,7 @@ export type FlightConfig = {
 
 /** rpm = รอบใบพัด 0–1 (ช่วงสตาร์ทหมุนจากช้าไปเร็วตาม delay หลัง takeOff) */
 export type Frame = { t: number; x: number; y: number; z: number; yaw: number; rpm?: number; pitch?: number; roll?: number };
-export type EventKind = "info" | "warn" | "error" | "drop" | "pop" | "shot" | "shot_b" | "land" | "takeoff" | "hold" | "servo";
+export type EventKind = "info" | "warn" | "error" | "drop" | "pop" | "shot" | "shot_b" | "land" | "takeoff" | "hold" | "servo" | "beep";
 export type SimEvent = {
     t: number;
     kind: EventKind;
@@ -890,6 +890,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     timedOut = true;
                     ev({ kind: "warn", text: "หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน" });
                 }
+                break;
+            }
+            case "beep": {
+                const count = Math.max(1, Math.min(10, Math.round(a ?? 1)));
+                const duration = count * 300;
+                ev({ kind: "beep", line: c.line, n: count, dur: duration, text: `บี๊บ ${count} ครั้ง` });
+                travel(0, 0, 0, 0, duration, c.line);
                 break;
             }
             case "radiocodestart": {
