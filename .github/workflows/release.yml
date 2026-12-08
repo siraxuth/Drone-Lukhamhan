@@ -142,7 +142,9 @@ jobs:
           if-no-files-found: error
 
   tauri-packages:
-    needs: release
+    # Let Electron desktop jobs release their macOS runners before starting
+    # the Tauri matrix, so Apple Silicon is not cancelled while queued.
+    needs: [release, desktop-packages]
     env:
       GH_TOKEN: ${{ github.token }}
     strategy:
