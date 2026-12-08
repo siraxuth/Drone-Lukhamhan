@@ -21,12 +21,37 @@ const CPP_SUGGESTIONS: Cmd[] = [
 ];
 
 /** ไฮไลต์: คอมเมนต์ · ชื่อคำสั่งที่รู้จัก (น้ำเงิน) · ชื่อที่ไม่รู้จัก (ขีดเส้นแดง) · ตัวเลข · เครื่องหมาย */
-export function highlightCode(code: string, extraCommands: readonly Cmd[] = [], language: 'mission' | 'cpp' = 'mission') {
+function continueBlockComment(line: string, active: boolean) {
+  let quote = '';
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quote) {
+      if (char === '\\') i++;
+      else if (char === quote) quote = '';
+      continue;
+    }
+    if (!active && (char === '"' || char === "'")) { quote = char; continue; }
+    if (!active && char === '/' && line[i + 1] === '/') break;
+    if (!active && char === '/' && line[i + 1] === '*') { active = true; i++; }
+    else if (active && char === '*' && line[i + 1] === '/') { active = false; i++; }
+  }
+  return active;
+}
+
+export function highlightCode(code: string, extraCommands: readonly Cmd[] = [], language: 'mission' | 'cpp' = 'mission', firstLine = 0, afterLine = Number.MAX_SAFE_INTEGER) {
   // ชื่อฟังก์ชันที่ผู้ใช้เขียนเอง (void ชื่อ()) ไม่ต้องขีดเส้นแดง
   const extraNames = new Set(extraCommands.map(command => canon(command.name)));
   const defined = new Set([...code.matchAll(/\bvoid\s+(\w+)/g)].map((m) => m[1]));
   let blockComment = false;
-  return code.split('\n').map((line, i) => {
+  const sourceLines = code.split('\n');
+  const lastLine = Math.min(sourceLines.length, afterLine);
+  const visible: React.ReactNode[] = [];
+  for (let i = 0; i < lastLine; i++) {
+    const line = sourceLines[i];
+    if (i < firstLine) {
+      blockComment = continueBlockComment(line, blockComment);
+      continue;
+    }
     const out: React.ReactNode[] = [];
     const re = /\/\*|\*\/|\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|^\s*#\s*[A-Za-z_]\w*.*|\b\d+(?:\.\d+)?\b|[A-Za-z_]\w*|[^\s]|\s+/g;
     let m: RegExpExecArray | null, k = 0;
@@ -50,8 +75,13 @@ export function highlightCode(code: string, extraCommands: readonly Cmd[] = [], 
       } else if (/^[(){}\[\].,;:+*/%<>=!&|?-]+$/.test(token)) out.push(<span key={k++} className="text-zinc-500 dark:text-zinc-400">{token}</span>);
       else out.push(<span key={k++}>{token}</span>);
     }
-    return <div key={i} className="min-h-6">{out.length ? out : '​'}</div>;
-  });
+    visible.push(<div key={i} className="h-6">{out.length ? out : '​'}</div>);
+  }
+  return [
+    <div key="top-spacer" aria-hidden style={{ height: firstLine * LINE }} />,
+    ...visible,
+    <div key="bottom-spacer" aria-hidden style={{ height: Math.max(0, sourceLines.length - lastLine) * LINE }} />,
+  ];
 }
 
 export type HoverInfo = { name: string; kind: string; type: string; typeNote?: string; value?: string; note?: string; decl: string; doc?: string; where: string };
@@ -96,6 +126,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     };
   }, []);
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
+  const lineCount = value.split('\n').length;
   const [sugg, setSugg] = useState<Sugg[]>([]);
   const [hoverTip, setHoverTip] = useState<{ cmd: Cmd; x: number; y: number } | null>(null);
   const [sel, setSel] = useState(0);
@@ -113,7 +144,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
   }, [sel, sugg]);
   const copiedLine = useRef<string | null>(null);
 
-  const lines = useMemo(() => value.split('\n').length, [value]);
+  const lines = lineCount;
   const markLayer = useRef<HTMLDivElement>(null);
   const markNodes = useMemo(() => {
     if (!marks?.length) return null;
@@ -153,7 +184,9 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     });
     return () => cancelAnimationFrame(frame);
   }, [reveal?.nonce]);
-  const html = useMemo(() => highlightCode(value, commands, language), [value, commands, language]);
+  const virtualStart = Math.max(0, Math.floor(scroll.top / LINE) - 24);
+  const virtualEnd = Math.min(lines, Math.ceil((scroll.top + (ta.current?.clientHeight ?? rows * LINE)) / LINE) + 24);
+  const html = useMemo(() => highlightCode(value, commands, language, virtualStart, virtualEnd), [value, commands, language, virtualStart, virtualEnd]);
 
   const place = (raw: string, from: number, to: number) => {
     const text = raw;
@@ -490,7 +523,11 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
 
       <div className={`relative grid grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-[#fbfbfd] font-mono ${large ? 'text-base' : 'text-sm'} leading-6 dark:bg-[#10131a] ${fill ? 'min-h-0 flex-1' : 'squircle-2xl border border-line focus-within:border-brand-blue'}`}>
         <div aria-hidden className="select-none overflow-hidden border-r border-line bg-surface-2/60 px-2 py-3 text-right text-zinc-400" style={fill ? undefined : { height: rows * LINE + 24 }}>
-          <div style={{ transform: `translateY(${-scroll.top}px)` }}>{Array.from({ length: Math.max(lines, rows) }, (_, i) => <div key={i} className="h-6">{i + 1}</div>)}</div>
+          <div style={{ transform: `translateY(${-scroll.top}px)` }}>
+            <div aria-hidden style={{ height: virtualStart * LINE }} />
+            {Array.from({ length: Math.max(0, virtualEnd - virtualStart) }, (_, offset) => <div key={virtualStart + offset} className="h-6">{virtualStart + offset + 1}</div>)}
+            <div aria-hidden style={{ height: Math.max(0, lines - virtualEnd) * LINE }} />
+          </div>
         </div>
         <div className="relative min-w-0 overflow-hidden" style={fill ? undefined : { height: rows * LINE + 24 }}>
           {markNodes && <div ref={markLayer} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3 text-transparent" style={{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{markNodes}</div>}
