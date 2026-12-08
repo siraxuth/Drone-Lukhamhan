@@ -53,6 +53,12 @@ jobs:
           git checkout -B release origin/release 2>/dev/null || git checkout -b release
           git merge --ff-only origin/main
           git push origin release
+      - name: เลื่อนแท็ก draft มาที่ source ล่าสุด
+        if: steps.existing.outputs.tagged == 'true'
+        run: |
+          tag="v${{ steps.v.outputs.version }}"
+          git tag -f "$tag" origin/main
+          git push --force origin "$tag"
       - name: ติดแท็กและสร้าง GitHub Release
         if: steps.existing.outputs.tagged != 'true'
         run: |
