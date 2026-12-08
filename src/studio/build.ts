@@ -85,7 +85,6 @@ ${startupBody}
 void loop() {
   ${service};
   drone.ledService();
-  studioServoTuneService();
 ${remoteBindings(missions, routineName, portable ? '' : undefined)}
 }
 `;
@@ -108,7 +107,6 @@ void loop() __attribute__((weak));
 void loop() {
   pArduino->service();
   drone.ledService();
-  studioServoTuneService();
 ${keyHandlers.map(key => `  if (key${key}Double) drone.onKeyTap(Arduino::KEY_${key}, key${key}, key${key}Double);
   else if (key${key}) drone.onKey${key}(key${key});`).join('\n')}
 }

@@ -252,7 +252,7 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
     await port.setSignals({ dataTerminalReady: false, requestToSend: false });
     await sleep(250);
     await port.setSignals({ dataTerminalReady: true, requestToSend: true });
-    await sleep(1200);
+    await sleep(2200);
     const pingWaiter = new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         const index = waiters.findIndex(waiter => waiter.resolve === resolve);

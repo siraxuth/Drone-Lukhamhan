@@ -236,7 +236,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
         </div>
       </div>
 
-      <div className="grid content-start gap-3 squircle-3xl border border-line bg-surface p-4">
+      <div className="grid min-h-0 max-h-[min(76dvh,34rem)] content-start gap-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] squircle-3xl border border-line bg-surface p-4">
         <label className="grid gap-1.5 text-sm font-semibold">เลือกก้านเซอร์โว
           <select className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
         </label>

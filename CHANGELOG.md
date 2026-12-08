@@ -12,6 +12,13 @@
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-09
+
+### แก้
+- ให้ `drone.poll()` เรียก service ที่อ่านคำสั่ง USB และอัปเดต PWM เซอร์โวจริง
+- รอ Nano เริ่มโปรแกรมครบก่อนจับมือเชื่อมต่อจูนสดหลัง reset
+- เพิ่มแถบเลื่อนขึ้นลงในแผงตั้งค่าจูนเซอร์โว
+
 ## [1.13.0] - 2026-12-09
 
 ### เพิ่ม
@@ -702,7 +709,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.1...HEAD
+[1.13.1]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.10.0...v1.11.0
