@@ -187,6 +187,8 @@ jobs:
         run: |
           if [[ "${{ matrix.platform }}" == linux ]]; then
             bunx tauri build --bundles deb,rpm --config src-tauri/tauri.conf.json --verbose
+          elif [[ "${{ matrix.platform }}" == windows ]]; then
+            bunx tauri build --bundles nsis --config src-tauri/tauri.conf.json --verbose
           else
             bunx tauri build --config src-tauri/tauri.conf.json --verbose
           fi
