@@ -25,7 +25,9 @@ jobs:
           fetch-depth: 0
       - name: อ่านเวอร์ชัน
         id: v
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: ตรวจว่ามีหัวข้อใน CHANGELOG
         run: |
           grep -q "^## \[${{ steps.v.outputs.version }}\]" CHANGELOG.md || { echo "ไม่พบ ## [${{ steps.v.outputs.version }}] ใน CHANGELOG.md"; exit 1; }
