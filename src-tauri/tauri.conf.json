@@ -26,7 +26,7 @@
       "../.tauri-resources/node/": "node/",
       "../.desktop-resources/arduino/": "drone-studio-resources/arduino/",
       "../.desktop-resources/firmware/": "drone-studio-resources/firmware/",
-      "../.desktop-resources/fc/": "drone-studio-resources/fc/",
+      "../electron/fc/": "drone-studio-resources/fc/",
       "../.desktop-resources/icon.png": "drone-studio-resources/icon.png"
     },
     "category": "Education",

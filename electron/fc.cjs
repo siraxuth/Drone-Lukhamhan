@@ -11,7 +11,7 @@ const PILOT_MD5S = new Set(['0939df3168f03e440859714e3f9b3527', 'f346c7878b11d1c
 const LOW_ALT_PILOT_MD5 = 'f346c7878b11d1c4717f1441d27b1f40';
 const IMAGES = {
   stock: '2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e',
-  studio: ['91bd6ba4207339db', '1aca4e43a8959282'],
+  studio: ['91bd6ba4207339db', '1aca4e43a8959282', 'c5612617e4943951'],
 };
 const STAGE = '/tmp/studio-fc';
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -106,7 +106,7 @@ function createFc({ adb = runAdb, images = path.join(__dirname, 'fc'), backups, 
     progress(5, 'ตรวจรุ่นและอ่านเฟิร์มแวร์เดิม');
     const drone = await inspect();
     if (!drone.state) throw new Error('เฟิร์มแวร์บนลำนี้ไม่ตรงกับรุ่นที่รู้จัก · ไม่เขียนทับ');
-    if (drone.state === target) return { state: target, changed: false };
+    if (drone.state === target && target === 'stock') return { state: target, changed: false };
 
     await fsp.mkdir(backups, { recursive: true });
     const backup = path.join(backups, `fc-${drone.serial}-${Date.now()}.bin`);
@@ -116,6 +116,10 @@ function createFc({ adb = runAdb, images = path.join(__dirname, 'fc'), backups, 
     let next;
     try { next = await prepare(target, drone, dir); }
     catch (error) { await fsp.rm(dir, { recursive: true, force: true }); throw error; }
+    if (drone.state === target && (await fsp.readFile(next)).equals(drone.data)) {
+      await fsp.rm(dir, { recursive: true, force: true });
+      return { state: target, changed: false, backup };
+    }
 
     progress(25, 'ส่งไฟล์เข้าแรมของ FC');
     await drone.on(['shell', `rm -rf ${STAGE}; mkdir -p ${STAGE}`]);

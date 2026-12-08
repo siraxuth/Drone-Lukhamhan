@@ -14,7 +14,8 @@ use uuid::Uuid;
 const PILOT_MD5_STOCK: &str = "0939df3168f03e440859714e3f9b3527";
 const PILOT_MD5_LOW_ALT: &str = "f346c7878b11d1c4717f1441d27b1f40";
 const STOCK_HASH: &str = "2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e";
-const STUDIO_HASH_PREFIXES: [&str; 2] = ["91bd6ba4207339db", "1aca4e43a8959282"];
+const STUDIO_HASH_PREFIXES: [&str; 3] =
+    ["91bd6ba4207339db", "1aca4e43a8959282", "c5612617e4943951"];
 const STAGE: &str = "/tmp/studio-fc";
 
 #[derive(Clone)]
@@ -80,7 +81,7 @@ impl FcManager {
         progress(&app, 5, "ตรวจรุ่นและอ่านเฟิร์มแวร์เดิม");
         let (serial, current, _) = self.inspect().await?;
         let current_state = identify(&current).ok_or("เฟิร์มแวร์บนลำนี้ไม่ตรงกับรุ่นที่รู้จัก · ไม่เขียนทับ")?;
-        if current_state == target {
+        if current_state == target && target == "stock" {
             return Ok(FcFlashResult {
                 state: target.to_owned(),
                 changed: false,
@@ -94,10 +95,17 @@ impl FcManager {
         let backup = self
             .backups
             .join(format!("fc-{serial}-{}.bin", chrono_free_stamp()));
+        let next = self.prepare(target, &current).await?;
+        if current_state == target && current == next {
+            return Ok(FcFlashResult {
+                state: target.to_owned(),
+                changed: false,
+                backup: None,
+            });
+        }
         tokio::fs::write(&backup, &current)
             .await
             .map_err(|error| error.to_string())?;
-        let next = self.prepare(target, &current).await?;
         let staged = std::env::temp_dir().join(format!("studio-fc-{}-next.bin", Uuid::new_v4()));
         tokio::fs::write(&staged, &next)
             .await
