@@ -184,7 +184,7 @@ jobs:
         run: rm -rf src-tauri/target/release/bundle
       - name: Build signed Tauri installers and update archives
         shell: bash
-        run: bunx tauri build --config src-tauri/tauri.conf.json
+        run: bunx tauri build --config src-tauri/tauri.conf.json --verbose
         env:
           APPIMAGE_EXTRACT_AND_RUN: ${{ matrix.platform == 'linux' && '1' || '' }}
           NO_STRIP: ${{ matrix.platform == 'linux' && 'true' || '' }}
