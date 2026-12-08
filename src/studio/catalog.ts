@@ -74,7 +74,7 @@ export const commandGroups = [
       command('circle360', 'บินเป็นวง', 'เรียกโหมดบินเป็นวงของ Flight Controller', [], false),
       command('jump', 'เปิดโหมดกระโดด', 'เปิดโหมดกระโดดของ Flight Controller', [], false),
       command('jumpEnd', 'ปิดโหมดกระโดด', 'ออกจากโหมดกระโดดของ Flight Controller', [], false),
-      command('beep', 'บี๊บ', 'สั่งบัซเซอร์บน Flight Controller ให้ดังตามจำนวนครั้ง', [arg('จำนวนครั้ง', 1, 10, 1)], false),
+      command('beep', 'บี๊บ', 'สั่งบัซเซอร์บน Flight Controller และเล่นเสียงบี๊บในสนามจำลอง', [arg('จำนวนครั้ง', 1, 10, 1)]),
       command('picture', 'ถ่ายภาพ', 'ส่งคำสั่งถ่ายภาพไปยัง Flight Controller', [], false),
       command('videoBegin', 'เริ่มบันทึกวิดีโอ', 'ส่งคำสั่งเริ่มบันทึกภาพ', [], false),
       command('videoEnd', 'หยุดบันทึกวิดีโอ', 'ส่งคำสั่งหยุดบันทึกภาพ', [], false),

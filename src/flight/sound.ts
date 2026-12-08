@@ -199,7 +199,7 @@ export class FlightAudio {
   resetTing() { this.tingStep = 0; }
 
   /** เสียงเอฟเฟกต์ตามเหตุการณ์ในการบิน */
-  sfx(kind: 'count' | 'go' | 'takeoff' | 'land' | 'load' | 'hold' | 'drop' | 'pop' | 'shot' | 'hit' | 'miss' | 'win' | 'error', n = 0) {
+  sfx(kind: 'count' | 'go' | 'takeoff' | 'land' | 'load' | 'hold' | 'drop' | 'pop' | 'shot' | 'hit' | 'miss' | 'win' | 'error' | 'beep', n = 0) {
     if (!this.ctx) return;
     switch (kind) {
       case 'count': this.tone(523, 0.22, { gain: 0.1, attack: 0.03 }); break;
@@ -207,6 +207,7 @@ export class FlightAudio {
       case 'takeoff': this.noise(1.2, { type: 'bandpass', from: 600, to: 2800, gain: 0.05, q: 0.5 }); break;
       case 'land': this.noise(0.9, { type: 'bandpass', from: 2400, to: 500, gain: 0.05, q: 0.5 }); break;
       case 'load': for (let i = 0; i < 4; i++) this.tone(330 + i * 40, 0.12, { type: 'triangle', gain: 0.05, at: i * 0.22, attack: 0.01 }); break;
+      case 'beep': for (let i = 0; i < Math.max(1, Math.min(10, n)); i++) this.tone(880, 0.14, { type: 'square', gain: 0.055, at: i * 0.3, attack: 0.004 }); break;
       case 'hold': this.noise(0.35, { type: 'bandpass', from: 1100, to: 300, gain: 0.07, q: 0.7 }); this.tone(392, 0.35, { gain: 0.07, attack: 0.02 }); this.tone(587, 0.5, { gain: 0.07, at: 0.12, attack: 0.02 }); break;
       case 'drop': this.tone(520, 0.12, { to: 240, gain: 0.07, attack: 0.01 }); break;
       case 'pop': this.noise(0.18, { type: 'bandpass', from: 1400, to: 500, gain: 0.22, q: 0.9 }); this.tone(260, 0.16, { type: 'triangle', to: 120, gain: 0.1, attack: 0.005 }); break;
