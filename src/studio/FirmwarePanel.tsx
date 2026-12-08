@@ -52,7 +52,7 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
     catch (error) { setMessage((error as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')); }
     finally { stop(); onBusy(false); }
   };
-  const fcName = (state: 'stock' | 'studio' | null) => state === 'studio' ? 'เฟิร์มแวร์ใหม่ (มีเสียงเตือนตอนพลิก)' : state === 'stock' ? 'เฟิร์มแวร์โรงงาน' : 'เฟิร์มแวร์ที่ไม่รู้จัก';
+  const fcName = (state: 'stock' | 'studio' | null) => state === 'studio' ? 'เฟิร์มแวร์ Studio (ล้างสถานะล็อกตำแหน่งหลัง calibrate)' : state === 'stock' ? 'เฟิร์มแวร์โรงงาน' : 'เฟิร์มแวร์ที่ไม่รู้จัก';
   const checkFc = () => fc(async () => {
     setMessage('กำลังตรวจ Flight Controller…');
     const { serial, state } = await window.droneStudioDesktop!.fcStatus!();
@@ -124,7 +124,7 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
     <section className="grid gap-2 border-t border-line pt-3">
       <h3 className="font-bold">Flight Controller บนโดรน</h3>
       {desktop ? <>
-        <p className="text-xs text-muted-foreground">เฟิร์มแวร์ใหม่เพิ่มเสียงเตือน: พลิกแล้วดังยาว วางตรงแล้วดังสองครั้ง · ใช้ได้กับ RCSA EDU รุ่นเดียวกัน ถ้าไม่ตรงรุ่นจะไม่เขียน · ก่อนลงครั้งแรกแอปสำรองเฟิร์มแวร์โรงงานจากโดรนไว้ในเครื่อง และ “คืนค่าเดิม” ใช้สำเนานั้น · ถอดใบพัดหรือห้าม takeoff เปิดแบตให้เต็ม และห้ามถอดสายระหว่างเขียน ถ้าไฟดับกลางคัน FC อาจบูตไม่ขึ้น · <b>ปุ่มเขียน FC ยังไม่เคยทดสอบเขียนจริง</b></p>
+        <p className="text-xs text-muted-foreground">รุ่นนี้ล้างสถานะ POSHOLD หลัง FC ยืนยัน calibrate สำเร็จ โดยรอให้โดรน disarmed ตั้งตรงและนิ่งก่อน · ใช้ได้กับ RCSA EDU รุ่นเดียวกัน ถ้ารุ่นไม่ตรงจะไม่เขียน · แอปสำรองอิมเมจเดิมก่อนเขียนและมีปุ่มคืนเฟิร์มแวร์โรงงาน · ระหว่างเขียนให้ถอดใบพัด เปิดแบตให้เต็ม และห้ามถอดสาย</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void checkFc()}>ตรวจเฟิร์มแวร์</Button>
           <Button type="button" disabled={busy} onClick={() => setConfirmFc('install')}><Cable aria-hidden /> ลงเฟิร์มแวร์ใหม่</Button>

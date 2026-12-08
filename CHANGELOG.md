@@ -12,6 +12,13 @@
 
 ## [Unreleased]
 
+## [1.13.5] - 2026-12-09
+
+### แก้
+- ล้างสถานะ POSHOLD บน Flight Controller หลัง calibrate สำเร็จ โดยรอให้โดรน disarmed ตั้งตรงและนิ่งก่อน
+- ให้ปุ่มอัปเดต FC ในแอปติดตั้ง Studio image รุ่นใหม่ได้ แม้บนบอร์ดจะมี Studio image รุ่นก่อนอยู่แล้ว
+- ปรับข้อความอธิบายการอัปเดต FC ให้ตรงกับการ reset สถานะตำแหน่ง
+
 ## [1.13.4] - 2026-12-09
 
 ### แก้
@@ -727,7 +734,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.4...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.5...HEAD
+[1.13.5]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.4...v1.13.5
 [1.13.4]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.3...v1.13.4
 [1.13.3]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.2...v1.13.3
 [1.13.2]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.1...v1.13.2
