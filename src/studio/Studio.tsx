@@ -1028,7 +1028,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </section>
 
-        <div className={`min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain ${simShown ? 'flex' : 'hidden'}`}>
+        <aside className={`min-h-0 min-w-0 flex-col overflow-hidden ${simShown ? 'flex' : 'hidden'}`}>
+          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
           <section aria-label="จำลองก่อนบิน" className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">สนามจำลอง · Simulator</h2><p className="text-xs text-muted-foreground">{remoteSim ? 'บังคับด้วยรีโมต USB · โหมดโค้ดกดปุ่ม K บนรีโมตเพื่อรันภารกิจ' : 'กดปุ่ม KEY ด้านล่างเพื่อเลือกและรันภารกิจจากโค้ดหรือบล็อก พร้อม Config ล่าสุด'}</p></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>รีโมต USB</Button></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -1071,7 +1072,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             {terminalLogs.length > 0 && <pre role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" className="max-h-64 overflow-auto squircle-xl border border-line bg-neutral-950 p-3 font-mono text-xs leading-5 text-emerald-300">{terminalLogs.join('\n')}</pre>}
             {notice && <p role="status" className="border-t border-line pt-2 text-sm">{notice}</p>}
           </section>
-        </div>
+          </div>
+        </aside>
       </div>
     </main>
   );

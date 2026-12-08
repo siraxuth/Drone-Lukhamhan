@@ -37,9 +37,10 @@ export type ServoTuneSettings = {
   minimum: number;
   maximum: number;
   pulse: number;
+  savedValues: Array<{ armId: (typeof armModels)[number]['id']; port: ServoPortName; angle: number; pulse: number; minimum: number; maximum: number }>;
 };
 export const defaultServoTuneSettings: ServoTuneSettings = {
-  armId: 'A1', port: 'PORT3', minimum: 490, maximum: 2550, pulse: 1520,
+  armId: 'A1', port: 'PORT3', minimum: 490, maximum: 2550, pulse: 1520, savedValues: [],
 };
 
 export function readServoTuneSettings(value: unknown): ServoTuneSettings {
@@ -50,7 +51,13 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
   const minimum = Number.isInteger(item.minimum) && item.minimum! >= 300 && item.minimum! < (item.maximum ?? 0) ? item.minimum! : defaultServoTuneSettings.minimum;
   const maximum = Number.isInteger(item.maximum) && item.maximum! > minimum && item.maximum! <= 3000 ? item.maximum! : defaultServoTuneSettings.maximum;
   const pulse = Number.isInteger(item.pulse) ? Math.max(minimum, Math.min(maximum, item.pulse!)) : defaultServoTuneSettings.pulse;
-  return { armId, port, minimum, maximum, pulse };
+  const savedValues = Array.isArray(item.savedValues) ? item.savedValues.flatMap(value => {
+    if (!value || !Number.isInteger(value.pulse) || value.pulse < 300 || value.pulse > 3000 || !Number.isInteger(value.angle) || value.angle < 0 || value.angle > 180) return [];
+    const savedMinimum = Number.isInteger(value.minimum) && value.minimum >= 300 && value.minimum < value.pulse ? value.minimum : minimum;
+    const savedMaximum = Number.isInteger(value.maximum) && value.maximum > value.pulse && value.maximum <= 3000 ? value.maximum : maximum;
+    return [{ armId: armModels.some(arm => arm.id === value.armId) ? value.armId : armId, port: outputs.some(output => output.port === value.port) ? value.port : port, angle: value.angle, pulse: value.pulse, minimum: savedMinimum, maximum: savedMaximum }];
+  }) : [];
+  return { armId, port, minimum, maximum, pulse, savedValues };
 }
 
 function armAtServoPivot(geometry: BufferGeometry, armId: typeof armModels[number]['id']) {
@@ -96,13 +103,26 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
 }) {
   const [session, setSession] = useState<ServoTuningSession | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [saveCurrent, setSaveCurrent] = useState(false);
   const sessionRef = useRef<ServoTuningSession | null>(null);
   const [connectedDevice, setConnectedDevice] = useState<Port | null>(null);
   const [liveStatus, setLiveStatus] = useState('ยังไม่ได้เชื่อมต่อกับเซอร์โวจริง');
   const { armId, port, minimum, maximum, pulse } = settings;
-  const update = (patch: Partial<ServoTuneSettings>) => onChange({ ...settings, ...patch });
+  const update = (patch: Partial<ServoTuneSettings>) => {
+    const next = { ...settings, ...patch };
+    if (saveCurrent && next.savedValues.length) {
+      const currentAngle = Math.round((next.pulse - next.minimum) * 180 / Math.max(1, next.maximum - next.minimum));
+      next.savedValues = [...next.savedValues.slice(0, -1), { armId: next.armId, port: next.port, angle: currentAngle, pulse: next.pulse, minimum: next.minimum, maximum: next.maximum }];
+    }
+    onChange(next);
+  };
   const arm = armModels.find(item => item.id === armId) ?? armModels[0];
   const angle = Math.round((pulse - minimum) * 180 / Math.max(1, maximum - minimum));
+  const saveTuneValue = (checked: boolean) => {
+    setSaveCurrent(checked);
+    if (!checked) return;
+    update({ savedValues: [...settings.savedValues, { armId, port, angle, pulse, minimum, maximum }] });
+  };
   const code = `#include "DroneEasy.hpp"\n\n// SG90 servo setup · ปรับพัลส์ให้ตรงกับกลไกที่ติดตั้ง\n// ค่าปัจจุบัน: ${pulse} µs · ประมาณ ${angle}°\nvoid servoTuneExample() {\n  drone.servoRelease(${port}, ${pulse});\n}\n\nvoid setup() {\n  drone.beginDefault();\n  drone.onKey1(servoTuneExample);\n}\n\nvoid loop() {\n  drone.poll();\n}\n\n// ถ้าต้องการขยับสองช่องพร้อมกัน:\n// drone.servoReleaseDual(PORT3, ${pulse}, PORT6, ${pulse});\n`;
 
   const downloadCode = () => {
@@ -135,24 +155,37 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
       setLiveStatus('พอร์ต USB เปลี่ยนแล้ว · ยกเลิกการเชื่อมต่อเซอร์โวจริง');
     });
   }, [device, connectedDevice, session, onSessionChange]);
-
   const connectLive = async () => {
     if (connecting) return;
     if (!device) { setLiveStatus('เลือกพอร์ตบอร์ดก่อนเชื่อมต่อ'); return; }
     setConnecting(true);
     setLiveStatus('กำลังตรวจโค้ดบนบอร์ดจูนสด…');
     try {
-      let connected: ServoTuningSession;
+      let connected: ServoTuningSession | null = null;
       try {
         connected = await openServoTuning(device);
       } catch (error) {
         if (!(error instanceof Error) || !error.message.includes('ไม่พบส่วนจูนสดในโค้ดบนบอร์ด')) throw error;
-        setLiveStatus('ไม่พบส่วนจูนสด · กำลังคอมไพล์และอัปโหลด Studio firmware ให้บอร์ด…');
+        setLiveStatus('ไม่พบส่วนจูนสด · กำลังคอมไพล์และอัปโหลดโค้ด Studio สำหรับจูนให้บอร์ด…');
         const uploaded = await onUploadFirmware();
-        if (!uploaded) throw new Error('อัปโหลด Studio firmware ไม่สำเร็จ · ดูข้อความจากคอมไพเลอร์ด้านล่าง');
-        setLiveStatus('อัปโหลดเสร็จ · กำลังเปิดการจูนสดอีกครั้ง…');
-        connected = await openServoTuning(device);
+        if (!uploaded) throw new Error('อัปโหลดโค้ด Studio ไม่สำเร็จ · ดูข้อความจากคอมไพเลอร์ด้านล่าง');
+        let reconnectError: Error | null = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          setLiveStatus(attempt === 1
+            ? 'อัปโหลดเสร็จ · กำลังเชื่อมต่อบอร์ดอัตโนมัติ…'
+            : `บอร์ดกำลังเริ่มใหม่ · เชื่อมต่ออัตโนมัติครั้งที่ ${attempt}/3…`);
+          try {
+            connected = await openServoTuning(device);
+            reconnectError = null;
+            break;
+          } catch (error) {
+            reconnectError = error as Error;
+            if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 500));
+          }
+        }
+        if (reconnectError || !connected) throw new Error(`อัปโหลดแล้ว แต่เชื่อมต่อจูนสดไม่สำเร็จ: ${reconnectError?.message ?? 'บอร์ดยังไม่ตอบกลับ'}`);
       }
+      if (!connected) throw new Error('เชื่อมต่อจูนสดไม่สำเร็จ · ลองเลือกพอร์ตอีกครั้ง');
       sessionRef.current = connected;
       setConnectedDevice(device);
       setSession(connected);
@@ -176,7 +209,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
     </div>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.8fr)]">
-      <div className="h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label="โมเดล SG90 และก้านเซอร์โวสามมิติ">
+      <div className="relative h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label="โมเดล SG90 และก้านเซอร์โวสามมิติ">
         <Canvas camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL</div>}>
           <color attach="background" args={['#edf3f8']} />
           <hemisphereLight args={['#ffffff', '#68778b', 2.1]} />
@@ -186,6 +219,21 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
           <ServoModel arm={arm} angle={angle} />
           <OrbitControls enablePan={false} minDistance={0.075} maxDistance={0.3} target={[0, -0.023, 0]} />
         </Canvas>
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 grid gap-2">
+          <label className="pointer-events-auto flex w-fit cursor-pointer items-center gap-2 squircle-xl border border-line bg-canvas/95 px-3 py-2 text-xs font-semibold shadow-lg backdrop-blur">
+            <input type="checkbox" checked={saveCurrent} onChange={event => saveTuneValue(event.target.checked)} />
+            {saveCurrent ? `กำลังบันทึก · ครั้งที่ ${settings.savedValues.length}` : `บันทึกค่าปัจจุบัน · ครั้งที่ ${settings.savedValues.length + 1}`}
+          </label>
+          {saveCurrent && <span className="pointer-events-none w-fit rounded-lg bg-canvas/90 px-2 py-1 text-[10px] text-muted-foreground shadow">เลื่อนก้านเพื่อปรับการ์ดนี้ · เอาติ๊กออกเพื่อเก็บค่า</span>}
+          {settings.savedValues.length > 0 && <div className="pointer-events-auto flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+            {settings.savedValues.map((value, index) => <div key={`${index}-${value.port}-${value.pulse}`} className="min-w-36 shrink-0 squircle-xl border border-line bg-canvas/95 p-2.5 shadow-lg backdrop-blur">
+              <div className="flex items-center justify-between gap-1"><span className="text-[11px] font-bold">ครั้งที่ {index + 1}</span><button type="button" aria-label={`ลบค่าครั้งที่ ${index + 1}`} className="text-muted-foreground hover:text-foreground" onClick={() => { const savedValues = settings.savedValues.filter((_, itemIndex) => itemIndex !== index); if (saveCurrent && index === settings.savedValues.length - 1) { setSaveCurrent(false); onChange({ ...settings, savedValues }); } else update({ savedValues }); }}>×</button></div>
+              <div className="mt-1 font-mono text-xs">{value.angle}° · {value.pulse} µs</div>
+              <div className="text-[10px] text-muted-foreground">{value.port} · ก้าน {value.armId}</div>
+              <button type="button" className="mt-2 w-full squircle-lg border border-line px-2 py-1 text-[10px] font-semibold hover:bg-surface-2" onClick={() => { setSaveCurrent(false); onChange({ ...settings, armId: value.armId, port: value.port, minimum: value.minimum, maximum: value.maximum, pulse: value.pulse }); }}>ใช้ค่านี้ในโค้ด</button>
+            </div>)}
+          </div>}
+        </div>
       </div>
 
       <div className="grid content-start gap-3 squircle-3xl border border-line bg-surface p-4">
@@ -211,7 +259,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
           </div>
           <p role="status" className="text-xs leading-relaxed text-muted-foreground">{liveStatus}</p>
           <p className="text-xs leading-relaxed text-muted-foreground">เมื่อเชื่อมต่อแล้ว slider ส่งตำแหน่งไปยัง PORT ที่เลือกทันที ไม่ต้องกดปุ่มภารกิจหรือรีโมท</p>
-          {!session && <p className="text-xs leading-relaxed text-muted-foreground">ถ้า firmware ยังไม่มีส่วนจูนสด Studio จะคอมไพล์และอัปโหลดรุ่นปัจจุบันให้พอร์ตที่เลือกโดยอัตโนมัติ</p>}
+          {!session && <p className="text-xs leading-relaxed text-muted-foreground">ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ</p>}
         </div>
         <div className="grid grid-cols-3 gap-2">
           {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => update({ pulse: value })}>{['ต่ำสุด', 'กึ่งกลาง', 'สูงสุด'][index]}</Button>)}

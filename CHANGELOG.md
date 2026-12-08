@@ -12,6 +12,16 @@
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-09
+
+### เพิ่ม
+- จูนเซอร์โวใน Studio บันทึกค่าทดลองได้ไม่จำกัด และเลือกค่าที่บันทึกกลับมาใส่ในโค้ดภารกิจได้
+
+### แก้
+- เชื่อมต่อจูนเซอร์โวต่อให้อัตโนมัติหลังคอมไพล์และอัปโหลด พร้อมรีเซ็ต Nano และลองเชื่อมต่อซ้ำ
+- ให้การจูนสดทำงานร่วมกับ `drone.poll()` ใน `loop()` ของ C++ ที่ผู้ใช้เขียนเอง
+- ทำแถบ Simulator และพอร์ต/อัปโหลดให้เลื่อนแยกภายในได้
+
 ## [1.12.0] - 2026-12-08
 
 ### เพิ่ม
@@ -692,7 +702,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.9.7...v1.10.0

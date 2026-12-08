@@ -239,10 +239,6 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
   };
   void readLoop();
 
-  // Opening Nano's serial port toggles DTR and resets the board. Let its old
-  // bootloader hand off to Studio before probing for the live-tuning command.
-  await sleep(1200);
-
   const close = async () => {
     if (closed) return;
     closed = true;
@@ -251,6 +247,12 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
     await port.close().catch(() => {});
   };
   try {
+    // Pulse DTR explicitly: desktop serial bridges do not all reset Nano on open.
+    // After flashing, this also makes the bootloader-to-sketch handoff deterministic.
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    await sleep(250);
+    await port.setSignals({ dataTerminalReady: true, requestToSend: true });
+    await sleep(1200);
     const pingWaiter = new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         const index = waiters.findIndex(waiter => waiter.resolve === resolve);
