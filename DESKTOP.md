@@ -18,7 +18,20 @@ The first build needs internet access to obtain the signed Arduino CLI release, 
 
 The Linux build also creates `release/drone-studio.tar.xz`. It contains the executable AppImage, desktop launcher, and icon, so the local `app` installer can install it with `app install release/drone-studio.tar.xz`. Studio's **Linux · install with app install** download serves this installer; the TAR.XZ project export is only mission source and downloads as `drone-studio-project.tar.xz`. When deploying the website, set `DRONE_STUDIO_INSTALLER_URL` to the hosted `drone-studio.tar.xz` URL because the release artifact is not committed to the repository. The download endpoint supports range requests for resumable large downloads.
 
-Packaged desktop builds check GitHub Releases at startup and every six hours while the app is open. The system tray and Studio show when a version is ready to download or install. The release workflow attaches the updater metadata before publishing. Updating an AppImage requires write access to its location. Use the package manager to update a `.deb` or `.rpm` installation.
+## Rust desktop build
+
+The Tauri desktop shell is written in Rust and bundles the local Studio web app plus its Node runtime. Native USB serial, tray/menu, project file access, updater verification, and FC/ADB operations run through Rust commands. The Studio UI itself is still the existing Next.js app; it has not been rewritten as a Rust UI.
+
+```sh
+bun run desktop:rust:dev
+bun run desktop:rust:build
+```
+
+The Tauri build packages the offline Arduino toolchain, Google Android platform-tools (`adb`), and the Studio FC resources for the build OS. It produces native installers and signed updater archives. The GitHub release workflow builds Linux x64, Windows x64, macOS Intel, and Apple Silicon on native runners. Tauri auto-update uses the `TAURI_SIGNING_PRIVATE_KEY` GitHub Actions secret; keep the private signing key outside the repository and do not rotate it after users receive signed builds. Its matching public key is stored in `src-tauri/tauri.conf.json`.
+
+The Tauri installer has its own app identifier and update channel, separate from the existing Electron installer. Existing Electron installations do not convert themselves to Tauri through the updater; users must install the Tauri package once.
+
+Packaged desktop builds check GitHub Releases at startup and every six hours while the app is open. The system tray and Studio show when a version is ready to download or install. The release workflow attaches updater metadata before publishing. For the Electron package, updating an AppImage requires write access to its location; use the package manager to update `.deb` or `.rpm` installations.
 
 ## Desktop navigation and tray
 

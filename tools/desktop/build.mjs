@@ -12,6 +12,7 @@ const run = (args, env = process.env) => {
 run(['x', 'prisma', 'generate']);
 run(['x', 'fumadocs-mdx']);
 run(['tools/desktop/provision-arduino.mjs']);
+run(['tools/desktop/provision-adb.mjs']);
 run(['x', 'next', 'build'], { ...process.env, BUILD_STANDALONE: '1' });
 
 const standalone = '.next/standalone';
@@ -36,6 +37,10 @@ cpSync('.next/static', `${standalone}/.next/static`, { recursive: true, force: t
 rmSync(`${standalone}/release`, { recursive: true, force: true });
 mkdirSync('.desktop-resources/firmware', { recursive: true });
 cpSync('firmware/studio.avr.aes', '.desktop-resources/firmware/studio.avr.aes', { force: true });
+mkdirSync('.desktop-resources/fc', { recursive: true });
+for (const file of ['studio.enc', 'fcflash', 'lowalt']) {
+  cpSync(join('electron/fc', file), join('.desktop-resources/fc', file), { force: true });
+}
 cpSync('src/app/icon.png', '.desktop-resources/icon.png', { force: true });
 const nodeRuntime = spawnSync('node', ['-p', 'process.execPath'], { encoding: 'utf8' });
 if (nodeRuntime.status !== 0 || !nodeRuntime.stdout.trim()) throw new Error('Could not find the Node runtime used for the desktop sidecar.');

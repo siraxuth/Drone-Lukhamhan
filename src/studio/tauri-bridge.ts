@@ -1,14 +1,37 @@
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { relaunch } from '@tauri-apps/plugin-process';
+import { check } from '@tauri-apps/plugin-updater';
+
 type TauriApi = {
   core: { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> };
   event: { listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void> };
 };
 
-type NativeBridge = NonNullable<Window['droneStudioDesktop']>;
-type TauriWindow = Window & { __TAURI__?: TauriApi; droneStudioDesktop?: NativeBridge };
+type TauriWindow = Window & { __TAURI__?: TauriApi; droneStudioDesktop?: NonNullable<Window['droneStudioDesktop']> };
+type ProjectDraft = { id: string; path: string; text: string };
+type UpdateState = NonNullable<Window['droneStudioDesktop']> extends { getUpdateState(): Promise<infer T> } ? T : never;
 
 const appWindow = typeof window === 'undefined' ? undefined : window as TauriWindow;
+
 if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
   const { core, event } = appWindow.__TAURI__;
+  const updateListeners = new Set<(state: UpdateState) => void>();
+  const projectListeners = new Set<() => void>();
+  let updateState: UpdateState = { status: 'idle' };
+  let update: Awaited<ReturnType<typeof check>> = null;
+  let pendingProject: ProjectDraft | null = null;
+
+  const openProjectPath = async (path: string) => {
+    pendingProject = await core.invoke<ProjectDraft>('read_project_file', { path });
+    projectListeners.forEach(listener => listener());
+  };
+
+  const publishUpdate = (state: UpdateState) => {
+    updateState = state;
+    updateListeners.forEach(listener => listener(state));
+    return state;
+  };
+
   const subscribe = <T,>(name: string, accept: (payload: T) => void) => {
     let active = true;
     let unlisten: (() => void) | undefined;
@@ -17,6 +40,19 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       else stop();
     });
     return () => { active = false; unlisten?.(); };
+  };
+
+  const checkForUpdates = async () => {
+    try {
+      publishUpdate({ status: 'checking' });
+      update = await check();
+      return publishUpdate(update
+        ? { status: 'available', version: update.version, message: update.body }
+        : { status: 'current' });
+    } catch (error) {
+      update = null;
+      return publishUpdate({ status: 'error', message: error instanceof Error ? error.message : String(error) });
+    }
   };
 
   appWindow.droneStudioDesktop = {
@@ -36,10 +72,86 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     onError: (id, listener) => subscribe<{ id: string; message: string }>('studio:ports:error', payload => {
       if (payload.id === id) listener(payload.message);
     }),
-    getUpdateState: async () => ({ status: 'unsupported', message: 'กำลังย้ายระบบอัปเดตไป Rust' }),
-    checkForUpdates: async () => ({ status: 'unsupported', message: 'ระบบอัปเดต Rust ยังไม่พร้อม' }),
-    downloadUpdate: async () => ({ status: 'unsupported' }),
-    installUpdate: async () => ({ status: 'unsupported' }),
-    onUpdateState: () => () => {},
+    getUpdateState: async () => updateState,
+    checkForUpdates,
+    downloadUpdate: async () => {
+      if (!update) throw new Error('ยังไม่มีอัปเดตให้ดาวน์โหลด');
+      const version = update.version;
+      let downloaded = 0;
+      let total = 0;
+      publishUpdate({ status: 'downloading', version, percentage: 0 });
+      try {
+        await update.download(event => {
+          if (event.event === 'Started') total = event.data.contentLength ?? 0;
+          if (event.event === 'Progress') {
+            downloaded += event.data.chunkLength;
+            publishUpdate({ status: 'downloading', version, percentage: total ? Math.min(99, Math.floor(downloaded / total * 100)) : undefined });
+          }
+        });
+        return publishUpdate({ status: 'downloaded', version });
+      } catch (error) {
+        return publishUpdate({ status: 'error', version, message: error instanceof Error ? error.message : String(error) });
+      }
+    },
+    installUpdate: async () => {
+      if (!update) throw new Error('ไม่มีอัปเดตที่ดาวน์โหลดไว้');
+      const version = update.version;
+      publishUpdate({ status: 'installing', version });
+      try {
+        await update.install();
+        await update.close();
+        await relaunch();
+        return publishUpdate({ status: 'installing', version });
+      } catch (error) {
+        return publishUpdate({ status: 'error', version, message: error instanceof Error ? error.message : String(error) });
+      }
+    },
+    onUpdateState: listener => {
+      updateListeners.add(listener);
+      return () => updateListeners.delete(listener);
+    },
+    chooseProject: async () => {
+      const path = await open({
+        multiple: false,
+        filters: [{ name: 'Drone Studio Project', extensions: ['droneproj', 'json'] }],
+      });
+      if (!path || Array.isArray(path)) return;
+      await openProjectPath(path);
+    },
+    getPendingProject: async () => pendingProject,
+    completeProjectOpen: async (id, accepted) => {
+      if (!pendingProject || pendingProject.id !== id) return;
+      const project = pendingProject;
+      pendingProject = null;
+      await core.invoke('complete_project_open', { path: project.path, accepted });
+    },
+    saveProject: async (name, text) => {
+      const safeName = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 60) || 'drone-studio-project';
+      const selected = await save({
+        defaultPath: `${safeName}.droneproj`,
+        filters: [{ name: 'Drone Studio Project', extensions: ['droneproj'] }],
+      });
+      if (!selected) return null;
+      const path = selected.toLowerCase().endsWith('.droneproj') ? selected : `${selected}.droneproj`;
+      await core.invoke('save_project_file', { path, text });
+      return path.split(/[\\/]/).pop() ?? null;
+    },
+    onProjectPending: listener => {
+      projectListeners.add(listener);
+      return () => projectListeners.delete(listener);
+    },
+    getRecentProjects: () => core.invoke<string[]>('recent_projects'),
+    fcStatus: () => core.invoke('fc_status'),
+    fcLowAlt: action => core.invoke('fc_low_alt', { action }),
+    fcFlash: action => core.invoke('fc_flash', { action }),
+    onFcProgress: listener => subscribe<{ percent: number; step: string }>('studio:fc:progress', listener),
   };
+
+  void subscribe<string>('studio:project:open-recent', path => {
+    void openProjectPath(path).catch(error => console.error('Could not open recent Drone Studio project', error));
+  });
+  void subscribe<void>('studio:menu:check-updates', () => { void checkForUpdates(); });
+
+  window.setTimeout(() => { void checkForUpdates(); }, 5000);
+  window.setInterval(() => { void checkForUpdates(); }, 6 * 60 * 60 * 1000);
 }

@@ -67,6 +67,7 @@ type NativeSerialBridge = {
   installUpdate(): Promise<DesktopUpdateState>;
   onUpdateState(listener: (state: DesktopUpdateState) => void): () => void;
   chooseProject?(): Promise<void>;
+  getRecentProjects?(): Promise<string[]>;
   getPendingProject?(): Promise<{ id: string; text: string } | null>;
   completeProjectOpen?(id: string, accepted: boolean): Promise<void>;
   saveProject?(name: string, text: string): Promise<string | null>;
