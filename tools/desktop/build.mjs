@@ -1,4 +1,4 @@
-import { cpSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -23,7 +23,13 @@ try {
     const entry = join(prismaRuntimeDirectory, name);
     if (!lstatSync(entry).isSymbolicLink()) continue;
     const runtimeSource = realpathSync(entry);
-    rmSync(entry, { force: true });
+    try {
+      unlinkSync(entry);
+    } catch (error) {
+      if (process.platform !== 'win32') throw error;
+      const removal = spawnSync('node', ['-e', "require('node:fs').rmSync(process.argv[1], { recursive: true, force: true })", entry]);
+      if (removal.error || removal.status !== 0) throw removal.error ?? error;
+    }
     cpSync(runtimeSource, entry, { recursive: true });
   }
 } catch (error) {
