@@ -11,7 +11,7 @@ const PILOT_MD5S = new Set(['0939df3168f03e440859714e3f9b3527', 'f346c7878b11d1c
 const LOW_ALT_PILOT_MD5 = 'f346c7878b11d1c4717f1441d27b1f40';
 const IMAGES = {
   stock: '2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e',
-  studio: ['91bd6ba4207339db', '1aca4e43a8959282', 'c5612617e4943951'],
+  studio: ['91bd6ba4207339db', '1aca4e43a8959282', 'c5612617e4943951', '213d71e2088b18d4'],
 };
 const STAGE = '/tmp/studio-fc';
 const sha256 = data => createHash('sha256').update(data).digest('hex');

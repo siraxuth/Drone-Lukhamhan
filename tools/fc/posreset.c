@@ -32,9 +32,13 @@ enum {
     FLOW_VELOCITY = 0x53874,
     POSHOLD_STATE = 0x536d0,
     SAMPLE_MS = 100,
+    INVERTED_HOLD_MS = 200,
     STABLE_MS = 2500,
     EVENT_TIMEOUT_MS = 30000,
 };
+
+#define INVERTED_ANGLE_BITS 0x42700000u /* 60 degrees */
+#define FLOAT_INFINITY_BITS 0x7f800000u
 
 static const U32 pilot_signature[] = {
     0xe59f300c, 0xe3a02001, 0xe5c30002,
@@ -76,6 +80,23 @@ static int read_float_bits(long fd, long address, U32 *value)
 static int within_magnitude(U32 bits, U32 maximum)
 {
     return (bits & 0x7fffffff) <= maximum;
+}
+
+static int at_least_magnitude(U32 bits, U32 minimum)
+{
+    const U32 magnitude = bits & 0x7fffffff;
+    return magnitude >= minimum && magnitude < FLOAT_INFINITY_BITS;
+}
+
+static int inverted_pose(long fd)
+{
+    Byte valid;
+    U32 roll, pitch;
+    if (!read_byte(fd, ATTITUDE_VALID, &valid) || valid != 1 ||
+        !read_float_bits(fd, ATTITUDE, &roll) ||
+        !read_float_bits(fd, ATTITUDE + 4, &pitch)) return 0;
+    return at_least_magnitude(roll, INVERTED_ANGLE_BITS) ||
+           at_least_magnitude(pitch, INVERTED_ANGLE_BITS);
 }
 
 static int pilot_matches(long fd)
@@ -180,6 +201,8 @@ __attribute__((used)) int run(long argc, char **argv)
 
     Byte last_state = 0;
     unsigned pending = 0, elapsed_ms = 0, stable_ms = 0;
+    unsigned inverted_ms = 0, flip_stable_ms = 0;
+    int flip_pending = 0;
     for (;;) {
         Byte state;
         if (!read_byte(fd, CALIBRATION_STATE, &state)) return 3;
@@ -201,6 +224,32 @@ __attribute__((used)) int run(long argc, char **argv)
             }
             last_state = state;
         }
+
+        if (inverted_pose(fd)) {
+            if (inverted_ms < INVERTED_HOLD_MS) inverted_ms += SAMPLE_MS;
+            if (inverted_ms >= INVERTED_HOLD_MS && !flip_pending) {
+                flip_pending = 1;
+                flip_stable_ms = 0;
+                report("POSRESET: inverted pose detected; waiting for upright/disarmed FC\n");
+            }
+        } else {
+            inverted_ms = 0;
+        }
+
+        if (flip_pending) {
+            if (safe_to_reset(fd)) flip_stable_ms += SAMPLE_MS;
+            else flip_stable_ms = 0;
+            if (flip_stable_ms >= STABLE_MS) {
+                if (!clear_poshold(fd)) return 4;
+                report("POSRESET: POSHOLD controller state cleared after upright recovery\n");
+                flip_pending = 0;
+                flip_stable_ms = 0;
+                pending = 0;
+                stable_ms = 0;
+                elapsed_ms = 0;
+            }
+        }
+
         if (pending == 2) {
             if (safe_to_reset(fd)) stable_ms += SAMPLE_MS;
             else stable_ms = 0;

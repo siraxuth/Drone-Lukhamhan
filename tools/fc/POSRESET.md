@@ -7,9 +7,13 @@ After the FC reports a successful accelerometer calibration (`2 -> 1`), the
 helper waits until the FC is disarmed, has valid attitude data, is level within
 5 degrees, and reports near-zero optical-flow velocity for 2.5 seconds. It
 then clears the POSHOLD state fields at `0x536d0` that the pilot itself clears
-when initializing POSHOLD. If the safe state is not reached within 30 seconds,
-it skips the reset. It does not change the pilot executable or persistent FC
-configuration.
+when initializing POSHOLD. It also detects a roll or pitch of at least 60
+degrees sustained for 200 ms; after that flip, it performs the same clear once
+the FC is disarmed, level, and still for 2.5 seconds. This recovery path does
+not depend on the Nano receiving a one-shot upright event or a calibration
+edge. It does not change the pilot executable or persistent FC configuration.
+For calibration-only resets, the safe state must arrive within 30 seconds;
+flip recovery stays pending until the FC reaches the safe state.
 
 The autorun starts the helper after `pilot`; logs go to `/tmp/rcsa-posreset.log`.
 The helper checks the pilot signature before accessing its memory and has a
