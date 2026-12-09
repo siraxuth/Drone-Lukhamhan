@@ -12,6 +12,12 @@
 
 ## [Unreleased]
 
+## [1.13.6] - 2026-12-09
+
+### แก้
+- กัน `posHold()` ที่ตามหลัง `setHeight()` ส่งล็อกตำแหน่งซ้ำ ทำให้ FC จับเป้าหมาย X/Y ใหม่ระหว่างลดระดับ
+- ระบุในแผง FC ว่าการอัปเดต runtime ของ Nano ต้องคอมไพล์และอัปโหลดแยกจากอิมเมจ FC
+
 ## [1.13.5] - 2026-12-09
 
 ### แก้
@@ -734,7 +740,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.5...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.6...HEAD
+[1.13.6]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.5...v1.13.6
 [1.13.5]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.4...v1.13.5
 [1.13.4]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.3...v1.13.4
 [1.13.3]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.2...v1.13.3

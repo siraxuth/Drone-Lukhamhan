@@ -124,7 +124,7 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
     <section className="grid gap-2 border-t border-line pt-3">
       <h3 className="font-bold">Flight Controller บนโดรน</h3>
       {desktop ? <>
-        <p className="text-xs text-muted-foreground">รุ่นนี้ล้างสถานะ POSHOLD หลัง FC ยืนยัน calibrate สำเร็จ โดยรอให้โดรน disarmed ตั้งตรงและนิ่งก่อน · ใช้ได้กับ RCSA EDU รุ่นเดียวกัน ถ้ารุ่นไม่ตรงจะไม่เขียน · แอปสำรองอิมเมจเดิมก่อนเขียนและมีปุ่มคืนเฟิร์มแวร์โรงงาน · ระหว่างเขียนให้ถอดใบพัด เปิดแบตให้เต็ม และห้ามถอดสาย</p>
+        <p className="text-xs text-muted-foreground">รุ่นนี้ล้างสถานะ POSHOLD หลัง FC ยืนยัน calibrate สำเร็จ โดยรอให้โดรน disarmed ตั้งตรงและนิ่งก่อน · ใช้ได้กับ RCSA EDU รุ่นเดียวกัน ถ้ารุ่นไม่ตรงจะไม่เขียน · การแก้ runtime ของ Nano ต้องกด “คอมไพล์และอัปโหลด” แยกจากปุ่มนี้ · แอปสำรองอิมเมจเดิมก่อนเขียนและมีปุ่มคืนเฟิร์มแวร์โรงงาน · ระหว่างเขียนให้ถอดใบพัด เปิดแบตให้เต็ม และห้ามถอดสาย</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void checkFc()}>ตรวจเฟิร์มแวร์</Button>
           <Button type="button" disabled={busy} onClick={() => setConfirmFc('install')}><Cable aria-hidden /> ลงเฟิร์มแวร์ใหม่</Button>
