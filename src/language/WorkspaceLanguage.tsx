@@ -263,40 +263,7 @@ export function WorkspaceLanguage({
   };
   return (
     <>
-      {/* clangd works in the background and reconnects by itself; only real problems are shown. */}
-      {problems.length > 0 && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-3 py-1 text-xs">
-        <details className="relative">
-          <summary className="cursor-pointer">
-            ปัญหาในโค้ด ({problems.length})
-          </summary>
-          <div className="absolute bottom-7 right-0 z-30 max-h-64 w-[min(35rem,85vw)] overflow-auto squircle-xl border border-line bg-surface p-2 shadow-xl">
-            {problems.length
-              ? problems.map((p, i) => (
-                  <button
-                    key={i}
-                    className="block w-full border-b border-line p-2 text-left text-xs hover:bg-surface-2"
-                    onClick={() => {
-                      const name = decodeURIComponent(
-                        p.uri.replace('file:///workspace/', ''),
-                      );
-                      onOpenFile(name);
-                      setTimeout(() => {
-                        editor?.revealLineInCenter(p.range.start.line + 1);
-                        editor?.setPosition({
-                          lineNumber: p.range.start.line + 1,
-                          column: p.range.start.character + 1,
-                        });
-                      }, 60);
-                    }}
-                  >
-                    {p.uri.split('/').at(-1)}:{p.range.start.line + 1} ·{' '}
-                    {p.message}
-                  </button>
-                ))
-              : null}
-          </div>
-        </details>
-      </div>}
+      {/* clangd works silently in the background: no status, no error list. Underlines in the editor stay. */}
       <Dialog
         open={!!header}
         onOpenChange={(open) => {
