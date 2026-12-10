@@ -27,7 +27,7 @@ import { storageNamespace } from './offline';
 import { describeSymbol, indexFiles } from './symbols';
 import { downloadStudioBundle } from './download';
 import { maxSourceLength, missionName, parseProgram, previousStarter, printProgram, printStep, readConfig, starter, type Mission, type Step } from './program';
-import { flashNano, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
+import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
 import { servoPortNumber } from './servo-ports';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
 import { checkFlightOrder } from './flight-check';
@@ -713,25 +713,25 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     try {
       let hex = matchingArtifact?.hex ?? null;
       if (!hex) {
-        setNotice('กำลังคอมไพล์สำหรับ Arduino Nano (ATmega328P, Old Bootloader)…');
-        setTerminalLogs(['Sketch uses Drone Studio · Arduino Nano · ATmega328P (Old Bootloader)', 'กำลังส่งโค้ดให้ Arduino CLI…']);
+        setNotice('กำลังคอมไพล์สำหรับ Arduino Nano (ATmega328P)…');
+        setTerminalLogs(['Sketch uses Drone Studio · Arduino Nano · ATmega328P', 'กำลังส่งโค้ดให้ Arduino CLI…']);
         const response = await fetch('/api/studio/firmware', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: uploadJob });
         const result = await response.json();
         const compilerLogs: string[] = Array.isArray(result.logs) ? result.logs : [];
-        setTerminalLogs([...compilerLogs, ...(response.ok ? ['คอมไพล์สำเร็จ · Arduino Nano · Old Bootloader'] : [])]);
+        setTerminalLogs([...compilerLogs, ...(response.ok ? ['คอมไพล์สำเร็จ · Arduino Nano · ATmega328P'] : [])]);
         if (!response.ok) throw new Error(result.error || 'คอมไพล์ไม่สำเร็จ');
         if (typeof result.hex !== 'string') throw new Error('เซิร์ฟเวอร์ไม่ส่งไฟล์โค้ดบนบอร์ดกลับมา');
         const compiledHex: string = result.hex;
         hex = compiledHex;
         readHex(compiledHex);
-        const record: Artifact = { job: uploadJob, hex: compiledHex, logs: [...compilerLogs, 'คอมไพล์สำเร็จ · Arduino Nano · Old Bootloader'] };
+        const record: Artifact = { job: uploadJob, hex: compiledHex, logs: [...compilerLogs, 'คอมไพล์สำเร็จ · Arduino Nano · ATmega328P'] };
         setArtifact(record);
         try { localStorage.setItem(`${storage}:hex`, JSON.stringify(record)); } catch { /* Compiled firmware remains ready in this tab. */ }
       } else setTerminalLogs(matchingArtifact?.logs ?? ['ใช้โค้ดบนบอร์ดที่คอมไพล์ไว้สำหรับโค้ดและ Config ชุดนี้']);
-      setTerminalLogs(previous => [...previous, '', `กำลังเชื่อมต่อกับ ${portLabel(selectedPort)}…`, 'กำลังรีเซ็ตบอร์ดและตรวจ ATmega328P…']);
+      setTerminalLogs(previous => [...previous, '', `กำลังเชื่อมต่อกับ ${portLabel(selectedPort)}…`, 'กำลังรีเซ็ต Nano และตรวจ Bootloader…']);
       if (typeof hex !== 'string') throw new Error('ไม่พบโค้ดบนบอร์ดสำหรับอัปโหลด');
       const uploadStarted = performance.now();
-      await flashNano(selectedPort, readHex(hex), 57600, percent => {
+      await flashNanoAuto(selectedPort, readHex(hex), percent => {
         setProgress(percent);
         const milestone = Math.floor(percent / 10) * 10;
         if (milestone > lastLogProgress.current && milestone < 100) {
@@ -739,6 +739,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           setTerminalLogs(previous => [...previous, `Writing | ${milestone}%`]);
         }
         if (percent === 100) setTerminalLogs(previous => [...previous, 'Bootloader ยืนยันการเขียนทุกหน้าแล้ว']);
+      }, () => {
+        setNotice('ไม่ตอบที่ 57600 · กำลังลอง Bootloader 115200…');
+        setTerminalLogs(previous => [...previous, 'Bootloader ไม่ตอบที่ 57600 · กำลังลอง 115200']);
       });
       const uploadSeconds = ((performance.now() - uploadStarted) / 1000).toFixed(1);
       setTerminalLogs(previous => [...previous, `อัปโหลดใช้เวลา ${uploadSeconds} วินาที (ไม่รวมคอมไพล์)`]);
@@ -1175,7 +1178,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               </select>
               <Button type="button" variant="outline" onClick={choosePort} disabled={!usbSupported || !!busy}><RefreshCw aria-hidden /> เลือก / ค้นหาพอร์ต</Button>
             </div>
-            <p className="text-xs text-muted-foreground">เลือกพอร์ตไว้ก่อน แล้วกดครั้งเดียว ระบบจะคอมไพล์ Old Bootloader และอัปโหลดให้ทันที · ต้องใช้ Chrome หรือ Edge</p>
+            <p className="text-xs text-muted-foreground">เลือกพอร์ตไว้ก่อน แล้วกดครั้งเดียว ระบบคอมไพล์สำหรับ ATmega328P และลอง Bootloader 57600/115200 ให้อัตโนมัติ · ต้องใช้ Chrome หรือ Edge</p>
             <Button disabled={!ready || !usbSupported || !selectedPort || invalid || programEmpty || !!busy || !!liveServoSession} onClick={() => void upload()}>
               <Cable aria-hidden /> {busy === 'flash' ? `กำลังคอมไพล์ / อัปโหลด ${progress ? `· ${progress}%` : ''}` : 'คอมไพล์และอัปโหลด'}
             </Button>

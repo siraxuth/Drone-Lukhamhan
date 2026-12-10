@@ -317,6 +317,34 @@ export async function flashNano(port: Port, firmware: Uint8Array, baudRate: 5760
   });
 }
 
+/** Try the classic Nano bootloader first, then retry a fresh reset at the newer baud rate. */
+export async function flashNanoAuto(
+  port: Port,
+  firmware: Uint8Array,
+  progress: (percent: number) => void,
+  onRetry?: () => void,
+) {
+  const canRetry = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    return message.includes('บอร์ดไม่ตอบสนอง')
+      || message.includes('Bootloader ส่งข้อมูลผิดรูปแบบ')
+      || message.includes('ไม่ตอบด้วยลายเซ็น ATmega328P');
+  };
+
+  try {
+    await flashNano(port, firmware, 57600, progress);
+  } catch (firstError) {
+    if (!canRetry(firstError)) throw firstError;
+    onRetry?.();
+    try {
+      await flashNano(port, firmware, 115200, progress);
+    } catch (secondError) {
+      if (!canRetry(secondError)) throw secondError;
+      throw new Error('Nano ไม่ตอบที่ 57600 หรือ 115200 · ตรวจว่าเลือกพอร์ตของ Nano, ปิด Serial Monitor และกด RESET ตอนเริ่มอัปโหลด');
+    }
+  }
+}
+
 /** Read the whole application area (30 KiB) so the previous sketch can be put back later. */
 export async function readNano(port: Port, baudRate: 57600 | 115200, progress: (percent: number) => void) {
   const image = new Uint8Array(flashLimit);
