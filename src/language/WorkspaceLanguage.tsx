@@ -263,23 +263,11 @@ export function WorkspaceLanguage({
   };
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-1 text-xs">
-        <span className="min-w-0 flex-1 truncate" role="status">
-          {status || 'กำลังเตรียม clangd'}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            attempts.current = 0;
-            setRestart((n) => n + 1);
-          }}
-        >
-          เชื่อมใหม่
-        </Button>
+      {/* clangd works in the background and reconnects by itself; only real problems are shown. */}
+      {problems.length > 0 && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-3 py-1 text-xs">
         <details className="relative">
           <summary className="cursor-pointer">
-            Problems ({problems.length})
+            ปัญหาในโค้ด ({problems.length})
           </summary>
           <div className="absolute bottom-7 right-0 z-30 max-h-64 w-[min(35rem,85vw)] overflow-auto squircle-xl border border-line bg-surface p-2 shadow-xl">
             {problems.length
@@ -305,10 +293,10 @@ export function WorkspaceLanguage({
                     {p.message}
                   </button>
                 ))
-              : 'ไม่มีข้อผิดพลาดจาก clangd'}
+              : null}
           </div>
         </details>
-      </div>
+      </div>}
       <Dialog
         open={!!header}
         onOpenChange={(open) => {

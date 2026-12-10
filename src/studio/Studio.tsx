@@ -920,7 +920,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
           return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
         }} />
-      <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · คำแนะนำทำงานในเครื่อง · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>
+      <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>
     </div>
   </div>;
 
