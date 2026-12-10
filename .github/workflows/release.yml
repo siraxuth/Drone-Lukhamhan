@@ -162,7 +162,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
         shell: bash
         run: |
-          mapfile -d '' assets < <(find tauri-release-assets -type f -print0)
+          mapfile -d '' assets < <(find tauri-release-assets -maxdepth 1 -type f -print0)
           if [[ ${#assets[@]} -eq 0 ]]; then
             echo "No release assets were prepared" >&2
             exit 1
