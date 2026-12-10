@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, mkdir, writeFile, readdir, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -12,6 +13,24 @@ import { firmwareFiles, openFirmware } from './firmware-bundle';
 
 const run = promisify(execFile);
 const commandOptions = { timeout: 75_000, maxBuffer: 256 * 1024 };
+
+/** The desktop installer ships its own arduino-cli and AVR core. Without these paths the
+ * app compiled with whatever the machine had, so upload failed on a clean computer. */
+function bundledToolchain() {
+  if (!process.env.DRONE_STUDIO_RESOURCES) return null;
+  const root = join(process.env.DRONE_STUDIO_RESOURCES, 'arduino');
+  const cli = join(root, 'bin', process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli');
+  if (!existsSync(cli)) return null;
+  return { cli, env: {
+    ...process.env,
+    ARDUINO_DIRECTORIES_DATA: join(root, 'data'),
+    ARDUINO_DIRECTORIES_USER: join(root, 'user'),
+    // the install folder may be read only
+    ARDUINO_DIRECTORIES_DOWNLOADS: join(process.env.DRONE_STUDIO_USER_DATA || tmpdir(), 'arduino-downloads'),
+  } };
+}
+const compilerCli = () => process.env.STUDIO_ARDUINO_CLI || bundledToolchain()?.cli || 'arduino-cli';
+const compilerOptions = () => process.env.STUDIO_ARDUINO_CLI ? commandOptions : { ...commandOptions, env: bundledToolchain()?.env ?? process.env };
 export const fqbn = 'arduino:avr:nano:cpu=atmega328old';
 const cliArgs = (args: string[]) => process.env.STUDIO_ARDUINO_CONFIG
   ? ['--config-file', process.env.STUDIO_ARDUINO_CONFIG, ...args]
@@ -167,7 +186,7 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
     await Promise.all(Object.entries(files).map(async ([name,text])=>{const target=join(sketch,name);await mkdir(dirname(target),{recursive:true});await writeIfChanged(target,text);}));
     const publicHeader = files['DroneEasy.hpp'].replace('#include "protocol.hpp"', 'class Arduino;') +
       '\nvoid studioService();\nbool studioCancelled();\nvoid studioServoTuneService();\n';
-    return await action({ dir, sketch, publicHeader, cli: process.env.STUDIO_ARDUINO_CLI || 'arduino-cli', servoSource: files['Servo.ino'] });
+    return await action({ dir, sketch, publicHeader, cli: compilerCli(), servoSource: files['Servo.ino'] });
   } finally {
     if (persistent) {
       const now = new Date();
@@ -191,7 +210,7 @@ export async function buildFirmwareResult(program: SketchProgram, config: Studio
     ]);
     const startedAt = performance.now();
     try {
-      const result = await run(cli, cliArgs(['compile', '--fqbn', fqbn, '--jobs', '0', '--build-path', join(dir, 'objects'), '--output-dir', output, sketch]), commandOptions);
+      const result = await run(cli, cliArgs(['compile', '--fqbn', fqbn, '--jobs', '0', '--build-path', join(dir, 'objects'), '--output-dir', output, sketch]), compilerOptions());
       const logs = [result.stdout, result.stderr].filter(Boolean).join('\n').split(/\r?\n/).filter(Boolean);
       logs.unshift(`Compile time: ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);
       return { hex: await readFile(join(output, 'Studio.ino.hex'), 'ascii'), logs };
@@ -219,10 +238,10 @@ export function exportArduino(missions: Mission[], config: StudioConfig) {
     await rm(join(sketch, 'Servo.ino'));
     await writeFile(join(sketch, 'Studio.ino'), '#include "DroneEasy.hpp"\nvoid setup() {}\nvoid loop() {}\n');
     const compile = ['compile', '--fqbn', fqbn];
-    const { stdout } = await run(cli, cliArgs([...compile, '--show-properties=expanded', sketch]), commandOptions);
+    const { stdout } = await run(cli, cliArgs([...compile, '--show-properties=expanded', sketch]), compilerOptions());
     const tools = /^compiler\.path=(.+)$/m.exec(stdout)?.[1]?.trim();
     if (!tools) throw new Error('Arduino AVR compiler path was not resolved');
-    await run(cli, cliArgs([...compile, '--build-path', buildPath, '--build-property=compiler.cpp.extra_flags=-fno-lto -g0', sketch]), commandOptions);
+    await run(cli, cliArgs([...compile, '--build-path', buildPath, '--build-property=compiler.cpp.extra_flags=-fno-lto -g0', sketch]), compilerOptions());
     const objects = ['DroneEasy', 'protocol', 'ledStrip', 'StudioRuntime', 'ServoRuntime'].map(file => join(buildPath, 'sketch', `${file}.cpp.o`));
     await run(join(tools, 'avr-ar'), ['rcs', archive, ...objects], commandOptions);
     const library = zipSync({
