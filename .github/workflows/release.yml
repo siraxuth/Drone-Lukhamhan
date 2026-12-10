@@ -160,7 +160,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
-        run: gh release upload "v${VERSION}" tauri-release-assets/* --clobber
+        shell: bash
+        run: |
+          mapfile -d '' assets < <(find tauri-release-assets -type f -print0)
+          if [[ ${#assets[@]} -eq 0 ]]; then
+            echo "No release assets were prepared" >&2
+            exit 1
+          fi
+          gh release upload "v${VERSION}" "${assets[@]}" --clobber
 
   publish-release:
     needs: [release, tauri-packages, merge-tauri-updater]
