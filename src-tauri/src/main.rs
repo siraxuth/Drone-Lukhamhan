@@ -6,7 +6,7 @@ use serde::Serialize;
 use serialport::{DataBits, Parity, SerialPort, StopBits, UsbPortInfo};
 use std::{
     collections::HashMap,
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -374,6 +374,10 @@ fn open_port(
         .timeout(Duration::from_millis(40))
         .open()
         .map_err(|error| error.to_string())?;
+    // A blocking read must not hold the mutex needed for writes or DTR/RTS.
+    // Otherwise the read loop can starve reset/sync commands until the Nano's
+    // bootloader window expires. The cloned handle reads the same device.
+    let mut reader = port.try_clone().map_err(|error| error.to_string())?;
     let id = Uuid::new_v4().to_string();
     let port = Arc::new(Mutex::new(port));
     let closed = Arc::new(AtomicBool::new(false));
@@ -393,10 +397,7 @@ fn open_port(
     thread::spawn(move || {
         let mut buffer = [0_u8; 1024];
         while !closed.load(Ordering::Relaxed) {
-            let result = port
-                .lock()
-                .map_err(|_| "Serial port is unavailable".to_string())
-                .and_then(|mut port| port.read(&mut buffer).map_err(|error| error.to_string()));
+            let result = reader.read(&mut buffer);
             match result {
                 Ok(size) if size > 0 => {
                     let _ = reader_app.emit(
@@ -405,12 +406,12 @@ fn open_port(
                     );
                 }
                 Ok(_) => {}
-                Err(message) if message.contains("timed out") || message.contains("WouldBlock") => {
+                Err(error) if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
                 }
-                Err(message) => {
+                Err(error) => {
                     let _ = reader_app.emit(
                         "studio:ports:error",
-                        serde_json::json!({ "id": reader_id, "message": message }),
+                        serde_json::json!({ "id": reader_id, "message": error.to_string() }),
                     );
                     break;
                 }
