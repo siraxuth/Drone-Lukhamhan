@@ -32,6 +32,20 @@ const snippets = [
 ] as const;
 /** Past this many blocks a full redraw stalls the page for seconds, so it waits for a click. */
 const LIVE_REDRAW_LIMIT = 600;
+/** The browser re-layers every SVG block on each frame, even off screen, which made
+ * typing beside a very large workspace lag. Hide the stacks outside the view. */
+function hideOffscreenStacks(w: B.WorkspaceSvg, total: number) {
+  if (w.isDragging()) return;
+  const view = w.getMetricsManager().getViewMetrics(true);
+  for (const block of w.getTopBlocks(false)) {
+    const box = block.getBoundingRectangle();
+    const near =
+      total <= LIVE_REDRAW_LIMIT ||
+      (box.bottom >= view.top - view.height / 2 &&
+        box.top <= view.top + view.height * 1.5);
+    block.getSvgRoot().style.display = near ? '' : 'none';
+  }
+}
 export function CppBlockWorkspace({
   source,
   onChange,
@@ -332,12 +346,15 @@ export function CppBlockWorkspace({
             loading.current = false;
             last.current = sourceRef.current;
           }
+          hideOffscreenStacks(w, w.getAllBlocks(false).length);
         };
         parseWorker.postMessage({
           source: sourceRef.current,
           revision: ++revision.current,
         });
         w.addChangeListener((event) => {
+          if (event.type === Blockly.Events.VIEWPORT_CHANGE)
+            hideOffscreenStacks(w, w.getAllBlocks(false).length);
           if (loading.current || !tree.current) return;
           if (event.type === Blockly.Events.SELECTED) {
             if (sourceRef.current !== last.current) return;
