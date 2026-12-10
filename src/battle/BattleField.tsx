@@ -42,7 +42,7 @@ export function BattleField({ scenario, settings, flight, title, tall = false, p
       // A small buffer interpolates only positions already released by the room.
       time.current = live ? Math.min(offset, Math.max(time.current, frames[0].t, offset - 850 + now - start)) : offset;
       const last = frames.at(-1)!;
-      const motion = flightMotion(frames, Math.min(time.current, last.t), settings.difficulty === 'hard', last.rpm ? 0 : null);
+      const motion = flightMotion(frames, Math.min(time.current, last.t));
       pose.current = { x: motion.x, y: motion.y, alt: motion.alt, yaw: motion.yaw, pitch: motion.pitch, roll: motion.roll, spin: motion.frame.rpm ?? 0 };
       if (quality === 'off' || !use3D) setFlatPose(pose.current);
       if (live && time.current < offset) raf = requestAnimationFrame(tick);

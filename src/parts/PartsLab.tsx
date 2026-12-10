@@ -1,5 +1,6 @@
 'use client';
 
+import { isTypingTarget } from '@/lib/typing-target';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChevronRight, Keyboard, Layers, Lock, Menu, PanelRightClose, PlugZap, X } from 'lucide-react';
@@ -72,7 +73,7 @@ export function PartsLab({ mounted, onFit }: { mounted?: string[]; onFit?: (id:s
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || part || manual) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (isTypingTarget(target)) return;
       if (event.key === '?' || (event.key === '/' && event.shiftKey)) { event.preventDefault(); setShortcuts(true); return; }
       if (shortcuts) return;
       const index = Number(event.key) - 1;

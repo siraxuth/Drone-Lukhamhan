@@ -10,6 +10,7 @@ export const moduleKinds = [
   'shooter',
   'needle',
   'led',
+  'shade',
   'sensor',
   'decoration',
 ] as const;
@@ -92,6 +93,7 @@ export const moduleLabels: Record<ModuleKind, string> = {
   shooter: 'ชุดยิง',
   needle: 'เข็มแทงลูกโป่ง',
   led: 'แถบ LED',
+  shade: 'ฝาครอบบังแสง',
   sensor: 'เซ็นเซอร์',
   decoration: 'ชิ้นส่วนอิสระ',
 };
@@ -111,6 +113,7 @@ export function createModule(
     shooter: [0.025, 0.025, 0.1],
     needle: [0.004, 0.004, 0.12],
     led: [0.08, 0.006, 0.006],
+    shade: [0.06, 0.024, 0.06],
     sensor: [0.02, 0.008, 0.02],
     decoration: [0.03, 0.03, 0.03],
   };

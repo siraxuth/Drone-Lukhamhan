@@ -344,8 +344,13 @@ export async function createPhysicalSession(
           ref.y - position.y,
           ref.z - position.z,
         );
+        const heightIntegral = integral.y;
         integral.addScaledVector(error, dt);
         integral.clampScalar(-1, 1);
+        // Height integral only trims a hover. Winding it up during a climb threw
+        // the drone well past the height the program asked for.
+        if (Math.abs(targetVelocity.y) > 0.02 || Math.abs(error.y) > 0.08)
+          integral.y = heightIntegral;
         const acceleration = error
           .multiplyScalar(5)
           .add(
@@ -355,6 +360,8 @@ export async function createPhysicalSession(
               .multiplyScalar(3),
           )
           .addScaledVector(integral, 1.2);
+        // extra vertical damping against motor lag
+        acceleration.y += (targetVelocity.y - velocity.y) * 1.8;
         acceleration.x = clamp(acceleration.x, -5, 5);
         acceleration.z = clamp(acceleration.z, -5, 5);
         const yaw = ((a.yaw + (b.yaw - a.yaw) * f) * Math.PI) / 180;

@@ -1,7 +1,7 @@
 import { toField } from './config';
 import { frameAt, type Frame } from './engine';
 
-export function flightMotion(frames: Frame[], time: number, hard: boolean, shakeSeed: number | null) {
+export function flightMotion(frames: Frame[], time: number) {
   const frame = frameAt(frames, time);
   const previousTime = Math.max(frames[0].t, time - 120);
   const previous = frameAt(frames, previousTime);
@@ -17,13 +17,11 @@ export function flightMotion(frames: Frame[], time: number, hard: boolean, shake
   const forward = vx * sin + vy * cos, side = vx * cos - vy * sin;
   const forwardAccel = (forward - wx * sin - wy * cos) / span;
   const sideAccel = (side - wx * cos + wy * sin) / span;
-  const limit = hard ? 34 : 22;
-  const shake = hard && shakeSeed !== null ? 7 : 0;
-  const seed = shakeSeed ?? 0;
-  const tilt = (value: number) => Math.max(-limit, Math.min(limit, value));
+  // เอียงตามการเคลื่อนที่จริงเท่านั้น ไม่มีการโคลงเทียมในระดับยาก
+  const tilt = (value: number) => Math.max(-22, Math.min(22, value));
   return {
     frame, ...position, alt: frame.z / 100, yaw: frame.yaw, speed: Math.hypot(vx, vy),
-    pitch: frame.pitch ?? tilt(forward * 8 + forwardAccel * 4.5 + Math.sin(time / 260 + seed) * shake),
-    roll: frame.roll ?? tilt(side * 8 + sideAccel * 4.5 + Math.cos(time / 310 + seed * 0.7) * shake),
+    pitch: frame.pitch ?? tilt(forward * 8 + forwardAccel * 4.5),
+    roll: frame.roll ?? tilt(side * 8 + sideAccel * 4.5),
   };
 }

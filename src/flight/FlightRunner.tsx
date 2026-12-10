@@ -1,5 +1,6 @@
 'use client';
 
+import { isTypingTarget } from '@/lib/typing-target';
 import { evaluatePhysical } from '@/drone/evaluate';
 import { simulatePhysical, createLivePhysical, type LivePhysical } from '@/drone/simulation';
 import { DroneRuntimeContext } from '@/drone/DroneRuntime';
@@ -26,7 +27,7 @@ import { baseAt, startOf } from '@/lib/scenarios';
 import type { FlightConfig } from './engine';
 import type { SceneSpec } from '@/field/SceneObjects';
 import { frameAt, parse, simulate, TIME_LIMIT_MS, type Frame, type Result, type SimEvent } from './engine';
-import { CEILING_LIGHTS_ON, LIGHTS_OFF, LIGHTS_ON, type CeilingLights, type FieldLights, type FlightAction, type FlightDifficulty, type FlightEnvironment, type ManualStick } from './environment';
+import { CEILING_LIGHTS_ON, LIGHTS_OFF, LIGHTS_ON, requiredLights, type CeilingLights, type FieldLights, type FlightAction, type FlightDifficulty, type FlightEnvironment, type ManualStick } from './environment';
 import { TouchStick, TouchWalkControls } from './TouchControls';
 import { EMPTY_PHONE_READOUT, RemotePanel } from './RemotePanel';
 import { E01_LAND_HOLD_MS } from './remote-input';
@@ -54,7 +55,7 @@ const LAUNCH_FRAME = launchFrameBars();
 const DIFFICULTY_OPTIONS = [
   { id: 'easy', label: 'ง่าย', tip: 'บินตรงตามระยะที่สั่ง ไม่มีความคลาดสะสมและไม่ไหลต่อหลังหยุด' },
   { id: 'medium', label: 'ปานกลาง', tip: 'ต้องเผื่อระยะและความสูงเล็กน้อย มีช่วงเร่งและเบรกให้แก้โค้ดเพิ่มจากระดับง่าย' },
-  { id: 'hard', label: 'ยาก', tip: 'โดรนเอียงและลอยไม่นิ่ง ระยะไหลเกิน ความสูงคลาด แสงกับเงามีผลต่อ optical flow' },
+  { id: 'hard', label: 'ยาก', tip: 'ใกล้ของจริง: บังคับเปิดไฟพื้น ระยะคลาดเล็กน้อยและต่างกันแต่ละรอบ แก้ได้ด้วยการปรับโค้ด ฝาครอบบังแสงช่วยได้' },
 ] as const;
 const VIEWS: Array<{ id: ViewPreset; label: string; Icon: typeof Video }> = [
   { id: 'chase', label: 'ตามโดรน', Icon: Video },
@@ -123,8 +124,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [plannedResult, setPlannedResult] = useState<Result | null>(null);
   const [flightSeed, setFlightSeed] = useState(0);
   const [difficulty, setDifficulty] = useState<FlightDifficulty>('medium');
-  const [lights, setLights] = useState<FieldLights>(LIGHTS_OFF);
+  const [chosenLights, setLights] = useState<FieldLights>(LIGHTS_OFF);
   const [ceilingLights, setCeilingLights] = useState<CeilingLights>(CEILING_LIGHTS_ON);
+  const lights = useMemo(() => requiredLights(difficulty, chosenLights), [difficulty, chosenLights]);
+  const lightsLocked = difficulty === 'hard';
   const [launch, setLaunch] = useState<LaunchPose | null>(null);
   const flightLaunch = useRef<LaunchPose | undefined>(undefined);
   const [walkPosition, setWalkPosition] = useState({ x: 0, y: -4.45, yaw: 0, pitch: -14 });
@@ -302,7 +305,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         setExpanded(false);
         return;
       }
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (isTypingTarget(event.target)) return;
       if (!dedicatedRemote && event.code === 'KeyH' && !event.ctrlKey && !event.metaKey && fullHeightField && mode === '3d') {
         event.preventDefault(); openWalkGuide(); return;
       }
@@ -362,7 +365,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (!fullHeightField || previewKey !== undefined || walkGuideOpen) return;
     const onRestart = (event: KeyboardEvent) => {
       if (event.code !== 'KeyR' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (isTypingTarget(event.target)) return;
       if (!resultRef.current && !placing && !launch && !standby) return;
       event.preventDefault();
       reset();
@@ -614,7 +617,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       yaw: Number(held.has('KeyL')) - Number(held.has('KeyJ')),
     });
     const down = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (isTypingTarget(event.target)) return;
       if (!['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'KeyI', 'KeyK', 'KeyJ', 'KeyL'].includes(event.code)) return;
       event.preventDefault(); if (!held.has(event.code)) { held.add(event.code); update(); }
     };
@@ -640,7 +643,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     c.last = ts;
     c.t = Math.min(r.duration, c.t + dt * 1000 * speedRef.current);
     playheadRef.current = c.t;
-    const motion = flightMotion(r.frames, c.t, difficulty === 'hard', c.airborne ? flightSeed : null);
+    const motion = flightMotion(r.frames, c.t);
     const { frame: f, speed: sp } = motion;
     const p = poseRef.current;
     const k = 1 - Math.exp(-dt * 14);
@@ -1081,7 +1084,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const onFieldKey = (event: KeyboardEvent) => {
       if (document.querySelector('[data-payload-dialog]')) return;
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (isTypingTarget(event.target)) return;
       if (placing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(event.code)) {
         event.preventDefault();
         const steps: Record<string, [number, number, number]> = { ArrowUp: [0, -10, 0], ArrowDown: [0, 10, 0], ArrowLeft: [-10, 0, 0], ArrowRight: [10, 0, 0], KeyQ: [0, 0, -5], KeyE: [0, 0, 5] };
@@ -1136,7 +1139,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (!canAlignOnPad()) return;
     const press = (event: KeyboardEvent) => {
       if (event.code !== 'KeyF' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (isTypingTarget(event.target, '[role="dialog"]')) return;
       if (!canAlignOnPad()) return;
       event.preventDefault();
       alignOnPad();
@@ -1186,7 +1189,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (!remoteWalk) return;
     const press = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"],[role="dialog"]')) return;
+      if (isTypingTarget(event.target, '[role="dialog"]')) return;
       if (event.code === 'KeyT') {
         if (!handPlacement(walkPoseRef.current)) return;
         event.preventDefault();
@@ -1240,15 +1243,15 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         </div>
         <details className="border-t border-line pt-2 text-sm">
           <summary className="cursor-pointer font-semibold focus-visible:outline-2 focus-visible:outline-brand-blue">ไฟในสนาม</summary>
-          <p className="mt-1 text-xs text-muted-foreground">{'ไฟด้านบนสาดทั่วสนาม · ไฟพื้นสาดเฉพาะแนว · ระดับยากแสงมีผลต่อ optical flow'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{lightsLocked ? 'ระดับยากบังคับเปิดไฟพื้นทั้ง 4 มุม · แสงสะท้อนรบกวน optical flow ใส่ฝาครอบบังแสงที่ลำ (หน้าแต่งโดรน) ช่วยได้' : 'ไฟด้านบนสาดทั่วสนาม · ไฟพื้นสาดเฉพาะแนว · ระดับยากแสงมีผลต่อ optical flow'}</p>
           <FieldSet className="mt-3 gap-2"><FieldLegend variant="label">ไฟด้านบน 4 มุม</FieldLegend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ceilingLights.map((enabled, index) => <label key={index} className="flex items-center gap-2 squircle-xl border border-line bg-surface-2 px-2 py-1.5 text-xs"><input type="checkbox" checked={enabled} onChange={event => setCeilingLights(previous => previous.map((value, i) => i === index ? event.target.checked : value) as CeilingLights)} />{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</label>)}</div>
           </FieldSet>
           <FieldSet className="mt-3 gap-2"><FieldLegend variant="label">ไฟติดพื้น 4 มุม</FieldLegend>
-          <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => setLights(LIGHTS_OFF.map(light => ({ ...light })) as FieldLights)}>ปิดทั้งหมด</Button><Button type="button" size="sm" variant="outline" onClick={() => setLights(LIGHTS_ON.map(light => ({ ...light })) as FieldLights)}>เปิดทั้งหมด</Button></div>
+          <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={lightsLocked} onClick={() => setLights(LIGHTS_OFF.map(light => ({ ...light })) as FieldLights)}>ปิดทั้งหมด</Button><Button type="button" size="sm" variant="outline" onClick={() => setLights(LIGHTS_ON.map(light => ({ ...light })) as FieldLights)}>เปิดทั้งหมด</Button></div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {lights.map((light, index) => <div key={index} className="grid gap-2 squircle-xl border border-line bg-surface-2 p-2">
-              <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={light.enabled} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, enabled: event.target.checked } : item) as FieldLights)} />{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</label>
+              <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={light.enabled} disabled={lightsLocked} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, enabled: event.target.checked } : item) as FieldLights)} />{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</label>
               <div className="flex items-center gap-2"><label className="sr-only" htmlFor={`sim-led-${index}`}>สีไฟ{index + 1}</label><select id={`sim-led-${index}`} value={light.color} disabled={!light.enabled} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, color: event.target.value as typeof item.color } : item) as FieldLights)} className="min-h-9 flex-1 squircle-xl border border-line bg-surface px-2 text-sm"><option value="cyan">ฟ้า</option><option value="blue">น้ำเงิน</option><option value="ice">ฟ้าอ่อน</option></select>
                 <label className="sr-only" htmlFor={`sim-led-strength-${index}`}>ความแรงไฟ{index + 1}</label><input id={`sim-led-strength-${index}`} type="range" min="0" max="1" step="0.1" value={light.intensity} disabled={!light.enabled} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, intensity: Number(event.target.value) } : item) as FieldLights)} className="w-24" /><span className="w-7 text-right font-mono text-xs">{Math.round(light.intensity * 10)}</span></div>
             </div>)}
@@ -1380,11 +1383,11 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         </div>}
         {lightsOpen && expanded && fullHeightField && mode === '3d' && <div id="fullscreen-lights" className="absolute right-3 top-14 z-40 grid w-[min(19rem,calc(100%-1.5rem))] gap-2 squircle-2xl border border-line bg-surface/95 p-3 text-sm text-foreground shadow-xl" role="dialog" aria-label="ตั้งไฟสนาม">
           <div className="flex items-center justify-between gap-2"><h3 className="font-bold">ไฟสนาม</h3><Button type="button" size="sm" variant="ghost" onClick={() => setLightsOpen(false)}>ปิด</Button></div>
-          <p className="text-xs text-muted-foreground">ด้านบนสาดทั่วสนาม · พื้นสาดเฉพาะแนว</p>
+          <p className="text-xs text-muted-foreground">{lightsLocked ? 'ระดับยากบังคับเปิดไฟพื้น 4 มุม' : 'ด้านบนสาดทั่วสนาม · พื้นสาดเฉพาะแนว'}</p>
           <p className="text-xs font-semibold">ด้านบน 4 มุม</p>
           <div className="grid grid-cols-2 gap-1">{ceilingLights.map((enabled, index) => <Button key={index} type="button" size="sm" variant={enabled ? 'default' : 'outline'} aria-pressed={enabled} onClick={() => setCeilingLights(previous => previous.map((value, i) => i === index ? !value : value) as CeilingLights)}>{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</Button>)}</div>
           <p className="text-xs font-semibold">ติดพื้น 4 มุม</p>
-          <div className="grid grid-cols-2 gap-1">{lights.map((light, index) => <Button key={index} type="button" size="sm" variant={light.enabled ? 'default' : 'outline'} aria-pressed={light.enabled} onClick={() => setLights(previous => previous.map((value, i) => i === index ? { ...value, enabled: !value.enabled } : value) as FieldLights)}>{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</Button>)}</div>
+          <div className="grid grid-cols-2 gap-1">{lights.map((light, index) => <Button key={index} type="button" size="sm" variant={light.enabled ? 'default' : 'outline'} aria-pressed={light.enabled} disabled={lightsLocked} onClick={() => setLights(previous => previous.map((value, i) => i === index ? { ...value, enabled: !value.enabled } : value) as FieldLights)}>{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</Button>)}</div>
         </div>}
         {keyPickerOpen && expanded && mode === '3d' && <div id="fullscreen-key-picker" className="absolute inset-0 z-40 grid place-items-center bg-canvas/85 p-3" role="dialog" aria-modal="true" aria-label="Choose a key">
           <div className="grid max-h-[85dvh] w-full max-w-xl gap-3 overflow-y-auto squircle-3xl border border-line bg-surface p-4 text-foreground shadow-xl sm:p-6">

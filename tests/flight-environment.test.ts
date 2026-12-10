@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildScenarioConfig } from '../src/flight/config';
 import { frameAt, simulate } from '../src/flight/engine';
-import { CEILING_LIGHTS_ON, inLaunchZone, LIGHTS_OFF, LIGHTS_ON, opticalFlowQuality, type FlightEnvironment } from '../src/flight/environment';
+import { CEILING_LIGHTS_ON, inLaunchZone, LIGHTS_OFF, LIGHTS_ON, opticalFlowQuality, requiredLights, type FlightEnvironment } from '../src/flight/environment';
 
 const config = buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] });
 const code = `void setup() { drone.onKey1(fly); }
@@ -27,16 +27,16 @@ describe('flight conditions', () => {
     assert.equal(after.score, before.score);
   });
 
-  test('medium needs modest correction while hard overshoots and misses the requested height', () => {
+  test('hard drifts further than medium but stays close enough to correct in code', () => {
     const easy = simulate(code, config, 99, 1, env('easy', LIGHTS_ON));
     const medium = simulate(code, config, 99, 1, env('medium', LIGHTS_ON));
     const hard = simulate(code, config, 99, 1, { ...env('hard', LIGHTS_ON), ceilingLights: CEILING_LIGHTS_ON });
     const mediumError = easy.finalPosition.y - medium.finalPosition.y;
     const hardError = easy.finalPosition.y - hard.finalPosition.y;
     assert.ok(mediumError > 5 && mediumError < 30);
-    assert.ok(hardError > mediumError * 3);
+    assert.ok(hardError > mediumError && hardError < 45);
     assert.ok(Math.abs(frameAt(medium.frames, 9000).z - 100) < 5);
-    assert.ok(Math.abs(frameAt(hard.frames, 9000).z - 100) > 8);
+    assert.ok(Math.abs(frameAt(hard.frames, 9000).z - 100) < 15);
     assert.equal(medium.finalPosition.z, 7.02);
   });
 
@@ -145,7 +145,7 @@ describe('flight conditions', () => {
   });
 
   test('hard landing scores the surface touched after descent', () => {
-    const narrowPad = { ...config, pad: { half: 20 } };
+    const narrowPad = { ...config, pad: { half: 8 } };
     const hoverAndLand = code.replace('fw(200); ', '');
     const result = simulate(hoverAndLand, narrowPad, 99, 1, env('hard', LIGHTS_ON));
     const beforeDescent = frameAt(result.frames, 7920);
@@ -154,5 +154,20 @@ describe('flight conditions', () => {
     assert.equal(result.landedOnPad, false);
     assert.equal(result.finalPosition.z, 7.02);
     assert.equal(result.score, 0);
+  });
+
+  test('takeoff never climbs above the height the program asks for', () => {
+    const onPad = { ...config, padAt: config.start };
+    const program = code.replace('sh(100); fw(200);', 'sh(80); delay(2000);');
+    for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+      const result = simulate(program, onPad, 99, 1, env(difficulty, LIGHTS_ON));
+      assert.ok(Math.max(...result.frames.map(frame => frame.z)) < 90, difficulty);
+    }
+  });
+
+  test('a fitted light shade helps optical flow, and hard mode cannot switch the lamps off', () => {
+    assert.ok(opticalFlowQuality(500, 500, 100, LIGHTS_ON, undefined, undefined, true) > opticalFlowQuality(500, 500, 100, LIGHTS_ON));
+    assert.ok(requiredLights('hard', LIGHTS_OFF).every(light => light.enabled && light.intensity >= 0.7));
+    assert.equal(requiredLights('medium', LIGHTS_OFF), LIGHTS_OFF);
   });
 });

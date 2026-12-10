@@ -321,6 +321,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     let radioCode: { key: number; until: number } | null = null;
     const mediumGain = conditions.seed ? 1.045 + (100 - conditions.batteryPercent) * 0.0012 : 1;
     const mediumHeightGain = conditions.seed ? 1.025 + (100 - conditions.batteryPercent) * 0.0015 : 1;
+    const hardBias = Math.sin(seed * 0.000017) * 0.05;
+    /** ฝาครอบบังแสงที่ประกอบไว้กับลำ ช่วยให้ optical flow เห็นพื้นชัดขึ้น */
+    const shaded = !!cfg.blueprint?.modules.some(m => m.kind === 'shade' && m.visible);
 
     /** ตั้งศูนย์/สตาร์ทมอเตอร์ในโค้ดจริงเป็นแค่ "ส่งคำสั่ง" ไม่รอให้เสร็จ: ผู้เขียนต้อง delay เอง */
     let calibStart: number | null = radio ? -CALIB_MS : null; // เวลาที่สั่ง calibration ล่าสุด (null = ยังไม่เคยสั่ง)
@@ -378,7 +381,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     };
     const ev = (e: Omit<SimEvent, "t">) => events.push({ t, ...e });
     /** Fixed-time flight step; past player/light actions are replayed when the scene changes live. */
-    function advanceMotion(dx: number, dy: number, dz: number, dyaw: number, ms: number, line: number): boolean {
+    function advanceMotion(dx: number, dy: number, dz: number, dyaw: number, ms: number, line: number, exact = false): boolean {
         if (ms <= 0) return true;
         const firstFrame = frames.length - 1;
         const end = Math.min(timeLimit, t + ms, radioCode?.until ?? Infinity);
@@ -392,8 +395,8 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             const floorBefore = floorAt(x, y);
             const grounded = !flying || (powerOff || emergency) && z <= floorBefore + 0.5;
             const cmdX = dx / duration, cmdY = dy / duration;
-            const q = difficulty === 'hard' ? opticalFlowQuality(x, y, z, environment?.lights ?? LIGHTS_OFF, player, environment?.ceilingLights) : 1;
-            const hardGain = 1.25 + (1 - q) * 0.12 + Math.sin(seed * 0.000017 + t / 2200) * 0.035;
+            const q = difficulty === 'hard' ? opticalFlowQuality(x, y, z, environment?.lights ?? LIGHTS_OFF, player, environment?.ceilingLights, shaded) : 1;
+            const hardGain = 1.07 + hardBias + (1 - q) * 0.12 + Math.sin(seed * 0.000017 + t / 2200) * 0.015;
             const commandGain = difficulty === 'hard' ? hardGain : mediumGain;
             const desiredX = grounded || powerOff || emergency ? 0 : manual ? (d.x * stick.forward + right.x * stick.right) * 0.09 : cmdX * commandGain;
             const desiredY = grounded || powerOff || emergency ? 0 : manual ? (d.y * stick.forward + right.y * stick.right) * 0.09 : cmdY * commandGain;
@@ -420,9 +423,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             } else {
                 if (grounded) { velocityX = 0; velocityY = 0; }
                 else if (difficulty === 'hard' || cfg.motionModel?.responseMs) {
-                    const responseMs = difficulty === 'hard' ? 175 + (1 - q) * 680 : cfg.motionModel?.responseMs ?? 160;
+                    const responseMs = difficulty === 'hard' ? 130 + (1 - q) * 300 : cfg.motionModel?.responseMs ?? 160;
                     const response = 1 - Math.exp(-dt / responseMs);
-                    const disturbance = difficulty === 'hard' ? (0.3 + 1 - q) * 0.00004 * dt : 0;
+                    const disturbance = difficulty === 'hard' ? (0.15 + 1 - q) * 0.000025 * dt : 0;
                     velocityX += (desiredX - velocityX) * response + Math.sin(seed * 0.000019 + t / 3400) * disturbance;
                     velocityY += (desiredY - velocityY) * response + Math.cos(seed * 0.000023 + t / 2700) * disturbance;
                 } else {
@@ -434,11 +437,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 y += velocityY * dt;
                 const intendedZ = powerOff || emergency ? -0.11 : !flying ? 0 : manual ? stick.up * 0.06 : dz / duration;
                 const floor = floorAt(x, y);
-                if (grounded || powerOff || emergency) velocityZ = intendedZ;
+                if (grounded || powerOff || emergency || exact) velocityZ = intendedZ;
                 else if (difficulty === 'hard') {
-                    const responseZ = 1 - Math.exp(-dt / (150 + (1 - q) * 500));
-                    const wobble = Math.sin(seed * 0.000029 + t / 410) * (0.25 + 1 - q) * 0.0035;
-                    velocityZ += (intendedZ * (1.22 + (1 - q) * 0.15) + wobble - velocityZ) * responseZ;
+                    const responseZ = 1 - Math.exp(-dt / (130 + (1 - q) * 250));
+                    const wobble = Math.sin(seed * 0.000029 + t / 410) * (0.2 + 1 - q) * 0.0012;
+                    velocityZ += (intendedZ * (1.04 + hardBias / 2 + (1 - q) * 0.08) + wobble - velocityZ) * responseZ;
                 } else velocityZ = intendedZ * mediumHeightGain;
                 z = Math.max(floor, z + velocityZ * dt);
                 if (z === floor && velocityZ < 0) velocityZ = 0;
@@ -446,6 +449,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             }
             t += dt;
             push();
+            if (exact && t >= end - 0.001) velocityZ = 0; // no coasting past the takeoff height
             if (flying && !leftHoop && (Math.abs(x - hoopCenter.x) > cfg.hoop.half || Math.abs(y - hoopCenter.y) > cfg.hoop.half)) {
                 leftHoop = true;
                 throughHoop = throughHoop && z >= cfg.hoop.zMin && z <= cfg.hoop.zMax;
@@ -593,8 +597,8 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const inHoopBox = () => Math.abs(x - hoopCenter.x) <= cfg.hoop.half && Math.abs(y - hoopCenter.y) <= cfg.hoop.half;
 
     /** เดินทางเป็นเส้นตรงต่อเนื่อง ตัดที่เวลาหมด และเช็กการลอดห่วงตอนออกจากกรอบ */
-    const travel = (dx: number, dy: number, dz: number, dyaw: number, ms: number, line: number, { shape = false, holdPosition = false } = {}) => {
-        if (dynamic) return advanceMotion(dx, dy, dz, dyaw, ms, line);
+    const travel = (dx: number, dy: number, dz: number, dyaw: number, ms: number, line: number, { shape = false, holdPosition = false, exact = false } = {}) => {
+        if (dynamic) return advanceMotion(dx, dy, dz, dyaw, ms, line, exact);
         const firstFrame = frames.length - 1;
         const remain = timeLimit - t;
         const k = ms > remain ? Math.max(0, remain / ms) : 1;
@@ -607,7 +611,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         const driftShare = k > 0 ? (after - before) / k : 0;
         const actualDx = dx * (difficulty === 'medium' ? mediumGain : 1) + (difficulty === 'easy' ? 0 : conditions.driftX * driftShare);
         const actualDy = dy * (difficulty === 'medium' ? mediumGain : 1) + (difficulty === 'easy' ? 0 : conditions.driftY * driftShare);
-        const actualDz = dz * (difficulty === 'medium' ? mediumHeightGain : 1);
+        const actualDz = dz * (difficulty === 'medium' && !exact ? mediumHeightGain : 1);
         const actualDyaw = dyaw;
         if (flying && !leftHoop && (dx !== 0 || dy !== 0)) {
             // หาจุดที่ออกจากกรอบห่วงบนเส้นทางนี้ (ตรวจแบบละเอียดทุก 1 ซม.)
@@ -763,10 +767,14 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     flying = true;
                     leftHoop = !inHoopBox();
                     const configured = cfg.motionModel?.takeoffHeightCm ?? TAKEOFF_CM;
-                    const takeoffHeight = radio ? Math.min(configured, MANUAL_TAKEOFF_CLIMB_CM) : configured;
+                    const cap = radio ? Math.min(configured, MANUAL_TAKEOFF_CLIMB_CM) : configured;
+                    // ถ้าโค้ดตั้งความสูงไว้ต่ำกว่าระดับ takeOff ปกติ ให้ยกไปแค่นั้นเลย ไม่ขึ้นเกินแล้วค่อยลง
+                    const first = radio ? undefined : calls.slice(ci).find(q => /^(sh|setheight|fw|bw|ml|mr|autoland)$/.test(canon(q.name)));
+                    const asked = first && /^(sh|setheight)$/.test(canon(first.name)) ? first.args[0] : undefined;
+                    const takeoffHeight = typeof asked === 'number' ? Math.round(Math.min(cap, Math.max(10, asked * heightScale - z))) : cap;
                     const climbTime = 1000 / (cfg.motionModel?.climbSpeedCmPerSec ?? (1000 / MS_PER_CM_CLIMB));
                     ev({ kind: "takeoff", line: c.line, text: `ใบพัดหมุนเต็มที่หลังรอ ${Math.round(waited)} ms · ยกตัวขึ้น (ลอยสูงจากแท่น ${takeoffHeight} ซม.)`, at: { x, y, z } });
-                    travel(0, 0, takeoffHeight, 0, takeoffHeight * climbTime * 2, c.line);
+                    travel(0, 0, takeoffHeight, 0, takeoffHeight * climbTime * 2, c.line, { exact: true });
                     return true;
                 }
                 ev({ kind: "error", line: c.line, text: `บรรทัด ${c.line}: สั่ง ${what} หลัง takeOff แค่ ${Math.round(waited)} ms ใบพัดยังหมุนไม่เร็วพอ โดรนบินไม่ขึ้น (ต้อง delay(${SPINUP_MS}) ขึ้นไปหลัง takeOff())` });

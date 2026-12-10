@@ -51,7 +51,7 @@ export const LIGHTS_ON: FieldLights = [
 export const CEILING_LIGHTS_ON: CeilingLights = [true, true, true, true];
 
 /** Four fixtures at field corners, ordered NW, NE, SW, SE. Pure math also runs on 2D devices. */
-export function opticalFlowQuality(x: number, y: number, z: number, lights: FieldLights, player?: PlayerPosition, ceilingLights?: CeilingLights): number {
+export function opticalFlowQuality(x: number, y: number, z: number, lights: FieldLights, player?: PlayerPosition, ceilingLights?: CeilingLights, shaded = false): number {
   const corners = [[0, 0], [FIELD_CM, 0], [0, FIELD_CM], [FIELD_CM, FIELD_CM]] as const;
   let glare = 0;
   let illumination = 0.28; // ambient field light; a deep shadow can also lose floor detail
@@ -79,8 +79,14 @@ export function opticalFlowQuality(x: number, y: number, z: number, lights: Fiel
   }
   const height = z < 35 ? (z / 35) * 0.55 : z > 180 ? Math.max(0.35, 1 - (z - 180) / 300) : 1;
   const dark = Math.max(0, 0.35 - illumination) * 1.5;
-  const quality = height * (1 - glare * (1 - Math.min(0.4, overheadFill * 0.55)) - dark);
+  const quality = height * (1 - glare * (shaded ? 0.3 : 1) * (1 - Math.min(0.4, overheadFill * 0.55)) - dark);
   return Math.max(0.08, Math.min(1, quality));
+}
+
+/** ระดับยากบังคับเปิดไฟพื้นทั้ง 4 มุม เลือกสีและเพิ่มความแรงได้ แต่ปิดไม่ได้ */
+export function requiredLights(difficulty: FlightDifficulty, lights: FieldLights): FieldLights {
+  if (difficulty !== 'hard') return lights;
+  return lights.map(light => ({ ...light, enabled: true, intensity: Math.max(0.7, light.intensity) })) as FieldLights;
 }
 
 export function inLaunchZone(x: number, y: number, baseX: number, baseY: number): boolean {

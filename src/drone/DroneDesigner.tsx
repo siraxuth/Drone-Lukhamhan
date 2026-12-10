@@ -134,6 +134,24 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
     commit({ ...blueprint, modules });
     setSelected(a.id);
   };
+  /** ไฟนำทางแบบอากาศยาน: หน้าซ้ายแดง หน้าขวาเขียว ท้ายขาว */
+  const navigationLights = () => {
+    const lamps = ([
+      ['ไฟนำทางหน้าซ้าย', '#ef4444', -0.07, -0.07],
+      ['ไฟนำทางหน้าขวา', '#22c55e', 0.07, -0.07],
+      ['ไฟนำทางท้าย', '#ffffff', 0, 0.075],
+    ] as const).map(([name, color, x, z]) => ({
+      ...createModule('led'), name, color, position: [x, -0.014, z] as Vec3,
+      size: [0.022, 0.006, 0.006] as Vec3, ledCount: 3, massKg: 0.003,
+    }));
+    commit({ ...blueprint, modules: [...blueprint.modules, ...lamps] });
+    setSelected(lamps[0].id);
+  };
+  const lightShade = () => {
+    const shade = { ...createModule('shade'), position: [0, -0.028, 0] as Vec3, color: '#111827', massKg: 0.008 };
+    commit({ ...blueprint, modules: [...blueprint.modules, shade] });
+    setSelected(shade.id);
+  };
   const numeric = (
     key: keyof DroneModule,
     label: string,
@@ -290,6 +308,12 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
               {moduleLabels[kind]}
             </Button>
           ))}
+          <Button variant="outline" size="sm" className="mr-1 mt-1" onClick={navigationLights}>
+            ไฟ LED นำทาง
+          </Button>
+          <Button variant="outline" size="sm" className="mr-1 mt-1" onClick={lightShade}>
+            ฝาครอบบังแสง
+          </Button>
           <Button
             variant="outline"
             size="sm"

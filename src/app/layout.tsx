@@ -46,7 +46,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* อ่านสถานะก่อน hydration เพื่อไม่ให้หน้าโหลดโมเดลกะพริบ */}
         <Script id="restore-model-seen" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('model-seen-v1'))document.documentElement.dataset.modelSeen='1'}catch(e){}" }} />
         <JsonLd data={siteSchema()} />
-        <RootProvider theme={{ attribute: 'class', defaultTheme: 'system', enableSystem: true }}>
+        {/* hotKey false: Fumadocs toggles the theme on a bare "d", which swallows that letter in the code editor. */}
+        <RootProvider theme={{ attribute: 'class', defaultTheme: 'system', enableSystem: true, hotKey: false }}>
           <TauriDesktopRuntime />
           {children}
         </RootProvider>

@@ -1,5 +1,6 @@
 'use client';
 
+import { isTypingTarget } from '@/lib/typing-target';
 import { PhoneSceneCamera } from './PhoneSceneCamera';
 import type { CapturePhoneFrame } from '@/flight/phone-remote';
 import { DroneRuntimeContext, RuntimeDrone, PhysicalParticles } from '@/drone/DroneRuntime';
@@ -223,7 +224,7 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (!enabled) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,[contenteditable="true"]')) return;
+      if (isTypingTarget(event.target)) return;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) { keys.current.add(event.code); event.preventDefault(); }
     };
     const up = (event: KeyboardEvent) => keys.current.delete(event.code);

@@ -105,6 +105,9 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   const decorationIds = useRef<string[]>([]);
   const semanticReady=useRef(false);
   const [mounted, setMounted] = useState(false);
+  /** Texts sent to the parent that have not come back as `value` yet. */
+  const pendingEchoes = useRef<string[]>([]);
+  const applyingValue = useRef(false);
   const registrations = useRef<monaco.IDisposable[]>([]);
   const handleRef = useRef<EditorHandle | null>(null);
   const commandsRef = useRef(commands);
@@ -260,6 +263,39 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     if (reveal.focus) editor.focus();
   }, [mounted, reveal?.nonce, reveal?.focus]);
 
+  // The editor owns its text while the user types. Studio renders slowly enough that `value`
+  // can be several keystrokes old; writing that back dropped text and moved the caret to the end.
+  const path = workspace ? `file:///workspace/${workspace.filename}` : undefined;
+  const shownPath = useRef(path);
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    if (shownPath.current !== path) {
+      shownPath.current = path;
+      pendingEchoes.current = [];
+    }
+    const current = model.getValue();
+    if (value === current) { pendingEchoes.current = []; return; }
+    const echo = pendingEchoes.current.indexOf(value);
+    if (echo >= 0) { pendingEchoes.current.splice(0, echo + 1); return; }
+    // A change from outside (blocks, project load): replace only the part that differs.
+    let start = 0;
+    while (start < current.length && start < value.length && current[start] === value[start]) start++;
+    let end = 0;
+    while (end < current.length - start && end < value.length - start && current[current.length - 1 - end] === value[value.length - 1 - end]) end++;
+    applyingValue.current = true;
+    editor.pushUndoStop();
+    editor.executeEdits('studio-value', [{
+      range: monaco.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(current.length - end)),
+      text: value.slice(start, value.length - end),
+      forceMoveMarkers: true,
+    }]);
+    editor.pushUndoStop();
+    applyingValue.current = false;
+    pendingEchoes.current = [];
+  }, [mounted, value, path]);
+
   useEffect(() => () => {
     registrations.current.forEach(registration => registration.dispose());
     if (window.__droneStudioMonaco === handleRef.current) delete window.__droneStudioMonaco;
@@ -283,12 +319,16 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
 
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="ตัวแก้ไข C++ Drone Studio">
     <div className="min-h-0 flex-1"><Editor
-      path={workspace ? `file:///workspace/${workspace.filename}` : undefined}
+      path={path}
       height="100%"
       language="cpp"
       theme={theme}
-      value={value}
-      onChange={next => onChange(next ?? '')}
+      defaultValue={value}
+      onChange={next => {
+        if (applyingValue.current) return;
+        pendingEchoes.current.push(next ?? '');
+        onChange(next ?? '');
+      }}
       onMount={onMount}
       loading={<div className="grid h-full place-items-center font-mono text-xs text-muted-foreground">กำลังเปิดตัวแก้ไข C++…</div>}
       options={{

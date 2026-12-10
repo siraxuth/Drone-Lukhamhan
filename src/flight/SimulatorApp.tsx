@@ -1,10 +1,11 @@
 'use client';
 
+import { isTypingTarget } from '@/lib/typing-target';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Blocks, BookOpen, Braces, ChevronDown, CircleHelp, CodeXml, Gamepad2, Map, Plus, RotateCcw, Save, Settings2, Undo2, Redo2, FolderOpen, Download, Search } from 'lucide-react';
+import { House, Blocks, BookOpen, Braces, ChevronDown, CircleHelp, CodeXml, Gamepad2, Map, Plus, RotateCcw, Save, Settings2, Undo2, Redo2, FolderOpen, Download, Search } from 'lucide-react';
 import '@/studio/tauri-bridge';
 import { DesktopSettingsDialog } from '@/studio/DesktopSettingsDialog';
 import { packWorkspace, unpackWorkspace, downloadArchive } from '@/drone/archive';
@@ -345,7 +346,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   useEffect(() => {
     const open = (event: KeyboardEvent) => {
       if (tuningOpen || !event.shiftKey || event.code !== 'KeyS' || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (isTypingTarget(event.target)) return;
       if (!payloadPanel.current) return;
       event.preventDefault(); event.stopImmediatePropagation();
       setPayloadDialogOpen(true);
@@ -581,11 +582,12 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           
   </>;
   return (
-    <main data-simulator-shell className="fixed inset-0 z-40 flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-canvas">
+    <main data-simulator-shell className={`flex w-full min-w-0 flex-col bg-canvas ${desktop ? 'fixed inset-0 z-40 h-dvh overflow-hidden' : 'min-h-svh pt-[4.75rem] xl:h-svh xl:overflow-hidden'}`}>
       <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} onChange={setSettings} desktopMode={desktop} />
       <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label="เปิดไฟล์โค้ดใน Simulator" onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { setCode(await file.text()); setEditorMode('cpp'); } }} />
       <nav aria-label="เมนูพื้นที่ทำงาน" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
         <span className="mr-2 text-sm font-bold">Drone Simulator</span>
+        <Link href="/" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><House className="size-4" aria-hidden /> หน้าแรก</Link>
         <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>ไฟล์</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuGroup>
           <DropdownMenuLabel>โค้ดภารกิจ</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => codeFileInput.current?.click()}><FolderOpen aria-hidden /> เปิดไฟล์โค้ด…</DropdownMenuItem>
@@ -686,7 +688,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         {edited && <Button variant="outline" onClick={resetCode}><RotateCcw className="size-4" /> คืนโค้ดตั้งต้น</Button>}
             </div>
             {editorMode === 'cpp'
-              ? <div data-sim-editor className="grid min-h-0 min-w-0"><WorkspaceCodeEditor key={sc.slug} value={code} onChange={setCode} commands={commands} settings={settings} workspace={{files:{'Main.ino':code},filename:'Main.ino',onFilesChange:files=>setCode(files['Main.ino']??code),onOpenFile:()=>{}}} /></div>
+              ? <div data-sim-editor className="grid min-h-0 min-w-0"><WorkspaceCodeEditor key={sc.slug} value={code} onChange={setCode} commands={commands} settings={settings} /></div>
               : blockProgram && blockProgramSlug === sc.slug
                 ? <div className={`grid min-h-0 min-w-0 ${blockSkipped > 0 ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
                     {blockSkipped > 0 && <p role="status" className="border-b border-line bg-emphasis px-3 py-2 text-xs text-emphasis-foreground">นำเข้าเป็นบล็อกแล้ว ข้าม {blockSkipped} ส่วนที่ไม่มีบล็อกรองรับ โค้ด C++ ส่วนนั้นไม่ได้อยู่ในโปรแกรมบล็อก</p>}

@@ -249,6 +249,12 @@ export function ModuleMesh({
           />
           <meshStandardMaterial {...material} />
         </mesh>
+      ) : module.kind === 'shade' ? (
+        // กรวยเปิดบนล่างครอบเซ็นเซอร์ใต้ลำ บังแสงจากไฟพื้นด้านข้าง
+        <mesh castShadow>
+          <cylinderGeometry args={[module.size[0] * 0.32, module.size[0] / 2, module.size[1], 32, 1, true]} />
+          <meshStandardMaterial {...material} side={THREE.DoubleSide} />
+        </mesh>
       ) : module.kind === 'led' ? (
         <>
           {Array.from({ length: Math.min(module.ledCount, 60) }, (_, i) => (

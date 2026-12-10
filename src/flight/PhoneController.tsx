@@ -1,5 +1,6 @@
 'use client';
 
+import { isTypingTarget } from '@/lib/typing-target';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Maximize2, Minimize2, RotateCw, Unplug, Video, VideoOff } from 'lucide-react';
@@ -298,8 +299,7 @@ export function PhoneController() {
       setKeyboardStick(held.size ? next : null);
     };
     const down = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.altKey || event.metaKey || (event.target instanceof HTMLElement &&
-        event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      if (event.ctrlKey || event.altKey || event.metaKey || (isTypingTarget(event.target))) return;
       if (directions.has(event.code)) {
         event.preventDefault();
         held.add(event.code);

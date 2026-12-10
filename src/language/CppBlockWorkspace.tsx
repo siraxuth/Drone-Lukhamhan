@@ -30,6 +30,8 @@ const snippets = [
   ['LED', 'drone.ledColor(PORT5, 0, 255, 0);\n'],
   ['ผูก KEY', 'drone.onKey1(myMission);\n'],
 ] as const;
+/** Past this many blocks a full redraw stalls the page for seconds, so it waits for a click. */
+const LIVE_REDRAW_LIMIT = 600;
 export function CppBlockWorkspace({
   source,
   onChange,
@@ -62,6 +64,8 @@ export function CppBlockWorkspace({
   const editingSource = useRef('');
   const renderIds = useRef(new Map<string, string>());
   const blockEdited = useRef(false);
+  const redrawRequested = useRef(false);
+  const [stale, setStale] = useState(false);
   const [status, setStatus] = useState('กำลังอ่านโครงสร้าง C++…');
   const [editing, setEditing] = useState<SourceBlock | null>(null);
   const [draft, setDraft] = useState('');
@@ -72,6 +76,7 @@ export function CppBlockWorkspace({
     renderIds.current.clear();
     last.current = '';
     blockEdited.current = false;
+    setStale(false);
     setEditing(null);
     setColorEdit(null);
     let active = true;
@@ -145,6 +150,10 @@ export function CppBlockWorkspace({
         parseWorker.onmessage = (event: MessageEvent<SourceTree>) => {
           const next = event.data;
           if (!active || next.revision !== revision.current) return;
+          if (workspace.current?.isDragging()) {
+            setTimeout(() => parseWorker.postMessage({ source: sourceRef.current, revision: ++revision.current }), 220);
+            return;
+          }
           if (next.error) {
             setStatus(next.error);
             return;
@@ -155,6 +164,7 @@ export function CppBlockWorkspace({
           if (mappedSource !== sourceRef.current) return;
           const previousTree = tree.current;
           const openColor = (b: B.BlockSvg) => {
+            if (sourceRef.current !== last.current) return;
             const node =
               tree.current &&
               flattenBlocks(tree.current.blocks).find((n) => n.id === b.data);
@@ -202,6 +212,11 @@ export function CppBlockWorkspace({
                 text: 'แก้ไข C++ ของบล็อกนี้',
                 enabled: true,
                 callback: () => {
+                  // Offsets belong to the text the blocks were drawn from.
+                  if (sourceRef.current !== last.current) {
+                    setStatus('โค้ดเปลี่ยนแล้ว · กดอัปเดตบล็อกก่อนแก้');
+                    return;
+                  }
                   editingSource.current = sourceRef.current;
                   setEditing(segment);
                   setDraft(sourceRef.current.slice(segment.start, segment.end));
@@ -233,6 +248,7 @@ export function CppBlockWorkspace({
                 nodes.forEach((node, i) => bind(objects[i]!, node));
                 tree.current = next;
                 last.current = sourceRef.current;
+                setStale(false);
                 setStatus(
                   `${nodes.filter((b) => b.kind !== 'trivia').length} บล็อก · ตรงกับ ${filename}`,
                 );
@@ -243,6 +259,18 @@ export function CppBlockWorkspace({
               return;
             }
           }
+          if (
+            previousTree &&
+            !blockEdited.current &&
+            !redrawRequested.current &&
+            flattenBlocks(next.blocks).length > LIVE_REDRAW_LIMIT
+          ) {
+            setStale(true);
+            setStatus('ไฟล์ใหญ่ · โครงสร้างโค้ดเปลี่ยน กด “อัปเดตบล็อก” เมื่อพิมพ์เสร็จ');
+            return;
+          }
+          redrawRequested.current = false;
+          setStale(false);
           blockEdited.current = false;
           tree.current = next;
           setStatus(
@@ -312,6 +340,7 @@ export function CppBlockWorkspace({
         w.addChangeListener((event) => {
           if (loading.current || !tree.current) return;
           if (event.type === Blockly.Events.SELECTED) {
+            if (sourceRef.current !== last.current) return;
             const id = (event as B.Events.Selected).newElementId;
             const segment = flattenBlocks(tree.current.blocks).find(
               (b) => b.id === (id ? w.getBlockById(id)?.data : undefined),
@@ -320,6 +349,9 @@ export function CppBlockWorkspace({
               callbacks.current.onSelect(segment.codeStart, segment.end);
             return;
           }
+          // A drag first disconnects the block. Rewriting the source then would rebuild
+          // the workspace under the pointer, so wait for the event sent after the drop.
+          if (w.isDragging()) return;
           if (
             event.isUiEvent ||
             !(
@@ -349,7 +381,11 @@ export function CppBlockWorkspace({
                     s +
                     p +
                     (node.slots[i]
-                      ? chain(current!.getInputTargetBlock(`BODY${i}`))
+                      ? chain(current!.getInputTargetBlock(`BODY${i}`)).replace(
+                          /\s*$/,
+                          // keep the closing brace where it was after a reorder
+                          /\s*$/.exec(node.slots[i].map(printSourceBlock).join(''))![0],
+                        )
                       : ''),
                   '',
                 );
@@ -378,10 +414,13 @@ export function CppBlockWorkspace({
   }, [filename, language]);
   useEffect(() => {
     if (source === last.current) return;
+    const large =
+      !!tree.current &&
+      flattenBlocks(tree.current.blocks).length > LIVE_REDRAW_LIMIT;
     const timer = setTimeout(
       () =>
         worker.current?.postMessage({ source, revision: ++revision.current }),
-      220,
+      large ? 1500 : 220,
     );
     return () => clearTimeout(timer);
   }, [source]);
@@ -412,6 +451,18 @@ export function CppBlockWorkspace({
             <option value="th">ไทย</option>
             <option value="en">English</option>
           </select>
+        )}
+        {stale && (
+          <Button
+            size="sm"
+            onClick={() => {
+              redrawRequested.current = true;
+              setStatus('กำลังสร้างบล็อกใหม่…');
+              worker.current?.postMessage({ source: sourceRef.current, revision: ++revision.current });
+            }}
+          >
+            อัปเดตบล็อก
+          </Button>
         )}
         <Button
           size="sm"
