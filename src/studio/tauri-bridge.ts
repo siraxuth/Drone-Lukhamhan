@@ -169,6 +169,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       return () => projectListeners.delete(listener);
     },
     getRecentProjects: () => core.invoke<string[]>('recent_projects'),
+    openRecentProject: path => openProjectPath(path),
     fcStatus: () => core.invoke('fc_status'),
     fcLowAlt: action => core.invoke('fc_low_alt', { action }),
     fcFlash: action => core.invoke('fc_flash', { action }),

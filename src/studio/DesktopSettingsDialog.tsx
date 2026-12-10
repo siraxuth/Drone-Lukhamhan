@@ -13,11 +13,12 @@ const shortcutLabels: Record<string, string> = {
 };
 const shortcutOptions = ['Ctrl+S', 'Ctrl+F', 'Ctrl+,', 'Ctrl+D', 'Ctrl+Shift+D', 'Ctrl+Shift+L', 'Alt+Shift+↓', 'Alt+Shift+↑', 'Ctrl+Shift+K', 'Ctrl+/', 'Ctrl+Space'];
 
-export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange }: {
+export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, desktopMode = true }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   settings: DesktopSettings;
   onChange(settings: DesktopSettings): void;
+  desktopMode?: boolean;
 }) {
   const [themeName, setThemeName] = useState('');
   const [draftTheme, setDraftTheme] = useState<Omit<ThemeColor, 'id' | 'name'>>({ background: '#15211f', surface: '#1e302b', foreground: '#e8f2e9', accent: '#82e3a1' });
@@ -45,7 +46,7 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange }
     <DialogContent className="flex h-[min(90dvh,52rem)] w-[min(96vw,58rem)] max-w-none flex-col overflow-hidden p-0 sm:max-w-[58rem]">
       <DialogHeader className="shrink-0 border-b border-line px-6 py-5 pr-14">
         <DialogTitle className="text-xl">การตั้งค่า Drone Studio</DialogTitle>
-        <DialogDescription>ตั้งค่าเก็บไว้ในเครื่องนี้ · ใช้ได้แม้ไม่มีอินเทอร์เน็ต</DialogDescription>
+        <DialogDescription>ตั้งค่าเก็บไว้ในเบราว์เซอร์หรือแอปนี้ · ใช้ได้แม้ไม่มีอินเทอร์เน็ต</DialogDescription>
       </DialogHeader>
       <Tabs defaultValue="appearance" className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <TabsList className="mx-5 mt-4 grid shrink-0 grid-cols-3">
@@ -94,11 +95,12 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange }
         </TabsContent>
         <TabsContent value="editor" className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-5">
           <div className="grid gap-5">
-            <div><h3 className="font-semibold">C++ Editor</h3><p className="text-sm text-muted-foreground">Monaco Editor ทำงานในเครื่อง พร้อมไฮไลต์โค้ดและคำแนะนำแบบออฟไลน์</p></div>
+            <div><h3 className="font-semibold">ตัวแก้โค้ด C++</h3><p className="text-sm text-muted-foreground">ตั้งขนาดตัวอักษร การเยื้อง และการจัดบรรทัดให้เหมาะกับการเขียนโค้ด</p></div>
             <label className="grid gap-2 text-sm">ขนาดตัวอักษร · {settings.fontSize} px<input type="range" min="11" max="28" value={settings.fontSize} onChange={event => patch({ fontSize: Number(event.target.value) })} /></label>
             <label className="grid gap-2 text-sm">จำนวนช่องว่างเมื่อกด Tab<select className="min-h-11 rounded-xl border border-line bg-canvas px-3" value={settings.tabSize} onChange={event => patch({ tabSize: Number(event.target.value) as 2 | 4 })}><option value={2}>2 ช่อง</option><option value={4}>4 ช่อง</option></select></label>
             {[
-              ['wordWrap', 'ตัดบรรทัดยาวให้พอดีกับหน้าต่าง'], ['minimap', 'แสดงแผนที่โค้ดด้านขวา'], ['autoIndent', 'จัดย่อหน้าอัตโนมัติ'], ['updateChecks', 'ตรวจหาอัปเดตอัตโนมัติเมื่อออนไลน์'],
+              ...(desktopMode ? [['wordWrap', 'ตัดบรรทัดยาวให้พอดีกับหน้าต่าง'], ['minimap', 'แสดงแผนที่โค้ดด้านขวา'], ['updateChecks', 'ตรวจหาอัปเดตอัตโนมัติเมื่อออนไลน์']] : []),
+              ['autoIndent', 'จัดย่อหน้าอัตโนมัติ'],
             ].map(([key, label]) => <label key={key} className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3 text-sm"><span>{label}</span><input type="checkbox" checked={settings[key as keyof DesktopSettings] as boolean} onChange={event => patch({ [key]: event.target.checked } as Partial<DesktopSettings>)} className="size-5 accent-primary" /></label>)}
             <p className="rounded-xl bg-surface-2 p-4 text-sm leading-relaxed text-muted-foreground">Ctrl+D เลือกคำถัดไป · Alt+คลิกเพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+Shift+L เลือกทุกตำแหน่ง · Ctrl+Space เปิดคำแนะนำ</p>
           </div>

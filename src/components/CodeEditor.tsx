@@ -92,7 +92,7 @@ type Sugg = { cmd: Cmd; word: string; start: number };
  * ตัวแก้โค้ดของตัวจำลอง: ไฮไลต์สีตามชนิด · ชื่อคำสั่งผิดขีดเส้นแดง · พิมพ์แล้วมี suggestion (↑↓ เลือก, Tab/Enter ใส่, Esc ปิด)
  * ใต้ช่องมีปุ่มแทรกคำสั่งที่ใช้บ่อย ไม่ต้องพิมพ์เอง
  */
-export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe }: { /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp' }) {
+export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe, fontSize, tabSize = 2, autoIndent = true }: { /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp'; fontSize?: number; tabSize?: number; autoIndent?: boolean }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const pre = useRef<HTMLDivElement>(null);
   const suggestions = useRef<HTMLUListElement>(null);
@@ -237,7 +237,10 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
 
   /** Esc ครั้งเดียวปล่อยกับดัก Tab: กด Tab ต่อไปจะย้ายโฟกัสออกจากช่องโค้ด (เพื่อผู้ใช้คีย์บอร์ด) */
   const escaped = useRef(false);
-  const IND = '  ';
+  const indentSize = Math.max(1, Math.min(8, Math.floor(tabSize)));
+  const IND = ' '.repeat(indentSize);
+  const editorFontSize = fontSize ?? (large ? 16 : 14);
+  const characterWidth = editorFontSize * 0.525;
 
   /**
    * แก้ข้อความด้วย execCommand เพื่อให้ Ctrl+Z / Ctrl+Y ย้อนทำของเบราว์เซอร์ใช้ได้เหมือนพิมพ์เอง
@@ -299,7 +302,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
       } else {
         let first = 0, total = 0;
         const out = lines.map((l, i) => {
-          const m = /^( {1,2}|\t)/.exec(l); const n = m ? m[0].length : 0;
+          const m = new RegExp(`^( {1,${indentSize}}|\\t)`).exec(l); const n = m ? m[0].length : 0;
           if (i === 0) first = n; total += n; return l.slice(n);
         });
         edit(el, ls, le, out.join('\n'), Math.max(ls, ss - first), Math.max(ls, se - total));
@@ -311,7 +314,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     if (key === 'Enter' && !e.altKey) {
       e.preventDefault();
       const { ls, le } = lineRange(v, ss, ss);
-      const indent = /^[ \t]*/.exec(v.slice(ls, le))![0];
+      const indent = autoIndent ? /^[ \t]*/.exec(v.slice(ls, le))![0] : '';
       if (mod) {
         if (e.shiftKey) edit(el, ls, ls, indent + '\n', ls + indent.length);
         else edit(el, le, le, '\n' + indent, le + 1 + indent.length);
@@ -453,7 +456,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
     }
     const lineIndex = Math.floor((event.clientY - rect.top - 12 + el.scrollTop) / LINE);
     const line = value.split('\n')[lineIndex] ?? '';
-    const column = Math.floor((event.clientX - rect.left - 12 + el.scrollLeft) / 8.4);
+    const column = Math.floor((event.clientX - rect.left - 12 + el.scrollLeft) / characterWidth);
     const member = /\bdrone\.([A-Za-z_]\w*)\s*\(/g;
     let name = '';
     for (const match of line.matchAll(member)) {
@@ -541,8 +544,8 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
           </div>
         </div>
         <div className="relative min-w-0 overflow-hidden" style={fill ? undefined : { height: rows * LINE + 24 }}>
-          {markNodes && <div ref={markLayer} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3 text-transparent" style={{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{markNodes}</div>}
-          <div ref={pre} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3" style={{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{html}</div>
+          {markNodes && <div ref={markLayer} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3 text-transparent" style={{ fontSize: editorFontSize, transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{markNodes}</div>}
+          <div ref={pre} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3" style={{ fontSize: editorFontSize, transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{html}</div>
           <textarea
             ref={ta}
             id={id}
@@ -565,8 +568,9 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
             onBlur={() => setTimeout(() => setSugg([]), 120)}
             onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })}
             className={`absolute inset-0 size-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-transparent caret-foreground outline-none selection:bg-brand-blue/25`}
+            style={{ fontSize: editorFontSize }}
           />
-          {ghost && sugg.length > 0 && cursorVisible && <span aria-hidden data-ghost-suggestion className={`pointer-events-none absolute z-10 whitespace-pre font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-muted-foreground/55`} style={{ left: 12 + caret.col * 8.4 - scroll.left, top: 12 + caret.line * LINE - scroll.top }}>{ghost}</span>}
+          {ghost && sugg.length > 0 && cursorVisible && <span aria-hidden data-ghost-suggestion className={`pointer-events-none absolute z-10 whitespace-pre font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-muted-foreground/55`} style={{ fontSize: editorFontSize, left: 12 + caret.col * characterWidth - scroll.left, top: 12 + caret.line * LINE - scroll.top }}>{ghost}</span>}
           {ruler.map(position => <span key={position} aria-hidden className="pointer-events-none absolute right-0 z-10 h-0.5 w-2 bg-orange-500" style={{ top: `calc(${position * 100}% - ${position * 2}px)` }} />)}
           {info && !sugg.length && <div role="tooltip" data-symbol-card className="pointer-events-none absolute z-30 w-[min(27rem,92%)] rounded-xl border border-line bg-popover p-3 text-left text-popover-foreground shadow-xl" style={{ left: info.x, ...(info.above ? { bottom: info.y } : { top: info.y }) }}>
             <div className="flex items-baseline justify-between gap-3"><b className="break-all font-mono text-sm">{info.data.name}</b><span className="shrink-0 text-xs text-muted-foreground">{info.data.kind}</span></div>
@@ -588,7 +592,7 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
             <ul ref={suggestions} role="listbox" aria-label="คำแนะนำคำสั่ง" className="absolute z-20 w-[min(22rem,calc(100%-1rem))] overflow-y-auto overscroll-contain squircle-xl border border-line bg-popover p-1 shadow-xl"
               style={{
                 ...(showAbove ? { bottom: editorHeight - cursorTop + 2 } : { top: Math.max(viewport.start, cursorTop + LINE) + 2 }),
-                maxHeight: suggestionHeight, left: Math.max(8, Math.min(12 + caret.col * 8.4 - scroll.left, 120)),
+                maxHeight: suggestionHeight, left: Math.max(8, Math.min(12 + caret.col * characterWidth - scroll.left, 120)),
               }}>
               {sugg.map((s, i) => (
                 <li key={s.cmd.name} role="option" aria-selected={i === sel}

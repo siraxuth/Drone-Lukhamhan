@@ -11,6 +11,22 @@
     "core:window:allow-set-focus",
     "dialog:default",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    "allow-list-ports",
+    "allow-open-port",
+    "allow-write-port",
+    "allow-set-port-signals",
+    "allow-close-port",
+    "allow-read-project-file",
+    "allow-complete-project-open",
+    "allow-save-project-file",
+    "allow-recent-projects",
+    "allow-clear-recent-projects",
+    "allow-load-studio-storage",
+    "allow-save-studio-storage-entry",
+    "allow-remove-studio-storage-entry",
+    "allow-fc-status",
+    "allow-fc-flash",
+    "allow-fc-low-alt"
   ]
 }

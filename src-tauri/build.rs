@@ -1,3 +1,23 @@
 fn main() {
-    tauri_build::build()
+    let attributes = tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "list_ports",
+            "open_port",
+            "write_port",
+            "set_port_signals",
+            "close_port",
+            "read_project_file",
+            "complete_project_open",
+            "save_project_file",
+            "recent_projects",
+            "clear_recent_projects",
+            "load_studio_storage",
+            "save_studio_storage_entry",
+            "remove_studio_storage_entry",
+            "fc_status",
+            "fc_flash",
+            "fc_low_alt",
+        ]),
+    );
+    tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

@@ -4,6 +4,7 @@ import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Down
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { CodeEditor } from '@/components/CodeEditor';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { applyDesktopTheme, defaultSettings, readDesktopSettings, SETTINGS_KEY, type DesktopSettings } from './desktop-settings';
@@ -238,6 +239,7 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
 }
 
 function StudioWorkspace({ user, profileId, projectTitle, profileControls, desktop: desktopMode }: { user: string; profileId: string; projectTitle: string; profileControls: React.ReactNode; desktop: boolean }) {
+  const router = useRouter();
   const [source, setSource] = useState(starter);
   const [config, setConfig] = useState<StudioConfig>(defaultConfig);
   // On a small window the simulator would leave the editor only a sliver, so it starts hidden.
@@ -266,6 +268,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(defaultSettings);
   const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [recentProjects, setRecentProjects] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'' | 'flash'>('');
   const [firmwareOpen, setFirmwareOpen] = useState(false);
@@ -287,10 +290,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const storage = profileId === 'default' ? storageNamespace(user) : `${storageNamespace(user)}:profile:${profileId}`;
 
   useEffect(() => {
-    if (!desktopMode) return;
     let active = true;
     void (async () => {
-      await window.droneStudioDesktop?.restoreStorage().catch(() => {});
+      if (desktopMode) await window.droneStudioDesktop?.restoreStorage().catch(() => {});
       if (!active) return;
       const settings = readDesktopSettings(localStorage.getItem(SETTINGS_KEY));
       setDesktopSettings(settings);
@@ -301,11 +303,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }, [desktopMode]);
 
   useEffect(() => {
-    if (!desktopMode || !desktopSettingsLoaded) return;
+    if (!desktopSettingsLoaded) return;
     applyDesktopTheme(desktopSettings);
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(desktopSettings)); }
-    catch { setNotice('บันทึกการตั้งค่า Desktop ไม่สำเร็จ · ตรวจพื้นที่จัดเก็บ'); }
-  }, [desktopMode, desktopSettingsLoaded, desktopSettings]);
+    catch { setNotice('บันทึกการตั้งค่าไม่สำเร็จ · ตรวจพื้นที่จัดเก็บ'); }
+  }, [desktopSettingsLoaded, desktopSettings]);
 
   useEffect(() => {
     const bridge = window.droneStudioDesktop;
@@ -589,17 +591,17 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('[role="dialog"]')) return;
-      if (desktopMode && matchesShortcut(event, desktopSettings.shortcuts.save)) {
+      if (matchesShortcut(event, desktopSettings.shortcuts.save)) {
         event.preventDefault();
         void saveProjectFile();
         return;
       }
-      if (desktopMode && matchesShortcut(event, desktopSettings.shortcuts.openSettings ?? 'Ctrl+,')) {
+      if (matchesShortcut(event, desktopSettings.shortcuts.openSettings ?? 'Ctrl+,')) {
         event.preventDefault();
         setSettingsOpen(true);
         return;
       }
-      const find = desktopMode ? matchesShortcut(event, desktopSettings.shortcuts.find) : (event.ctrlKey || event.metaKey) && event.code === 'KeyF' && !event.altKey && !event.shiftKey;
+      const find = matchesShortcut(event, desktopSettings.shortcuts.find);
       if (!find && !(event.ctrlKey || event.metaKey) ) return;
       const everywhere = event.code === 'KeyF' && event.shiftKey;
       const inFile = mode === 'cpp' && (find || (!desktopMode && !event.shiftKey && event.code === 'KeyH'));
@@ -863,6 +865,19 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     } else projectFileInput.current?.click();
   }
 
+  async function loadRecentProjects() {
+    const bridge = window.droneStudioDesktop;
+    if (!bridge?.getRecentProjects) return;
+    try { setRecentProjects(await bridge.getRecentProjects()); }
+    catch (error) { setNotice(`อ่านโปรเจกต์ล่าสุดไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+
+  function openRecentProject(path: string) {
+    const bridge = window.droneStudioDesktop;
+    if (!bridge?.openRecentProject) return;
+    void bridge.openRecentProject(path).catch(error => setNotice(`เปิดโปรเจกต์ล่าสุดไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
   const receiveNativeProject = useEffectEvent(async () => {
     const bridge = window.droneStudioDesktop;
     if (!ready || busy || liveServoSession || openingNativeProject.current || !bridge?.getPendingProject || !bridge.completeProjectOpen) return;
@@ -916,7 +931,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
         }} /> : <CodeEditor id={studioCodeFile === 'Main.ino' ? 'studio-cpp' : `studio-${studioCodeFile}`} label={`แก้ไข ${studioCodeFile}`} value={visibleCode}
         onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)} fill large language="cpp"
-        maxLength={studioCodeFile === 'Main.ino' ? maxSourceLength : 256_000} member="drone" commands={codeSuggestions} showQuick={false} marks={search ? marks : undefined} reveal={reveal}
+        maxLength={studioCodeFile === 'Main.ino' ? maxSourceLength : 256_000} member="drone" commands={codeSuggestions} showQuick={false} marks={search ? marks : undefined} reveal={reveal} fontSize={desktopSettings.fontSize} tabSize={desktopSettings.tabSize} autoIndent={desktopSettings.autoIndent}
         describe={offset => {
           const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
           const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
@@ -936,7 +951,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {desktopMode && <div className="mr-1 flex items-center gap-2 border-r border-line pr-3"><img src="/icon.png" alt="" className="size-6 rounded-md" /><span className="hidden font-semibold sm:inline">Drone Studio</span></div>}
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={open => { if (open && desktopMode) void loadRecentProjects(); }}>
             <DropdownMenuTrigger render={<Button size="sm" variant={desktopMode ? 'ghost' : 'outline'} disabled={!!busy} />}>{!desktopMode && <FolderOpen aria-hidden />}{desktopMode ? 'File' : 'ไฟล์'}</DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-56">
               <DropdownMenuGroup>
@@ -944,6 +959,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 <DropdownMenuItem disabled={!!liveServoSession} onClick={chooseProjectFile}><FolderOpen aria-hidden /> เปิดโปรเจกต์…</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกโปรเจกต์เป็นไฟล์…</DropdownMenuItem>
               </DropdownMenuGroup>
+              {desktopMode && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>โปรเจกต์ล่าสุด</DropdownMenuLabel>
+                  {recentProjects.length ? recentProjects.slice(0, 8).map(path => {
+                    const name = path.split(/[\\/]/).at(-1) || path;
+                    return <DropdownMenuItem key={path} title={path} disabled={!!busy || !!liveServoSession} onClick={() => openRecentProject(path)}><FileCode2 aria-hidden /> <span className="max-w-64 truncate">{name}</span></DropdownMenuItem>;
+                  }) : <DropdownMenuItem disabled>ยังไม่มีไฟล์ที่เปิดล่าสุด</DropdownMenuItem>}
+                </DropdownMenuGroup>
+              </>}
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel>ส่งออกโค้ด</DropdownMenuLabel>
@@ -961,8 +986,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuSeparator /><DropdownMenuItem onClick={() => openSearch('file')}><Search aria-hidden /> ค้นหาในไฟล์ <span className="ml-auto text-xs text-muted-foreground">{desktopSettings.shortcuts.find}</span></DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
             <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>View</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-56">
-              <DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => { window.location.assign('/studio'); }}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => { window.location.assign('/simulator'); }}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => { window.location.assign('/docs'); }}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
-              <DropdownMenuSeparator /><DropdownMenuItem disabled={['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}><RefreshCw aria-hidden /> ตรวจสอบอัปเดต</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem>
+              <DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => router.push('/studio')}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/simulator')}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/docs')}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
+              <DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
             <div className="ml-2 hidden max-w-56 items-center gap-2 rounded-t-lg border border-b-0 border-line bg-surface px-3 py-2 text-xs sm:flex"><FileCode2 className="size-4 text-primary" aria-hidden /><span className="max-w-36 truncate">{projectName || projectTitle || 'Untitled'}</span><span className="text-muted-foreground">· autosaved</span></div>
           </>}
@@ -981,7 +1006,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {desktopMode && <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่าแอป" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>}
+          {desktopMode && <Button size="sm" variant="outline" title={updateActionLabel} disabled={['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}><RefreshCw aria-hidden className={updateState.status === 'downloading' || updateState.status === 'checking' ? 'animate-spin' : ''} />{updateState.status === 'available' ? `อัปเดต ${updateState.version ?? ''}` : updateState.status === 'downloading' ? `${updateState.percentage ?? 0}%` : updateState.status === 'downloaded' ? 'ติดตั้งอัปเดต' : updateState.status === 'installing' ? 'กำลังติดตั้ง' : updateState.status === 'error' ? 'ลองอัปเดต' : 'อัปเดต'}</Button>}
+          <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่า" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>
           <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
           <Button size="sm" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} onClick={() => { setTab('config'); setToolOpen(true); }}>Config</Button>
           {!desktopMode && <DropdownMenu>
@@ -1008,7 +1034,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         <div className="flex items-center gap-2">{['available', 'downloaded'].includes(updateState.status) && <Button size="sm" onClick={() => void updateDesktopApp()}>{updateState.status === 'available' ? 'อัปเดตตอนนี้' : 'ติดตั้งและเปิดใหม่'}</Button>}{updateState.status === 'available' && <Button size="icon-sm" variant="ghost" aria-label="ซ่อนการแจ้งเตือนอัปเดต" onClick={() => { localStorage.setItem('drone-studio:update-dismissed', updateState.version ?? ''); setUpdateState({ status: 'current', version: updateState.version }); }}><X aria-hidden /></Button>}</div>
       </div>}
       {desktopMode && updateState.status === 'error' && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm"><span>ตรวจอัปเดตไม่ได้ · {updateState.message ?? 'ลองใหม่เมื่อต่ออินเทอร์เน็ต'}</span><Button size="sm" variant="outline" onClick={() => void updateDesktopApp()}>ลองอีกครั้ง</Button></div>}
-      {desktopMode && <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} />}
+      <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} desktopMode={desktopMode} />
       {!simShown && notice && <p role="status" className="shrink-0 border-b border-line bg-surface px-4 py-1.5 text-xs">{notice}</p>}
 
       <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>

@@ -32,7 +32,7 @@ const config = {
     '/api/studio/desktop-installer': ['./release/**/*'],
     // Desktop bundles are generated inside the repository; never copy them back into
     // Next's standalone tracing tree on a later build.
-    '/**': ['./src-tauri/**/*', './.tauri-resources/**/*', './.desktop-resources/**/*'],
+    '/**': ['./release/**/*', './src-tauri/**/*', './.tauri-resources/**/*', './.desktop-resources/**/*'],
   },
   async headers() {
     const security = [
