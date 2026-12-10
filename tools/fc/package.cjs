@@ -7,11 +7,11 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
-const PILOT_MD5S = new Set(['0939df3168f03e440859714e3f9b3527', 'f346c7878b11d1c4717f1441d27b1f40']);
-const LOW_ALT_PILOT_MD5 = 'f346c7878b11d1c4717f1441d27b1f40';
+const LOW_ALT_PILOT_MD5S = new Set(['f346c7878b11d1c4717f1441d27b1f40', '42f574574826f2c124bf767ad163216f']);
+const PILOT_MD5S = new Set(['0939df3168f03e440859714e3f9b3527', ...LOW_ALT_PILOT_MD5S]);
 const IMAGES = {
   stock: '2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e',
-  studio: ['91bd6ba4207339db', '1aca4e43a8959282', 'c5612617e4943951', '213d71e2088b18d4'],
+  studio: ['91bd6ba4207339db', '1aca4e43a8959282', 'c5612617e4943951', '213d71e2088b18d4', '92220819146463db80e8b3e01162e50aafd5b3b72bd1184f79885bda25c745e5'],
 };
 const STAGE = '/tmp/studio-fc';
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -164,7 +164,7 @@ function createFc({ adb = runAdb, images = path.join(__dirname, 'fc'), backups, 
     }
     const state = /STATE (low|stock|partial)/.exec(await run('check'))?.[1];
     if (!state) throw new Error('อ่านสถานะจาก FC ไม่ได้');
-    return { state, persistent: pilotMd5 === LOW_ALT_PILOT_MD5 };
+    return { state, persistent: LOW_ALT_PILOT_MD5S.has(pilotMd5) };
   });
 
   return { status, flash, lowAlt };

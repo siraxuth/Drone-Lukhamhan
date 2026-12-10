@@ -67,13 +67,24 @@ test('never writes an unknown image, another pilot build, or what is already the
   const other = drone(image('stock'), { pilot: 'ffff' });
   await assert.rejects((await fcFor(other.adb)).flash('install'), /คนละรุ่น/);
   const same = drone(image('studio'));
-  assert.equal((await (await fcFor(same.adb)).flash('install')).changed, false);
+  const backups = await mkdtemp(join(tmpdir(), 'fc-same-'));
+  await writeFile(join(backups, 'stock.bin'), images.stock);
+  assert.equal((await (await fcFor(same.adb, { backups })).flash('install')).changed, false);
   assert.ok([unknown, other, same].every(d => !d.state.calls.some(call => call.includes('write'))));
 });
 
 test('reports a failed write', async () => {
   const bad = drone(image('stock'), { write: 'WRITING\nFAIL write\n' });
   await assert.rejects((await fcFor(bad.adb)).flash('install'), /FAIL write/);
+});
+
+test('recognizes the native POSHOLD build and its persistent low altitude floor', async () => {
+  const fake = drone(image('studio'), { pilot: '42f574574826f2c124bf767ad163216f' });
+  const fc = await fcFor(async (args: string[]) => args.join(' ').includes('$(pidof pilot) check ')
+    ? 'STATE low\n' : fake.adb(args));
+  assert.equal((await fc.status()).state, 'studio');
+  assert.deepEqual(await fc.lowAlt('check'), { state: 'low', persistent: true });
+  assert.ok(fake.state.calls.every(call => !call.endsWith('next write')));
 });
 
 test('low altitude patch runs the tool and reports what the controller holds afterwards', async () => {

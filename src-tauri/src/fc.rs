@@ -13,13 +13,15 @@ use uuid::Uuid;
 
 const PILOT_MD5_STOCK: &str = "0939df3168f03e440859714e3f9b3527";
 const PILOT_MD5_LOW_ALT: &str = "f346c7878b11d1c4717f1441d27b1f40";
+const PILOT_MD5_POSHOLD: &str = "42f574574826f2c124bf767ad163216f";
 const STOCK_HASH: &str = "2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e";
 const STUDIO_HASH_PREFIXES: [&str; 3] =
     ["91bd6ba4207339db", "1aca4e43a8959282", "c5612617e4943951"];
-// Exact image read from FC 20080411. Its pilot binary matches our persistent low-alt build;
-// this build was already backed up and verified on the user's device.
-const STUDIO_IMAGE_HASHES: [&str; 1] =
-    ["213d71e2088b18d496335398522e13a5947b80a2a618b44528dde2a4fe8ee69f"];
+// Exact images backed up from FC 20080411 and rebuilt with native XY rebase hooks.
+const STUDIO_IMAGE_HASHES: [&str; 2] = [
+    "213d71e2088b18d496335398522e13a5947b80a2a618b44528dde2a4fe8ee69f",
+    "92220819146463db80e8b3e01162e50aafd5b3b72bd1184f79885bda25c745e5",
+];
 const STAGE: &str = "/tmp/studio-fc";
 
 #[derive(Clone)]
@@ -290,7 +292,7 @@ impl FcManager {
             .adb(&["-s", &serial, "shell", "md5sum /img_app/pilot/pilot"], 30)
             .await?;
         let pilot_md5 = md5.split_whitespace().next().unwrap_or_default();
-        let persistent = pilot_md5 == PILOT_MD5_LOW_ALT;
+        let persistent = matches!(pilot_md5, PILOT_MD5_LOW_ALT | PILOT_MD5_POSHOLD);
         if pilot_md5 != PILOT_MD5_STOCK && !persistent {
             return Err("โปรแกรมบินบนลำนี้เป็นคนละรุ่น · ไม่เขียนเฟิร์มแวร์".into());
         }
