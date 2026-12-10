@@ -1,7 +1,7 @@
 import { Figure } from './Figure';
 
-/** สื่อบทเรียนโดรนแปรอักษรอยู่ใน R2 ที่ drone_lukhamhan/lessons/dronelightshow/ */
-const BASE = `${process.env.R2_PUBLIC_URL ?? 'https://cdn.dekgp.com'}/drone_lukhamhan/lessons/dronelightshow`;
+/** สื่อบทเรียนโดรนแปรอักษรอยู่ใน R2 ที่ drone_lukhamhan/lessons/lettering/ (ชื่อโฟลเดอร์บน R2 ยังเป็นชื่อเดิม) */
+const BASE = `${process.env.R2_PUBLIC_URL ?? 'https://cdn.dekgp.com'}/drone_lukhamhan/lessons/lettering`;
 
 /** คลิปสอน: โหลดเมื่อกดเล่น (preload none) มีภาพปกให้เห็นก่อน ไฟล์ต้นทางมีเฉพาะภาพหน้าจอ ไม่มีเสียง */
 export function LessonVideo({ name, caption, loop }: { name: string; caption: string; loop?: boolean }) {
