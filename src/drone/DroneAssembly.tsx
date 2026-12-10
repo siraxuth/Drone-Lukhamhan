@@ -6,12 +6,25 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { getAsset } from './assets';
 import {
-  modulePulseAngle,
+  createModule,
+  rcsaBlueprint,
   type DroneBlueprint,
   type DroneModule,
 } from './blueprint';
 import { RcsaPart } from './RcsaPart';
 import { rcsaDefault } from './rcsa-parts';
+import { AccessoryPart, KitBeam } from './AccessoryPart';
+import { isAccessory } from './accessories';
+
+const template = rcsaBlueprint('template').modules;
+const guardOnly = /^Guard|^Cage/;
+/** ชิ้นจริงของลำที่ใช้วาดโมดูลแบบเดียวกันซึ่งเพิ่มจากคลัง */
+function stockPart(module: DroneModule) {
+  if (module.kind === 'motor') return { slot: 'motor-1', fallback: template.find((m) => m.id === 'motor-1')! };
+  if (module.kind === 'guard') return { slot: 'motor-1', only: guardOnly, fallback: { ...template.find((m) => m.id === 'motor-1')!, size: createModule('guard', 'g').size } };
+  if (module.kind === 'frame' || module.kind === 'battery') return { slot: module.kind, fallback: template.find((m) => m.id === module.kind)! };
+  return null;
+}
 
 function ImportedMesh({
   module,
@@ -128,23 +141,7 @@ export function ModuleMesh({
   onSelect?: (id: string, object: THREE.Group) => void;
 }) {
   const root = useRef<THREE.Group>(null);
-  const moving = useRef<THREE.Group>(null);
   const base = module.position;
-  useFrame((_, dt) => {
-    if (!moving.current) return;
-    if (module.kind === 'servo' || module.kind === 'cargo') {
-      const target = THREE.MathUtils.degToRad(
-        modulePulseAngle(module, pulse ?? module.pulse) - 90,
-      );
-      const axis = module.axis;
-      moving.current.rotation[axis] = THREE.MathUtils.damp(
-        moving.current.rotation[axis],
-        target,
-        Math.max(1, module.speedDegSec / 60),
-        dt,
-      );
-    }
-  });
   const material = {
     color: selected ? '#38bdf8' : module.color,
     roughness: 0.6,
@@ -163,6 +160,7 @@ export function ModuleMesh({
   };
   if (!module.visible) return null;
   const real = rcsaDefault(module);
+  const stock = real ? null : stockPart(module);
   return (
     <group
       ref={root}
@@ -179,109 +177,10 @@ export function ModuleMesh({
         <ImportedMesh module={module} xray={xray} />
       ) : real ? (
         <RcsaPart module={module} fallback={real} selected={selected} xray={xray} explode={explode} spin={spin} />
-      ) : module.kind === 'motor' ? (
-        <>
-          <mesh castShadow>
-            <cylinderGeometry
-              args={[
-                module.size[0] / 2,
-                module.size[0] / 2,
-                module.size[1],
-                16,
-              ]}
-            />
-            <meshStandardMaterial {...material} />
-          </mesh>
-          <mesh position={[0, module.size[1] / 2 + 0.002, 0]}>
-            <boxGeometry args={[0.075, 0.002, 0.008]} />
-            <meshStandardMaterial {...material} />
-          </mesh>
-        </>
-      ) : module.kind === 'guard' ? (
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[module.size[0] / 2, 0.002, 6, 32]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      ) : module.kind === 'cargo' ? (
-        <>
-          {mesh}
-          <group ref={moving} position={module.pivot}>
-            <mesh
-              position={[
-                -module.pivot[0],
-                -module.size[1] / 2 - module.pivot[1],
-                -module.pivot[2],
-              ]}
-            >
-              <boxGeometry
-                args={[module.size[0] * 1.1, 0.003, module.size[2] * 1.1]}
-              />
-              <meshStandardMaterial color="#94a3b8" />
-            </mesh>
-          </group>
-          {Array.from({ length: Math.min(20, module.loaded) }, (_, i) => (
-            <mesh
-              key={i}
-              position={[
-                ((i % 2) - 0.5) * module.itemRadiusM * 2,
-                ((Math.floor(i / 2) % 5) - 2) * module.itemRadiusM * 2,
-                (Math.floor(i / 10) - 0.5) * module.itemRadiusM * 2,
-              ]}
-            >
-              <sphereGeometry args={[module.itemRadiusM, 8, 6]} />
-              <meshStandardMaterial color="#fbbf24" />
-            </mesh>
-          ))}
-        </>
-      ) : module.kind === 'servo' ? (
-        <>
-          {mesh}
-          <group ref={moving} position={module.pivot}>
-            <mesh
-              position={[
-                0.015 - module.pivot[0],
-                module.size[1] / 2 + 0.003 - module.pivot[1],
-                -module.pivot[2],
-              ]}
-            >
-              <boxGeometry args={[0.035, 0.003, 0.006]} />
-              <meshStandardMaterial color="#e2e8f0" />
-            </mesh>
-          </group>
-        </>
-      ) : module.kind === 'shooter' || module.kind === 'needle' ? (
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry
-            args={[module.size[0] / 2, module.size[0] / 2, module.size[2], 12]}
-          />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      ) : module.kind === 'shade' ? (
-        // กรวยเปิดบนล่างครอบเซ็นเซอร์ใต้ลำ บังแสงจากไฟพื้นด้านข้าง
-        <mesh castShadow>
-          <cylinderGeometry args={[module.size[0] * 0.32, module.size[0] / 2, module.size[1], 32, 1, true]} />
-          <meshStandardMaterial {...material} side={THREE.DoubleSide} />
-        </mesh>
-      ) : module.kind === 'led' ? (
-        <>
-          {Array.from({ length: Math.min(module.ledCount, 60) }, (_, i) => (
-            <mesh
-              key={i}
-              position={[
-                (i / Math.max(1, module.ledCount - 1) - 0.5) * module.size[0],
-                0,
-                0,
-              ]}
-            >
-              <sphereGeometry args={[0.0025, 6, 4]} />
-              <meshStandardMaterial
-                color={module.color}
-                emissive={module.color}
-                emissiveIntensity={1}
-              />
-            </mesh>
-          ))}
-        </>
+      ) : isAccessory(module.kind) ? (
+        <AccessoryPart module={module} selected={selected} xray={xray} pulse={pulse} />
+      ) : stock ? (
+        <RcsaPart module={module} {...stock} selected={selected} xray={xray} explode={explode} spin={spin} />
       ) : (
         mesh
       )}
@@ -312,18 +211,11 @@ export function DroneAssembly({
   );
   return (
     <group>
-      {motors.map((m) => (
-        <mesh
-          key={`arm-${m.id}`}
-          position={[m.position[0] / 2, 0, m.position[2] / 2]}
-          rotation={[0, -Math.atan2(m.position[2], m.position[0]), 0]}
-        >
-          <boxGeometry
-            args={[Math.hypot(m.position[0], m.position[2]), 0.008, 0.008]}
-          />
-          <meshStandardMaterial color="#475569" />
-        </mesh>
-      ))}
+      {motors.map((m) => {
+        // แขนของมอเตอร์ที่ย้ายออกจากแขนเดิม: คานเจาะรู 11 รูของชุดคิท
+        const corner = [Math.sign(m.position[0]) * 0.045, Math.sign(m.position[2]) * 0.045] as [number, number];
+        return <KitBeam key={`arm-${m.id}`} from={corner} to={[m.position[0], m.position[2]]} />;
+      })}
       {blueprint.modules.map((module) => (
         <ModuleMesh
           key={module.id}

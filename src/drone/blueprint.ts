@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { accessorySize } from './accessories';
 
 export const moduleKinds = [
   'frame',
@@ -108,14 +109,15 @@ export function createModule(
     motor: [0.025, 0.018, 0.025],
     battery: [0.035, 0.025, 0.065],
     guard: [0.09, 0.025, 0.09],
-    servo: [0.023, 0.03, 0.012],
-    cargo: [0.035, 0.07, 0.04],
-    shooter: [0.025, 0.025, 0.1],
-    needle: [0.004, 0.004, 0.12],
-    led: [0.08, 0.006, 0.006],
-    shade: [0.06, 0.024, 0.06],
-    sensor: [0.02, 0.008, 0.02],
-    decoration: [0.03, 0.03, 0.03],
+    // Add-ons take the size of their CAD part (accessories.glb).
+    servo: accessorySize('servo'),
+    cargo: accessorySize('cargo'),
+    shooter: accessorySize('shooter'),
+    needle: accessorySize('needle'),
+    led: accessorySize('led'),
+    shade: accessorySize('shade'),
+    sensor: accessorySize('sensor'),
+    decoration: accessorySize('decoration'),
   };
   return {
     id,

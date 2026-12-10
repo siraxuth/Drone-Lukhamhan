@@ -36,6 +36,7 @@ import {
 import { importAsset } from './assets';
 import { packWorkspace, unpackWorkspace, downloadArchive } from './archive';
 import { mountPoints, transformGroup, snapToMount } from './transforms';
+import { accessorySize, isAccessory, mountedAt, navigationLightSpots, rcsaPlacements, type AccessoryKind } from './accessories';
 import { useBlueprint } from './useBlueprint';
 import { ProjectSync } from './ProjectSync';
 const Scene = dynamic(
@@ -100,7 +101,10 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
   const mounts = mountPoints(blueprint, selected);
   const add = (kind: ModuleKind) => {
     const m = createModule(kind);
-    m.position = [0, -0.045, 0];
+    // ชิ้นเสริมไปอยู่ตรงจุดยึดจริงบนลำ ชิ้นอื่นวางใต้ลำให้เลื่อนเอง
+    const spot = isAccessory(kind) ? rcsaPlacements[kind] : null;
+    m.position = spot ? mountedAt(kind as AccessoryKind, spot.origin, spot.rotation) : [0, -0.045, 0];
+    if (spot) m.rotation = spot.rotation;
     commit({ ...blueprint, modules: [...blueprint.modules, m] });
     setSelected(m.id);
   };
@@ -119,36 +123,38 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
     }
   };
   const preset = (kind: 'cargo' | 'shooter' | 'needle') => {
-    const a = createModule(kind);
-    a.position = kind === 'needle' ? [0, 0, -0.12] : [-0.045, -0.055, 0];
-    a.port = kind === 'needle' ? 0 : 3;
-    const modules = [...blueprint.modules, a];
-    if (kind !== 'needle') {
-      const b = {
-        ...createModule(kind),
-        position: [0.045, -0.055, 0] as Vec3,
-        port: 6,
-      };
-      modules.push(b);
-    }
+    // ตำแหน่งและพอร์ตตามลำจริง: บอลใช้ PORT3/PORT6 ห้อยสองข้าง · ลูกดอก PORT4 ยิงหน้า PORT5 ยิงหลัง
+    const spots = kind === 'cargo'
+      ? [{ ...rcsaPlacements.cargoLeft, port: 3, name: 'ชุดปล่อยบอล ช่อง 1-2' }, { ...rcsaPlacements.cargoRight, port: 6, name: 'ชุดปล่อยบอล ช่อง 3-4' }]
+      : kind === 'shooter'
+        ? [{ ...rcsaPlacements.shooterFront, port: 4, name: 'ปืนลูกดอกหน้า' }, { ...rcsaPlacements.shooterBack, port: 5, name: 'ปืนลูกดอกหลัง' }]
+        : [{ ...rcsaPlacements.needle, port: 0, name: 'เข็มเจาะลูกโป่ง' }];
+    const added = spots.map((spot) => ({
+      ...createModule(kind),
+      name: spot.name,
+      port: spot.port,
+      rotation: spot.rotation,
+      position: mountedAt(kind, spot.origin, spot.rotation),
+    }));
+    const a = added[0];
+    const modules = [...blueprint.modules, ...added];
     commit({ ...blueprint, modules });
     setSelected(a.id);
   };
   /** ไฟนำทางแบบอากาศยาน: หน้าซ้ายแดง หน้าขวาเขียว ท้ายขาว */
   const navigationLights = () => {
-    const lamps = ([
-      ['ไฟนำทางหน้าซ้าย', '#ef4444', -0.07, -0.07],
-      ['ไฟนำทางหน้าขวา', '#22c55e', 0.07, -0.07],
-      ['ไฟนำทางท้าย', '#ffffff', 0, 0.075],
-    ] as const).map(([name, color, x, z]) => ({
-      ...createModule('led'), name, color, position: [x, -0.014, z] as Vec3,
-      size: [0.022, 0.006, 0.006] as Vec3, ledCount: 3, massKg: 0.003,
-    }));
+    const lamps = navigationLightSpots.map(({ name, color, origin, yaw }) => {
+      const rotation: Vec3 = [Math.PI, yaw, 0];
+      return {
+        ...createModule('led'), name, color, ledCount: 3, massKg: 0.003,
+        size: accessorySize('led', 3), rotation, position: mountedAt('led', origin, rotation),
+      };
+    });
     commit({ ...blueprint, modules: [...blueprint.modules, ...lamps] });
     setSelected(lamps[0].id);
   };
   const lightShade = () => {
-    const shade = { ...createModule('shade'), position: [0, -0.028, 0] as Vec3, color: '#111827', massKg: 0.008 };
+    const shade = { ...createModule('shade'), position: mountedAt('shade', rcsaPlacements.shade.origin), massKg: 0.008 };
     commit({ ...blueprint, modules: [...blueprint.modules, shade] });
     setSelected(shade.id);
   };

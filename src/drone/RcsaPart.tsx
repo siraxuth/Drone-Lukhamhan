@@ -11,8 +11,12 @@ import { rcsaSlot } from './rcsa-parts';
 const DEFAULT_COLOR = '#64748b';
 
 /** ชิ้นส่วนจริงของโดรน (ไฟล์เดียวกับหน้าแรก) เฉพาะช่องของโมดูลนี้ */
-export function RcsaPart({ module, fallback, selected, xray, explode, spin }: {
+export function RcsaPart({ module, fallback, selected, xray, explode, spin, slot, only }: {
   module: DroneModule;
+  /** ช่องในไฟล์โมเดลที่จะวาด (ค่าเริ่มต้นคือ id ของโมดูล) ใช้กับชิ้นที่เพิ่มจากคลัง */
+  slot?: string;
+  /** วาดเฉพาะชิ้นที่ชื่อตรงกับแบบนี้ เช่น การ์ดใบพัด */
+  only?: RegExp;
   /** โมดูลต้นแบบ: ใช้หาว่าผู้ใช้ย้ายหรือย่อขยายไปเท่าไร */
   fallback: DroneModule;
   selected: boolean;
@@ -28,7 +32,7 @@ export function RcsaPart({ module, fallback, selected, xray, explode, spin }: {
     const spinning: THREE.Object3D[] = [];
     for (const original of scene.children) {
       const mount = String(original.userData.mount ?? '');
-      if (rcsaSlot(mount) !== module.id) continue;
+      if (rcsaSlot(mount) !== (slot ?? module.id) || (only && !only.test(original.name))) continue;
       let node = original.clone(true);
       const arm = Number(mount.split('-')[1]) || 0;
       const x = arm === 1 || arm === 4 ? 1 : arm ? -1 : 0;
@@ -65,7 +69,7 @@ export function RcsaPart({ module, fallback, selected, xray, explode, spin }: {
     });
     props.current = spinning;
     return { root, materials, parts };
-  }, [scene, module.id]);
+  }, [scene, module.id, slot, only]);
 
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
   useEffect(() => {

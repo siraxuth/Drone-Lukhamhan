@@ -9,3 +9,5 @@ export const LANDING_DRONE_MODEL = {
   high: `/models/drone-landing.glb?v=${revision}`,
   low: `/models/drone-landing-lite.glb?v=${revision}`,
 } as const;
+// Add-ons for the drone designer (assets/blender/build_accessories.py). Bump when the GLB changes.
+export const ACCESSORY_MODEL = '/models/accessories.glb?v=cad-1';
