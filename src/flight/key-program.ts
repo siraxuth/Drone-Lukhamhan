@@ -13,16 +13,20 @@ export function bindStarterToKey(code: string, functionName = 'runMission') {
   const body = code.slice(open + 1, close - 1).trim();
   const before = code.slice(0, match.index).trimEnd();
   const after = code.slice(close).trim();
-  const loop = /\bvoid\s+loop\s*\(/.test(`${before}\n${after}`) ? '' : '\nvoid loop() {\n}\n';
-  return `${before}${before ? '\n\n' : ''}void setup() {\n  drone.onKey1(${functionName});\n}\n${after ? `\n${after}\n` : '\n'}${loop}\nvoid ${functionName}() {\n${body}\n}\n`;
+  // The binding goes in loop(): on the real drone onKey only asks "is this key pressed now?".
+  const rest = [before, after].filter(Boolean).join('\n\n');
+  const bind = `  drone.onKey1(${functionName});`;
+  const loop = /void\s+loop\s*\(\s*(?:void)?\s*\)\s*\{/;
+  const bound = loop.test(rest) ? rest.replace(loop, header => `${header}\n${bind}`) : `${rest}${rest ? '\n\n' : ''}void loop() {\n${bind}\n}`;
+  return `void setup() {\n}\n\n${bound}\n\nvoid ${functionName}() {\n${body}\n}\n`;
 }
 
 export const KEY_FUNCTION_EXAMPLE = `void setup() {
-  drone.onKey1(flyForward);
-  drone.onKey2(turnThenForward);
 }
 
 void loop() {
+  drone.onKey1(flyForward);
+  drone.onKey2(turnThenForward);
 }
 
 void flyForward() {

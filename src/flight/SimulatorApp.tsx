@@ -84,6 +84,9 @@ const demoConfig = { ...buildScenarioConfig({ ...demoScene, event: 'mission' }),
 const demoEvent = season.events.find((event) => event.id === 'mission')!;
 
 const flightHeader = `void setup() {
+}
+
+void loop() {
   drone.onKey1(fly);
 }
 
@@ -247,7 +250,7 @@ const SIM_TOUR: TourStep[] = [
   {
     target: '[data-tour="sim-keys"]',
     title: 'กด KEY เพื่อทดลองโค้ด',
-    text: 'รีโมตอยู่ใต้สนาม กด KEY ที่ขึ้นว่า “พร้อมกด” เพื่อบินตามโค้ด ในมุมเดินมีปุ่ม “เปิดรีโมท” อยู่บนสนามด้วย ถ้าไม่มี KEY ที่พร้อมกด ให้ตรวจชื่อฟังก์ชันที่ผูกไว้ใน `setup()`',
+    text: 'รีโมตอยู่ใต้สนาม กด KEY ที่ขึ้นว่า “พร้อมกด” เพื่อบินตามโค้ด ในมุมเดินมีปุ่ม “เปิดรีโมท” อยู่บนสนามด้วย ถ้าไม่มี KEY ที่พร้อมกด ให้ตรวจชื่อฟังก์ชันที่ผูกไว้ใน `loop()`',
   },
   {
     target: '[data-tour="sim-camera"]',
@@ -264,7 +267,7 @@ const CODE_COURSE: TourStep[] = [
   },
   {
     title: 'เริ่มต้น · ผูกปุ่มกับฟังก์ชัน',
-    text: 'พิมพ์ `drone.onKey1(fly);` ใน `setup()` เพื่อบอกว่า KEY 1 ต้องเรียกฟังก์ชันชื่อ fly แล้วเขียน `void fly() { ... }` แยกไว้นอก setup ชื่อทั้งสองที่ต้องสะกดเหมือนกัน ตอนเปิดเครื่องโดรนอาจยังอยู่ในมือ ให้วางบนฐานนิ่ง ๆ ก่อนกด KEY 1 ฟังก์ชัน fly จึงค่อยเริ่มตั้งศูนย์',
+    text: 'พิมพ์ `drone.onKey1(fly);` ใน `loop()` เพื่อบอกว่า KEY 1 ต้องเรียกฟังก์ชันชื่อ fly แล้วเขียน `void fly() { ... }` แยกไว้นอก loop ชื่อทั้งสองที่ต้องสะกดเหมือนกัน ตอนเปิดเครื่องโดรนอาจยังอยู่ในมือ ให้วางบนฐานนิ่ง ๆ ก่อนกด KEY 1 ฟังก์ชัน fly จึงค่อยเริ่มตั้งศูนย์',
     content: <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words squircle-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed sm:text-sm">{starter}</pre>,
   },
   {

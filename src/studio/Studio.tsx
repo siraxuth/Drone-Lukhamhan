@@ -23,6 +23,7 @@ import { currentSeason } from '@/rules';
 import { buildScenarioConfig } from '@/flight/config';
 import type { SceneSpec } from '@/field/SceneObjects';
 import { FirmwarePanel } from './FirmwarePanel';
+import { SerialMonitor } from './SerialMonitor';
 import { CppBlockWorkspace } from '@/language/CppBlockWorkspace';
 import { StudioBlockEditor, type StudioLanguage } from './StudioBlockEditor';
 import { defaultServoTuneSettings, readServoTuneSettings, ServoTuner, type ServoTuneSettings } from './ServoTuner';
@@ -1174,6 +1175,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             {busy === 'flash' && <progress aria-label="ความคืบหน้าการอัปโหลด" value={progress} max={100} className="w-full" />}
             {terminalLogs.length > 0 && <pre role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" className="max-h-64 overflow-auto squircle-xl border border-line bg-neutral-950 p-3 font-mono text-xs leading-5 text-emerald-300">{terminalLogs.join('\n')}</pre>}
             {notice && <p role="status" className="border-t border-line pt-2 text-sm">{notice}</p>}
+            <SerialMonitor port={selectedPort} paused={!!busy || !!liveServoSession || firmwareOpen} />
           </section>
           </div>
         </aside>

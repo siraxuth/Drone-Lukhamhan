@@ -4,6 +4,9 @@ export function hybridStarter(scenario: ScenarioView): string {
   const hasBall = scenario.config.requiresPayload;
   return `// ขึ้นบินใน Manual แล้วกด K1 เข้า Coding
 void setup() {
+}
+
+void loop() {
   drone.onKey2(hover);
   drone.onKey3(forward);
   drone.onKey4(backward);

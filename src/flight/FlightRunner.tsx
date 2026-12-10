@@ -1213,7 +1213,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     : timeCarry >= TIME_LIMIT_MS ? 'หมดเวลา 2 นาที 30 วินาที · เริ่มเที่ยวบินใหม่'
     : codeErrors.length ? codeErrors[0].text
     : keyBindings.length ? 'กดปุ่มที่ขึ้นว่า “พร้อมกด” เพื่อเริ่มบิน'
-    : 'ยังไม่มีปุ่มพร้อมใช้ ผูกฟังก์ชันใน setup() เช่น drone.onKey1(fly);';
+    : 'ยังไม่มีปุ่มพร้อมใช้ ผูกฟังก์ชันใน loop() เช่น drone.onKey1(fly);';
   const readyKey = (done && activeKey) || keyBindings.map((entry) => entry.key).sort((a, b) => a - b)[0];
   const live = started || manualActive;
   const events = log.filter((e) => e.kind !== 'info' || e.line);

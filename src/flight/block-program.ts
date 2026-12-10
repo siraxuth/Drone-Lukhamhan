@@ -27,7 +27,7 @@ export function generateBlockProgram(program: BlockProgram): string {
     const body = (program.scripts[key] ?? []).map((statement) => `  ${generateStatement(statement)}`).join('\n');
     return `void runKey${key}() {${body ? `\n${body}\n` : '\n'}}`;
   }).join('\n\n');
-  return `void setup() {\n${handlers}\n}\n\nvoid loop() {\n}\n\n${functions}\n`;
+  return `void setup() {\n}\n\nvoid loop() {\n${handlers}\n}\n\n${functions}\n`;
 }
 
 /** 1-based generated C++ line for every command in the selected KEY stack. */

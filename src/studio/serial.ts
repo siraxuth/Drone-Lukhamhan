@@ -190,6 +190,45 @@ export function serialApi() {
   };
 }
 
+/** Read what the sketch prints. Opening pulses DTR so the Nano restarts and setup() output shows. */
+export async function openSerialMonitor(port: Port, onText: (text: string) => void, onError: (message: string) => void) {
+  await port.open({ baudRate: 9600 });
+  const reader = port.readable?.getReader();
+  if (!reader) {
+    await port.close().catch(() => {});
+    throw new Error('เปิดช่องสื่อสาร USB ไม่ได้');
+  }
+  let closing: Promise<void> | undefined;
+  // Safe to call twice: the second caller waits for the same close before using the port.
+  const close = () => closing ??= (async () => {
+    try { await reader.cancel(); } catch { /* Device may have disconnected. */ }
+    reader.releaseLock();
+    await port.close().catch(() => {});
+  })();
+  const decoder = new TextDecoder();
+  void (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        onText(decoder.decode(value, { stream: true }));
+      }
+      if (!closing) onError('สาย USB หลุด');
+    } catch (error) {
+      if (!closing) onError((error as Error).message);
+    }
+  })();
+  try {
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    await sleep(250);
+    await port.setSignals({ dataTerminalReady: true, requestToSend: true });
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  return { close };
+}
+
 export type ServoTuningSession = {
   sendPosition(port: ServoPortNumber, pulseWidth: number): Promise<void>;
   close(): Promise<void>;

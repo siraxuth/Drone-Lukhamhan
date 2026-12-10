@@ -81,7 +81,7 @@ export function simulatorSource(missions: Mission[], takeoffHeight = 120, minHei
   const setup = previewSteps(missions[0]?.setupSteps??[], takeoffHeight, 0, missions[0]?.functions).lines.map(line=>'  '+line).join('\n');
   const bindings = routines.map(({ mission, name }) => `  drone.onKey${mission.key}(${name});`).join('\n');
   const functions = routines.map(({ name, body }) => `void ${name}() {\n${body.map(line => `  ${line}`).join('\n')}\n}`).join('\n\n');
-  return `void setup() {\n${setup}\n${bindings}\n}\nvoid loop() {}\n\n${functions}\n`;
+  return `void setup() {\n${setup}\n}\nvoid loop() {\n${bindings}\n}\n\n${functions}\n`;
 }
 
 export function simulatorUnsupportedSteps(mission: Mission, takeoffHeight = 120) {
