@@ -1556,7 +1556,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             {bound.length > 0 && <div className={gridClass}>{bound.map(renderKey)}</div>}
             {free.length > 0 && (
               <details className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{blockCommandCounts ? 'Unassigned keys' : 'KEY ที่ยังไม่ผูก'} ({free.length}) · {blockCommandCounts ? 'Connect commands below a KEY block' : 'ผูกเพิ่มได้ใน setup()'}</summary>
+                <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{blockCommandCounts ? 'Unassigned keys' : 'KEY ที่ยังไม่ผูก'} ({free.length}) · {blockCommandCounts ? 'Connect commands below a KEY block' : 'ผูกเพิ่มได้ใน loop()'}</summary>
                 <div className={gridClass + ' mt-1'}>{free.map(renderKey)}</div>
               </details>
             )}

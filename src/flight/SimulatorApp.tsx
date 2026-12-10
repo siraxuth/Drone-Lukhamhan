@@ -376,7 +376,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     ...commandsFor('any').map(command => ({ ...command, owner: 'bare' })),
     ...commandsFor('drone').filter(command => command.insert.startsWith('drone.')).map(command => ({ ...command, owner: 'drone' })),
     ...commandsFor('parduino').filter(command => command.insert.startsWith('pArduino->')).map(command => ({ ...command, owner: 'pArduino' })),
-    ...Array.from({ length: 12 }, (_, index) => ({ name: `onKey${index + 1}`, owner: 'drone', insert: `drone.onKey${index + 1}([[fly]]);`, sig: `drone.onKey${index + 1}(handler)`, desc: `ผูก KEY ${index + 1} กับฟังก์ชันภารกิจใน setup()`, group: 'ภารกิจ' as const })),
+    ...Array.from({ length: 12 }, (_, index) => ({ name: `onKey${index + 1}`, owner: 'drone', insert: `drone.onKey${index + 1}([[fly]]);`, sig: `drone.onKey${index + 1}(handler)`, desc: `ผูก KEY ${index + 1} กับฟังก์ชันภารกิจใน loop()`, group: 'ภารกิจ' as const })),
   ], []);
   const payload = payloads[sc.slug] ?? EMPTY_PAYLOAD;
   const payloadChannels = countsFor(payload);
