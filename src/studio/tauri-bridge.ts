@@ -20,6 +20,33 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
   let updateState: UpdateState = { status: 'idle' };
   let update: Awaited<ReturnType<typeof check>> = null;
   let pendingProject: ProjectDraft | null = null;
+  let storageReady: Promise<void> | null = null;
+  let storagePatched = false;
+  const restoreStorage = () => {
+    if (!storageReady) storageReady = core.invoke<Record<string, string>>('load_studio_storage').then(entries => {
+      const storage = window.localStorage;
+      const prototype = Storage.prototype;
+      const originalSet = prototype.setItem;
+      const originalRemove = prototype.removeItem;
+      for (const [key, value] of Object.entries(entries)) originalSet.call(storage, key, value);
+      if (!storagePatched) {
+        prototype.setItem = function(key: string, value: string) {
+          originalSet.call(this, key, value);
+          if (this === storage && key.startsWith('drone-studio:')) {
+            void core.invoke('save_studio_storage_entry', { key, value }).catch(error => console.error('Could not save Studio app data', error));
+          }
+        };
+        prototype.removeItem = function(key: string) {
+          originalRemove.call(this, key);
+          if (this === storage && key.startsWith('drone-studio:')) {
+            void core.invoke('remove_studio_storage_entry', { key }).catch(error => console.error('Could not remove Studio app data', error));
+          }
+        };
+        storagePatched = true;
+      }
+    });
+    return storageReady;
+  };
 
   const openProjectPath = async (path: string) => {
     pendingProject = await core.invoke<ProjectDraft>('read_project_file', { path });
@@ -57,6 +84,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
 
   appWindow.droneStudioDesktop = {
     isDesktop: true,
+    restoreStorage,
     listPorts: () => core.invoke('list_ports'),
     openPort: (path, baudRate, parity) => core.invoke('open_port', { path, baudRate, parity }),
     writePort: (id, data) => core.invoke('write_port', { id, data }),
@@ -152,6 +180,11 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
   });
   void subscribe<void>('studio:menu:check-updates', () => { void checkForUpdates(); });
 
-  window.setTimeout(() => { void checkForUpdates(); }, 5000);
-  window.setInterval(() => { void checkForUpdates(); }, 6 * 60 * 60 * 1000);
+  const updatesEnabled = () => {
+    try { return navigator.onLine && JSON.parse(window.localStorage.getItem('drone-studio:desktop-settings') ?? '{}').updateChecks !== false; }
+    catch { return navigator.onLine; }
+  };
+  window.setTimeout(() => { void restoreStorage().then(() => { if (updatesEnabled()) return checkForUpdates(); }); }, 5000);
+  window.setInterval(() => { if (updatesEnabled()) void checkForUpdates(); }, 6 * 60 * 60 * 1000);
+  window.addEventListener('online', () => { if (updatesEnabled()) void checkForUpdates(); });
 }

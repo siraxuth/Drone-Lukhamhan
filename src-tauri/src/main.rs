@@ -31,6 +31,7 @@ struct DesktopState {
     server: Mutex<Option<Child>>,
     ports: Mutex<HashMap<String, PortConnection>>,
     projects: ProjectState,
+    web_storage: Mutex<HashMap<String, String>>,
     fc: fc::FcManager,
 }
 
@@ -219,36 +220,6 @@ fn assert_local_window(
         return Err("This command is only available to the local Drone Studio window".into());
     }
     Ok(())
-}
-
-fn create_app_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
-    let pages = tauri::menu::Submenu::with_items(
-        app,
-        "Drone Studio",
-        true,
-        &[
-            &MenuItem::with_id(app, "studio", "Studio", true, None::<&str>)?,
-            &MenuItem::with_id(app, "simulator", "Simulator", true, None::<&str>)?,
-            &MenuItem::with_id(app, "docs", "คู่มือ", true, None::<&str>)?,
-            &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "quit", "ออกจาก Drone Studio", true, None::<&str>)?,
-        ],
-    )?;
-    let edit = tauri::menu::Submenu::with_items(
-        app,
-        "Edit",
-        true,
-        &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
-        ],
-    )?;
-    Menu::with_items(app, &[&pages, &edit])
 }
 
 fn create_tray_menu(
@@ -641,6 +612,59 @@ fn clear_recent_projects(
 }
 
 #[tauri::command]
+fn load_studio_storage(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<HashMap<String, String>, String> {
+    assert_local_window(&window, &state)?;
+    state.web_storage.lock()
+        .map(|storage| storage.clone())
+        .map_err(|_| "Studio storage is unavailable".to_owned())
+}
+
+#[tauri::command]
+fn save_studio_storage_entry(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    assert_local_window(&window, &state)?;
+    if !key.starts_with("drone-studio:") || key.len() > 180 || value.len() > 2_000_000 {
+        return Err("Invalid local Studio storage entry".into());
+    }
+    let mut storage = state.web_storage.lock().map_err(|_| "Studio storage is unavailable")?;
+    storage.insert(key, value);
+    let bytes = serde_json::to_vec(&*storage).map_err(|error| error.to_string())?;
+    if bytes.len() > 8_000_000 {
+        return Err("Studio app data is full; remove old projects before saving more".into());
+    }
+    let target = state.projects.data_dir.join("studio-storage.json");
+    let temporary = state.projects.data_dir.join("studio-storage.json.tmp");
+    std::fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(temporary, target).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn remove_studio_storage_entry(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    key: String,
+) -> Result<(), String> {
+    assert_local_window(&window, &state)?;
+    if !key.starts_with("drone-studio:") || key.len() > 180 {
+        return Err("Invalid local Studio storage entry".into());
+    }
+    let mut storage = state.web_storage.lock().map_err(|_| "Studio storage is unavailable")?;
+    storage.remove(&key);
+    let bytes = serde_json::to_vec(&*storage).map_err(|error| error.to_string())?;
+    let target = state.projects.data_dir.join("studio-storage.json");
+    let temporary = state.projects.data_dir.join("studio-storage.json.tmp");
+    std::fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(temporary, target).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 async fn fc_status(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
@@ -676,18 +700,25 @@ fn main() {
             let (origin, server) = server_origin(app).map_err(|error| error.to_string())?;
             let app_data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data)?;
+            let web_storage = std::fs::read(app_data.join("studio-storage.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<HashMap<String, String>>(&bytes).ok())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(key, value)| key.starts_with("drone-studio:") && key.len() <= 180 && value.len() <= 2_000_000)
+                .collect();
             let resources = app.path().resource_dir()?;
             app.manage(DesktopState {
                 origin: origin.clone(),
                 server: Mutex::new(server),
                 ports: Mutex::new(HashMap::new()),
                 projects: ProjectState::new(app_data),
+                web_storage: Mutex::new(web_storage),
                 fc: fc::FcManager::new(
                     resources.join("drone-studio-resources").join("fc"),
                     app.path().app_data_dir()?.join("fc-backups"),
                 ),
             });
-            app.set_menu(create_app_menu(app)?)?;
             let icon = Image::from_bytes(include_bytes!("../../src/app/icon.png"))?;
             let tray_menu = create_tray_menu(app.handle(), &app.state::<DesktopState>().projects)?;
             TrayIconBuilder::with_id("main-tray")
@@ -759,6 +790,9 @@ fn main() {
             save_project_file,
             recent_projects,
             clear_recent_projects,
+            load_studio_storage,
+            save_studio_storage_entry,
+            remove_studio_storage_entry,
             fc_status,
             fc_flash,
             fc_low_alt

@@ -3,7 +3,7 @@
  *   0x18e04  height command floor      vmov.f32 s1,#0.5 -> #0.25
  *   0x1d588  height used to scale the optical flow speed, lower limit 0.4 m -> 0.25 m
  * Writes nothing unless both words hold exactly the stock or the patched value.
- * Build: zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -static -O2 -s -Wall -Wextra -Werror tools/fc/lowalt.c -o electron/fc/lowalt
+ * Build: zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -static -O2 -s -Wall -Wextra -Werror tools/fc/lowalt.c -o desktop/fc/lowalt
  */
 #include <stdio.h>
 #include <stdint.h>

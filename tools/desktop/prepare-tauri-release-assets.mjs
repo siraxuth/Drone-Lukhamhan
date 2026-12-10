@@ -25,17 +25,6 @@ const updater = platform === 'windows'
 
 mkdirSync(output, { recursive: true });
 
-// Linux AppImage bundling currently fails in GitHub Actions' linuxdeploy stage.
-// The Linux release still includes the Electron AppImage updater; Tauri Linux
-// packages ship as deb/rpm and use no Tauri-specific updater archive.
-if (platform === 'linux' && !updater) {
-  const installers = files.filter(path => basename(path).includes(`_${version}_`) && /\.(deb|rpm)$/i.test(path));
-  if (!installers.length) throw new Error('Tauri Linux .deb/.rpm installer missing');
-  for (const path of installers) copyFileSync(path, join(output, basename(path)));
-  console.log(`Prepared ${target} .deb/.rpm installers (Linux updates use Electron metadata).`);
-  process.exit(0);
-}
-
 if (!updater || !files.includes(`${updater}.sig`)) {
   throw new Error(`Signed Tauri update bundle missing for ${platform}: ${updater ?? 'no archive found'}`);
 }
@@ -49,6 +38,12 @@ for (const path of files) {
   if (path === updater || path === `${updater}.sig` || path.endsWith('.sig')) continue;
   if (basename(path).includes(`_${version}_`) && /\.(AppImage|deb|rpm|exe|dmg|zip)$/i.test(path)) {
     copyFileSync(path, join(output, basename(path)));
+    if (/\.AppImage$/i.test(path)) copyFileSync(path, join(output, 'drone-studio-tauri-linux-x86_64.AppImage'));
+    if (platform === 'windows' && /\.exe$/i.test(path)) copyFileSync(path, join(output, 'Lukhamhan-Drone-Studio-Windows-x64.exe'));
+    if (platform === 'macos' && /\.dmg$/i.test(path)) {
+      const arch = target === 'darwin-aarch64' ? 'arm64' : 'x64';
+      copyFileSync(path, join(output, `Lukhamhan-Drone-Studio-macOS-${arch}.dmg`));
+    }
   }
 }
 console.log(`Prepared ${target} updater and installer files.`);

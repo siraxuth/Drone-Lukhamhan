@@ -1,0 +1,301 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import Editor, { loader, type OnMount } from '@monaco-editor/react';
+import * as monaco from 'monaco-editor';
+import type { Cmd } from '@/flight/commands';
+import type { DesktopSettings } from './desktop-settings';
+import { monacoTheme } from './desktop-settings';
+import type { HoverInfo } from '@/components/CodeEditor';
+
+loader.config({ monaco });
+
+type MonacoWorkerEnvironment = typeof globalThis & { MonacoEnvironment?: { getWorker(moduleId: string, label: string): Worker } };
+(globalThis as MonacoWorkerEnvironment).MonacoEnvironment = {
+  getWorker: (_moduleId, label) => new Worker(
+    new URL('../../node_modules/monaco-editor/esm/vs/editor/editor.worker.js', import.meta.url),
+    { type: 'module', name: `drone-studio-${label}` },
+  ),
+};
+
+export type EditorHandle = {
+  value(): string;
+  caret(): number;
+  selection(): { start: number; end: number };
+  focus(): void;
+  undo(): void;
+  redo(): void;
+};
+
+declare global {
+  interface Window { __droneStudioMonaco?: EditorHandle }
+}
+
+type Props = {
+  value: string;
+  onChange(value: string): void;
+  commands: Cmd[];
+  settings: DesktopSettings;
+  reveal?: { start: number; end: number; nonce: number; focus: boolean } | null;
+  marks?: { start: number; end: number }[];
+  describe?(offset: number): HoverInfo | null;
+  autoIndent?: boolean;
+};
+
+const functions = [
+  ['delay', 'delay([[3000]]);', 'หน่วงเวลาเป็นมิลลิวินาที'],
+  ['millis', 'millis()', 'เวลาเป็นมิลลิวินาทีตั้งแต่เริ่มโปรแกรม'],
+  ['micros', 'micros()', 'เวลาเป็นไมโครวินาทีตั้งแต่เริ่มโปรแกรม'],
+  ['digitalWrite', 'digitalWrite([[13]], HIGH);', 'ส่งค่า HIGH หรือ LOW ไปยังขา'],
+  ['digitalRead', 'digitalRead([[13]])', 'อ่านสัญญาณดิจิทัลจากขา'],
+  ['analogRead', 'analogRead([[A0]])', 'อ่านค่าจากขาแอนะล็อก'],
+  ['pinMode', 'pinMode([[13]], OUTPUT);', 'กำหนดโหมดขา Arduino'],
+  ['constrain', 'constrain([[value]], 0, 255)', 'จำกัดค่าให้อยู่ในช่วงที่กำหนด'],
+  ['setup', 'void setup() {\n  \n}', 'ฟังก์ชันตั้งค่า ทำงานครั้งเดียวตอนเริ่มบอร์ด'],
+  ['loop', 'void loop() {\n  \n}', 'ฟังก์ชันหลักที่ทำงานวนซ้ำ'],
+  ['if', 'if ([[condition]]) {\n  \n} else {\n  \n}', 'ทำงานตามเงื่อนไข true หรือ false'],
+  ['for', 'for (int i = 0; i < [[count]]; ++i) {\n  \n}', 'วนซ้ำตามจำนวนรอบ'],
+  ['while', 'while ([[condition]]) {\n  \n}', 'วนซ้ำตราบใดที่เงื่อนไขเป็นจริง'],
+  ['return', 'return;', 'ออกจากฟังก์ชันปัจจุบัน'],
+  ['sin', 'sin([[angle]])', 'ไซน์ของมุมเป็นเรเดียน'],
+  ['cos', 'cos([[angle]])', 'โคไซน์ของมุมเป็นเรเดียน'],
+  ['sqrt', 'sqrt([[value]])', 'รากที่สอง'],
+  ['abs', 'abs([[value]])', 'ค่าสัมบูรณ์'],
+] as const;
+
+function snippet(source: string) {
+  let index = 1;
+  return source.replace(/\[\[([\s\S]*?)\]\]/g, (_match, value: string) => `\${${index++}:${value}}`);
+}
+
+function keybinding(value: string) {
+  const parts = value.split('+').map(part => part.trim());
+  let result = 0;
+  for (const part of parts.slice(0, -1)) {
+    if (part === 'Ctrl' || part === 'Cmd') result |= monaco.KeyMod.CtrlCmd;
+    else if (part === 'Shift') result |= monaco.KeyMod.Shift;
+    else if (part === 'Alt' || part === 'Option') result |= monaco.KeyMod.Alt;
+  }
+  const key = parts.at(-1) ?? '';
+  const normalized = key.replaceAll('↑', 'Up').replaceAll('↓', 'Down');
+  const lookup = normalized === 'Space' ? monaco.KeyCode.Space
+    : normalized === '/' ? monaco.KeyCode.Slash
+      : normalized === ',' ? monaco.KeyCode.Comma
+      : normalized.length === 1 && /[a-z]/i.test(normalized) ? monaco.KeyCode[`Key${normalized.toUpperCase()}` as keyof typeof monaco.KeyCode]
+        : normalized.length === 1 && /\d/.test(normalized) ? monaco.KeyCode[`Digit${normalized}` as keyof typeof monaco.KeyCode]
+          : normalized === 'Up' ? monaco.KeyCode.UpArrow : normalized === 'Down' ? monaco.KeyCode.DownArrow
+            : normalized === 'Enter' ? monaco.KeyCode.Enter : normalized === 'Escape' ? monaco.KeyCode.Escape : undefined;
+  return lookup ? result | lookup : undefined;
+}
+
+function matchesBrowserShortcut(event: KeyboardEvent, shortcut: string) {
+  const parts = shortcut.split('+').map(part => part.trim());
+  const key = parts.at(-1)?.replace('↑', 'ArrowUp').replace('↓', 'ArrowDown').toLowerCase();
+  const wantsCtrl = parts.slice(0, -1).some(part => part === 'Ctrl' || part === 'Cmd');
+  const wantsShift = parts.includes('Shift');
+  const wantsAlt = parts.some(part => part === 'Alt' || part === 'Option');
+  if ((event.ctrlKey || event.metaKey) !== wantsCtrl || event.shiftKey !== wantsShift || event.altKey !== wantsAlt) return false;
+  return key === event.key.toLowerCase() || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash') || (key === ',' && event.code === 'Comma');
+}
+
+export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, autoIndent = true }: Props) {
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const decorationIds = useRef<string[]>([]);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  const onMount: OnMount = editor => {
+    editorRef.current = editor;
+    const handle: EditorHandle = {
+      value: () => editor.getValue(),
+      caret: () => editor.getModel()?.getOffsetAt(editor.getPosition() ?? new monaco.Position(1, 1)) ?? 0,
+      selection: () => {
+        const selection = editor.getSelection();
+        const model = editor.getModel();
+        if (!selection || !model) return { start: 0, end: 0 };
+        return { start: model.getOffsetAt(selection.getStartPosition()), end: model.getOffsetAt(selection.getEndPosition()) };
+      },
+      focus: () => editor.focus(),
+      undo: () => { void editor.getAction('undo')?.run(); },
+      redo: () => { void editor.getAction('redo')?.run(); },
+    };
+    window.__droneStudioMonaco = handle;
+
+    const stockShortcuts: Record<string, string> = {
+      selectNext: 'Ctrl+D', selectAllMatches: 'Ctrl+Shift+L',
+      copyLineDown: 'Alt+Shift+↓', copyLineUp: 'Alt+Shift+↑',
+    };
+    editor.onKeyDown(event => {
+      const keyboard = event.browserEvent;
+      for (const [name, stock] of Object.entries(stockShortcuts)) {
+        if (settingsRef.current.shortcuts[name] !== stock && matchesBrowserShortcut(keyboard, stock)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+    });
+    monaco.languages.registerCompletionItemProvider('cpp', {
+      triggerCharacters: ['.', '>', ':', '_'],
+      provideCompletionItems(model, position) {
+        const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+        const before = line.match(/(?:\bdrone\.|\bpArduino->)([\w]*)$/);
+        const namespace = before?.[0].startsWith('drone.') ? 'drone' : before ? 'pArduino' : '';
+        const typed = before?.[1] ?? line.match(/[A-Za-z_]\w*$/)?.[0] ?? '';
+        const startColumn = position.column - typed.length;
+        const candidates: Array<{ name: string; insert: string; detail: string; documentation: string; owner?: string }> = [];
+        if (namespace) {
+          for (const item of commands) {
+            if ((namespace === 'drone' && item.owner === 'drone') || (namespace === 'pArduino' && item.owner === 'pArduino')) {
+              const prefix = namespace === 'drone' ? 'drone.' : 'pArduino->';
+              const expression = item.insert.startsWith(prefix) ? item.insert.slice(prefix.length) : `${item.name}();`;
+              candidates.push({ name: item.name, insert: expression, detail: item.sig, documentation: item.desc, owner: namespace });
+            }
+          }
+        } else {
+          for (const item of commands) {
+            if (!item.owner || item.owner === 'bare' || item.owner === 'any') {
+              candidates.push({ name: item.name, insert: item.insert, detail: item.sig, documentation: item.desc, owner: item.owner });
+            }
+          }
+          candidates.push(...functions.map(([name, insert, documentation]) => ({ name, insert, detail: name, documentation })));
+          if ('drone'.startsWith(typed.toLowerCase())) candidates.push({ name: 'drone', insert: 'drone.', detail: 'Drone Studio API', documentation: 'เรียกคำสั่งผ่านออบเจ็กต์ drone' });
+          if ('pArduino'.toLowerCase().startsWith(typed.toLowerCase())) candidates.push({ name: 'pArduino', insert: 'pArduino->', detail: 'Drone Studio C++ API', documentation: 'เรียกเมธอด C++ ผ่าน pArduino' });
+          const declarations = [...model.getValue().matchAll(/\b(?:void|bool|char|short|int|long|float|double|auto|class|struct|enum)\s+([A-Za-z_]\w*)\s*(?=[({;])/g)];
+          candidates.push(...declarations.map(([, name]) => ({ name, insert: name, detail: 'ประกาศในไฟล์นี้', documentation: 'สัญลักษณ์ที่ประกาศในโปรเจกต์ปัจจุบัน' })));
+        }
+        const unique = new Map<string, typeof candidates[number]>();
+        for (const item of candidates) if (item.name.toLowerCase().startsWith(typed.toLowerCase())) unique.set(`${item.owner ?? 'global'}:${item.name}`, item);
+        return {
+          suggestions: [...unique.values()].map((item, index) => ({
+            label: item.name,
+            kind: monaco.languages.CompletionItemKind.Function,
+            insertText: snippet(item.insert),
+            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            range: new monaco.Range(position.lineNumber, startColumn, position.lineNumber, position.column),
+            detail: item.detail,
+            documentation: item.documentation,
+            sortText: `${namespace ? '0' : '1'}${String(index).padStart(4, '0')}`,
+            filterText: item.name,
+          })),
+        };
+      },
+    });
+
+    if (describe) monaco.languages.registerHoverProvider('cpp', {
+      provideHover(model, position) {
+        const offset = model.getOffsetAt(position);
+        const info = describe(offset);
+        if (!info) return null;
+        return { range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), contents: [
+          { value: `**${info.kind}** · \`${info.type}\` · ${info.name}` },
+          { value: `\`${info.decl}\`` },
+          ...(info.doc ? [{ value: info.doc }] : []),
+        ] };
+      },
+    });
+  };
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const keyActions: Record<string, { id: string; run(): void }> = {
+      selectNext: { id: 'drone.selectNext', run: () => editor.getAction('editor.action.addSelectionToNextFindMatch')?.run() },
+      selectAllMatches: { id: 'drone.selectAllMatches', run: () => editor.getAction('editor.action.selectAllMatches')?.run() },
+      copyLineDown: { id: 'drone.copyLineDown', run: () => editor.getAction('editor.action.copyLinesDownAction')?.run() },
+      copyLineUp: { id: 'drone.copyLineUp', run: () => editor.getAction('editor.action.copyLinesUpAction')?.run() },
+      deleteLine: { id: 'drone.deleteLine', run: () => editor.getAction('editor.action.deleteLines')?.run() },
+      toggleComment: { id: 'drone.toggleComment', run: () => editor.getAction('editor.action.commentLine')?.run() },
+      suggestions: { id: 'drone.suggestions', run: () => editor.getAction('editor.action.triggerSuggest')?.run() },
+    };
+    const registrations = Object.entries(keyActions).flatMap(([name, action]) => {
+      const binding = keybinding(settings.shortcuts[name] ?? '');
+      if (binding === undefined) return [];
+      return [editor.addAction({ id: action.id, label: action.id, keybindings: [binding], run: action.run })];
+    });
+    return () => registrations.forEach(registration => registration.dispose());
+  }, [JSON.stringify(settings.shortcuts)]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    decorationIds.current = editor.deltaDecorations(decorationIds.current, marks.map(mark => ({
+      range: new monaco.Range(
+        model.getPositionAt(mark.start).lineNumber,
+        model.getPositionAt(mark.start).column,
+        model.getPositionAt(mark.end).lineNumber,
+        model.getPositionAt(mark.end).column,
+      ),
+      options: { className: 'drone-search-match' },
+    })));
+  }, [marks]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model || !reveal) return;
+    const start = model.getPositionAt(reveal.start);
+    const end = model.getPositionAt(reveal.end);
+    editor.setSelection(new monaco.Selection(start.lineNumber, start.column, end.lineNumber, end.column));
+    editor.revealPositionInCenter(start);
+    if (reveal.focus) editor.focus();
+  }, [reveal?.nonce, reveal?.focus]);
+
+  useEffect(() => () => {
+    editorRef.current?.dispose();
+    if (window.__droneStudioMonaco) delete window.__droneStudioMonaco;
+  }, []);
+
+  const theme = monacoTheme(settings);
+  useEffect(() => {
+    const custom = settings.customThemes.find(item => item.id === settings.theme);
+    if (custom) monaco.editor.defineTheme('drone-custom', {
+      base: 'vs-dark', inherit: true, rules: [], colors: {
+        'editor.background': custom.background,
+        'editor.foreground': custom.foreground,
+        'editorLineNumber.foreground': `${custom.foreground}88`,
+        'editorCursor.foreground': custom.accent,
+        'editor.selectionBackground': `${custom.accent}55`,
+        'editor.lineHighlightBackground': `${custom.surface}99`,
+      },
+    });
+    monaco.editor.setTheme(theme);
+  }, [theme, settings.customThemes, settings.theme]);
+
+  return <div className="h-full min-h-0 w-full overflow-hidden" aria-label="ตัวแก้ไข C++ Drone Studio">
+    <Editor
+      height="100%"
+      language="cpp"
+      theme={theme}
+      value={value}
+      onChange={next => onChange(next ?? '')}
+      onMount={onMount}
+      loading={<div className="grid h-full place-items-center font-mono text-xs text-muted-foreground">กำลังเปิดตัวแก้ไข C++…</div>}
+      options={{
+        automaticLayout: true,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        fontSize: settings.fontSize,
+        lineHeight: Math.round(settings.fontSize * 1.65),
+        tabSize: settings.tabSize,
+        insertSpaces: true,
+        autoIndent: settings.autoIndent ? 'advanced' : 'none',
+        wordWrap: settings.wordWrap ? 'on' : 'off',
+        minimap: { enabled: settings.minimap, scale: 1 },
+        scrollBeyondLastLine: false,
+        smoothScrolling: true,
+        cursorSmoothCaretAnimation: 'on',
+        multiCursorModifier: 'alt',
+        suggestOnTriggerCharacters: true,
+        quickSuggestions: { other: true, comments: false, strings: false },
+        snippetSuggestions: 'top',
+        tabCompletion: 'on',
+        inlineSuggest: { enabled: false },
+        padding: { top: 12, bottom: 14 },
+        renderLineHighlight: 'gutter',
+        bracketPairColorization: { enabled: true },
+        guides: { bracketPairs: true, indentation: true },
+      }}
+    />
+  </div>;
+}

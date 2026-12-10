@@ -12,6 +12,18 @@
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-10
+
+### เพิ่ม
+- ย้าย Desktop Studio มาใช้ Tauri/Rust อย่างเดียว และเพิ่มแถบเมนู File / Edit / View กับแถบแจ้งอัปเดตด้านบน
+- เพิ่มหน้า Settings สำหรับธีม Dark/Light/ธีมสีที่สร้างเอง คีย์ลัด และค่าตัวแก้โค้ด
+- ใช้ Monaco Editor เฉพาะใน Desktop พร้อม C++ highlighting, multi-cursor, Ctrl+D, Alt+คลิก และคำแนะนำโค้ดที่ทำงานในเครื่อง
+- เก็บโปรเจกต์ที่เปิดล่าสุดและ draft ของแต่ละโปรไฟล์ใน app data ให้กลับมาใช้ต่อได้ แม้ local web server เปลี่ยนพอร์ต
+
+### เปลี่ยน
+- เอา Electron runtime, ตัวติดตั้ง Electron และ release jobs ของ Electron ออก
+- ผู้ใช้ Electron ต้องติดตั้ง Tauri รุ่นนี้ด้วยตนเองหนึ่งครั้ง · ไฟล์ `.droneproj` เดิมเปิดต่อได้
+
 ## [1.13.7] - 2026-12-10
 
 ### แก้
@@ -746,7 +758,8 @@
 - ฐานข้อมูล Neon (Prisma), ระบบสมาชิก Better Auth, ที่เก็บรูป Cloudflare R2
 - สนามจำลอง 3 มิติ 10×10 เมตรตามกติกาปี ๒๕๖๙ และตัวจำลองการบิน
 
-[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.7...HEAD
+[Unreleased]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.7...v1.14.0
 [1.13.7]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.6...v1.13.7
 [1.13.6]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.5...v1.13.6
 [1.13.5]: https://github.com/siraxuth/Drone-Lukhamhan/compare/v1.13.4...v1.13.5

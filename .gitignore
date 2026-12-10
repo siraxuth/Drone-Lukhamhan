@@ -38,7 +38,7 @@ video/out/
 # Local Studio firmware maintenance sources
 /firmware/studio/
 
-# Electron installers
+# Desktop installers and generated runtime assets
 /release/
 .desktop-resources/
 .desktop-cache/
@@ -47,4 +47,4 @@ video/out/
 /src-tauri/gen/schemas/
 
 # Flight controller images from the drone vendor: never commit
-electron/fc/*.bin
+desktop/fc/*.bin

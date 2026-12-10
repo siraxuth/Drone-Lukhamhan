@@ -50,6 +50,7 @@ type NativePortInfo = { path: string; vendorId?: string; productId?: string; man
 export type DesktopUpdateState = { status: string; version?: string; percentage?: number; message?: string };
 type NativeSerialBridge = {
   isDesktop: true;
+  restoreStorage(): Promise<void>;
   listPorts(): Promise<NativePortInfo[]>;
   openPort(path: string, baudRate: number, parity?: 'none' | 'even'): Promise<string>;
   writePort(id: string, data: number[]): Promise<void>;

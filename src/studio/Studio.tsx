@@ -1,9 +1,12 @@
 'use client';
 
-import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { CodeEditor } from '@/components/CodeEditor';
+import { DesktopSettingsDialog } from './DesktopSettingsDialog';
+import { applyDesktopTheme, defaultSettings, readDesktopSettings, SETTINGS_KEY, type DesktopSettings } from './desktop-settings';
 import './tauri-bridge';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -31,6 +34,7 @@ import { createStudioProject, downloadStudioProject, parseStudioProject, studioP
 
 const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 text-base text-foreground';
 const panel = 'min-w-0 squircle-panel border border-line bg-surface';
+const DesktopCodeEditor = dynamic(() => import('./DesktopCodeEditor').then(module => module.DesktopCodeEditor), { ssr: false, loading: () => <div className="grid h-full place-items-center font-mono text-xs text-muted-foreground">กำลังเปิดตัวแก้ไข C++…</div> });
 const simScene: SceneSpec = { pattern: 'blank', objects: [], visits: {} };
 const simFlightConfig = { ...buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] }), style: 'any' as const };
 const simEvent = currentSeason.events.find(event => event.id === 'mission')!;
@@ -67,7 +71,19 @@ const modelFields: Record<keyof ModelConfig, { label: string; help: string }> = 
   responseMs: { label: 'เวลาตอบสนอง (ms)', help: 'เวลาหน่วงก่อนการเคลื่อนที่ในแบบจำลอง · ประเมินจากเวลาระหว่างส่งคำสั่งกับเริ่มเคลื่อนที่จริง' },
 };
 type Artifact = { job: string; hex: string; logs?: string[] };
+type StudioEditorHandle = { value(): string; caret(): number; selection(): { start: number; end: number }; focus(): void; undo(): void; redo(): void };
 const emptyMission = { key: 1, doubleTap: false, steps: [] };
+
+function matchesShortcut(event: KeyboardEvent, shortcut: string) {
+  const parts = shortcut.split('+').map(part => part.trim());
+  const key = parts.at(-1)?.replace('↑', 'ArrowUp').replace('↓', 'ArrowDown').toLowerCase();
+  const wantsCtrl = parts.slice(0, -1).some(part => part === 'Ctrl' || part === 'Cmd');
+  const wantsShift = parts.includes('Shift');
+  const wantsAlt = parts.some(part => part === 'Alt' || part === 'Option');
+  if ((event.ctrlKey || event.metaKey) !== wantsCtrl || event.shiftKey !== wantsShift || event.altKey !== wantsAlt) return false;
+  const actual = event.key.toLowerCase();
+  return key === actual || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash');
+}
 
 const editorCommands: Cmd[] = [...[...commands.values()].map(entry => ({
   name: entry.name,
@@ -115,7 +131,7 @@ function memberSuggestions(owner: 'pArduino' | 'bare'): Cmd[] {
     return [{ ...command, name: method, owner, insert: `${prefix}${method}(${args});`, sig }];
   });
 }
-const allEditorCommands: Cmd[] = [...editorCommands, ...memberSuggestions('pArduino'), ...memberSuggestions('bare')]
+export const allEditorCommands: Cmd[] = [...editorCommands, ...memberSuggestions('pArduino'), ...memberSuggestions('bare')]
   .filter(command => !retiredCommands[command.name]);
 allEditorCommands.push(
   { name: 'begin', owner: 'pArduino', insert: 'pArduino->begin();', sig: 'pArduino->begin()', desc: 'เริ่มต้นการเชื่อมต่อกับบอร์ด', group: 'เริ่มและจบการบิน' },
@@ -149,20 +165,27 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
   const [editing, setEditing] = useState<'add' | 'rename' | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(catalogKey) ?? 'null');
-      const entries = Array.isArray(saved?.profiles) && saved.profiles.filter((entry: unknown): entry is Profile => {
-        if (!entry || typeof entry !== 'object') return false;
-        const candidate = entry as Profile;
-        return typeof candidate.id === 'string' && /^[\w-]+$/.test(candidate.id) && typeof candidate.title === 'string' && !!candidate.title.trim();
-      });
-      if (entries && entries.length) {
-        setProfiles(entries);
-        setProfileId(entries.some((entry: Profile) => entry.id === saved.active) ? saved.active : entries[0].id);
-      }
-    } catch { /* A missing profile index recovers the previous single-profile draft. */ }
-    setLoaded(true);
-  }, [catalogKey]);
+    let active = true;
+    const loadProfiles = async () => {
+      if (desktop) await window.droneStudioDesktop?.restoreStorage().catch(() => {});
+      if (!active) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(catalogKey) ?? 'null');
+        const entries = Array.isArray(saved?.profiles) && saved.profiles.filter((entry: unknown): entry is Profile => {
+          if (!entry || typeof entry !== 'object') return false;
+          const candidate = entry as Profile;
+          return typeof candidate.id === 'string' && /^[\w-]+$/.test(candidate.id) && typeof candidate.title === 'string' && !!candidate.title.trim();
+        });
+        if (entries && entries.length) {
+          setProfiles(entries);
+          setProfileId(entries.some((entry: Profile) => entry.id === saved.active) ? saved.active : entries[0].id);
+        }
+      } catch { /* A missing profile index recovers the previous single-profile draft. */ }
+      setLoaded(true);
+    };
+    void loadProfiles();
+    return () => { active = false; };
+  }, [catalogKey, desktop]);
 
   useEffect(() => {
     if (loaded) {
@@ -240,6 +263,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const [updateState, setUpdateState] = useState<DesktopUpdateState>({ status: 'idle' });
+  const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(defaultSettings);
+  const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'' | 'flash'>('');
   const [firmwareOpen, setFirmwareOpen] = useState(false);
@@ -261,10 +287,36 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const storage = profileId === 'default' ? storageNamespace(user) : `${storageNamespace(user)}:profile:${profileId}`;
 
   useEffect(() => {
+    if (!desktopMode) return;
+    let active = true;
+    void (async () => {
+      await window.droneStudioDesktop?.restoreStorage().catch(() => {});
+      if (!active) return;
+      const settings = readDesktopSettings(localStorage.getItem(SETTINGS_KEY));
+      setDesktopSettings(settings);
+      applyDesktopTheme(settings);
+      setDesktopSettingsLoaded(true);
+    })();
+    return () => { active = false; };
+  }, [desktopMode]);
+
+  useEffect(() => {
+    if (!desktopMode || !desktopSettingsLoaded) return;
+    applyDesktopTheme(desktopSettings);
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(desktopSettings)); }
+    catch { setNotice('บันทึกการตั้งค่า Desktop ไม่สำเร็จ · ตรวจพื้นที่จัดเก็บ'); }
+  }, [desktopMode, desktopSettingsLoaded, desktopSettings]);
+
+  useEffect(() => {
     const bridge = window.droneStudioDesktop;
     if (!bridge) return;
-    void bridge.getUpdateState().then(setUpdateState).catch(() => {});
-    return bridge.onUpdateState(setUpdateState);
+    const applyState = (state: DesktopUpdateState) => {
+      if (state.status === 'available' && localStorage.getItem('drone-studio:update-dismissed') === state.version) {
+        setUpdateState({ status: 'current', version: state.version });
+      } else setUpdateState(state);
+    };
+    void bridge.getUpdateState().then(applyState).catch(() => {});
+    return bridge.onUpdateState(applyState);
   }, []);
 
   const updateDesktopApp = async () => {
@@ -291,13 +343,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               : updateState.status === 'error' ? 'ลองตรวจสอบอัปเดตอีกครั้ง' : 'ตรวจสอบอัปเดต';
 
   useEffect(() => {
-    try { setBlockLanguage(localStorage.getItem('drone-studio-block-language') === 'en' ? 'en' : 'th'); }
+    try { setBlockLanguage((localStorage.getItem('drone-studio:block-language') ?? localStorage.getItem('drone-studio-block-language')) === 'en' ? 'en' : 'th'); }
     catch { /* Keep Thai if browser storage is unavailable. */ }
   }, []);
 
   const changeBlockLanguage = (language: StudioLanguage) => {
     setBlockLanguage(language);
-    try { localStorage.setItem('drone-studio-block-language', language); }
+    try { localStorage.setItem('drone-studio:block-language', language); }
     catch { /* Keep the selection for this open Studio session. */ }
   };
 
@@ -516,31 +568,49 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [search, setSearch] = useState<SearchRequest | null>(null);
   const [marks, setMarks] = useState<{ start: number; end: number }[]>([]);
   const [reveal, setReveal] = useState<{ start: number; end: number; nonce: number; focus: boolean } | null>(null);
+  const desktopEditorHandle = () => (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
   const editorElement = () => document.querySelector<HTMLTextAreaElement>('[data-sim-editor] textarea');
+  const editorValue = () => desktopMode ? desktopEditorHandle()?.value() ?? visibleCode : editorElement()?.value ?? visibleCode;
+  const editorCaret = () => desktopMode ? desktopEditorHandle()?.caret() ?? 0 : editorElement()?.selectionStart ?? 0;
+  const focusEditor = () => desktopMode ? desktopEditorHandle()?.focus() : editorElement()?.focus();
   const openSearch = useCallback((scope: SearchRequest['scope'] | undefined, replace = false) => {
+    const handle = (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
     const area = document.querySelector<HTMLTextAreaElement>('[data-sim-editor] textarea');
-    const selected = area?.value.slice(area.selectionStart, area.selectionEnd) ?? '';
+    const selection = handle?.selection();
+    const value = handle?.value() ?? area?.value ?? '';
+    const selected = value.slice(selection?.start ?? area?.selectionStart ?? 0, selection?.end ?? area?.selectionEnd ?? 0);
     setSearch(previous => ({ scope: scope ?? previous?.scope ?? 'file', replace, seed: selected.includes('\n') ? '' : selected, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
   const showMatch = useCallback((file: string, start: number, end: number, focus: boolean) => {
     setStudioCodeFile(file);
     setReveal(previous => ({ start, end, focus, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
-  const closeSearch = () => { setSearch(null); setMarks([]); setReveal(null); requestAnimationFrame(() => editorElement()?.focus()); };
+  const closeSearch = () => { setSearch(null); setMarks([]); setReveal(null); requestAnimationFrame(focusEditor); };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // event.code is the physical key, so the shortcuts also work on a Thai keyboard layout.
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (desktopMode && matchesShortcut(event, desktopSettings.shortcuts.save)) {
+        event.preventDefault();
+        void saveProjectFile();
+        return;
+      }
+      if (desktopMode && matchesShortcut(event, desktopSettings.shortcuts.openSettings ?? 'Ctrl+,')) {
+        event.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      const find = desktopMode ? matchesShortcut(event, desktopSettings.shortcuts.find) : (event.ctrlKey || event.metaKey) && event.code === 'KeyF' && !event.altKey && !event.shiftKey;
+      if (!find && !(event.ctrlKey || event.metaKey) ) return;
       const everywhere = event.code === 'KeyF' && event.shiftKey;
-      const inFile = mode === 'cpp' && !event.shiftKey && (event.code === 'KeyF' || event.code === 'KeyH');
+      const inFile = mode === 'cpp' && (find || (!desktopMode && !event.shiftKey && event.code === 'KeyH'));
       if (!everywhere && !inFile) return;
       event.preventDefault();
       if (everywhere) setMode('cpp');
-      openSearch(everywhere ? 'project' : event.code === 'KeyH' ? undefined : 'file', event.code === 'KeyH');
+      openSearch(everywhere ? 'project' : !desktopMode && event.code === 'KeyH' ? undefined : 'file', !desktopMode && event.code === 'KeyH');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, openSearch]);
+  }, [mode, openSearch, desktopMode, desktopSettings.shortcuts, saveProjectFile]);
 
   function updateSteps(steps: Step[]) {
     const missions = parsed.missions.some(item => item.key === mission.key && item.doubleTap === mission.doubleTap)
@@ -589,14 +659,18 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       setMode('cpp');
     } else if (mode === 'cpp') {
       const editor = editorElement();
-      if (!editor) return;
+      const handle = desktopEditorHandle();
+      if (desktopMode ? !handle : !editor) return;
       const snippet = printStep(step);
-      const start = editor.selectionStart;
-      const next = editor.value.slice(0, start) + snippet + editor.value.slice(editor.selectionEnd);
+      const selection = handle?.selection();
+      const start = selection?.start ?? editor?.selectionStart ?? 0;
+      const selectedEnd = selection?.end ?? editor?.selectionEnd ?? start;
+      const current = handle?.value() ?? editor?.value ?? editorValue();
+      const next = current.slice(0, start) + snippet + current.slice(selectedEnd);
       if (studioCodeFile === 'Main.ino') edit(next);
       else editFirmwareFile(studioCodeFile, next);
-      const end = start + snippet.length;
-      showMatch(studioCodeFile, end, end, true);
+      const caretOffset = start + snippet.length;
+      showMatch(studioCodeFile, caretOffset, caretOffset, true);
     } else return;
     setToolOpen(false);
   }
@@ -830,18 +904,25 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     </div>}
     {search && <CodeSearch request={search} activeFile={studioCodeFile}
       files={studioFiles.map(name => ({ name, text: name === 'Main.ino' ? source : firmwareSource?.[name] ?? '' }))}
-      caret={() => editorElement()?.selectionStart ?? 0} onScope={scope => openSearch(scope)} onReveal={showMatch}
+      caret={editorCaret} onScope={scope => openSearch(scope)} onReveal={showMatch}
       onReplace={replaceInFiles} onMarks={setMarks} onClose={closeSearch} />}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
-      <CodeEditor id={studioCodeFile === 'Main.ino' ? 'studio-cpp' : `studio-${studioCodeFile}`} label={`แก้ไข ${studioCodeFile}`} value={visibleCode}
+      {desktopMode ? <DesktopCodeEditor value={visibleCode}
+        onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)}
+        commands={codeSuggestions} settings={desktopSettings} reveal={reveal} marks={search ? marks : undefined}
+        describe={offset => {
+          const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
+          const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
+          return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
+        }} /> : <CodeEditor id={studioCodeFile === 'Main.ino' ? 'studio-cpp' : `studio-${studioCodeFile}`} label={`แก้ไข ${studioCodeFile}`} value={visibleCode}
         onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)} fill large language="cpp"
         maxLength={studioCodeFile === 'Main.ino' ? maxSourceLength : 256_000} member="drone" commands={codeSuggestions} showQuick={false} marks={search ? marks : undefined} reveal={reveal}
         describe={offset => {
           const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
           const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
           return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
-        }} />
-      <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · พิมพ์ drone. หรือ pArduino-&gt; แล้วกด Tab รับคำแนะนำ · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>
+        }} />}
+      {desktopMode && <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · คำแนะนำทำงานในเครื่อง · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>}
     </div>
   </div>;
 
@@ -854,8 +935,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       }} />
       <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {desktopMode && <div className="mr-1 flex items-center gap-2 border-r border-line pr-3"><img src="/icon.png" alt="" className="size-6 rounded-md" /><span className="hidden font-semibold sm:inline">Drone Studio</span></div>}
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}><FolderOpen aria-hidden /> ไฟล์</DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button size="sm" variant={desktopMode ? 'ghost' : 'outline'} disabled={!!busy} />}>{!desktopMode && <FolderOpen aria-hidden />}{desktopMode ? 'File' : 'ไฟล์'}</DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-56">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>โปรเจกต์ · {studioProjectExtension}</DropdownMenuLabel>
@@ -873,8 +955,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </DropdownMenuContent>
           </DropdownMenu>
           {desktopMode && <>
-            <Link href="/simulator" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm hover:bg-surface-2"><Gamepad2 className="size-4" aria-hidden /> Simulator</Link>
-            <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm hover:bg-surface-2"><BookOpen className="size-4" aria-hidden /> คู่มือ</Link>
+            <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>Edit</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-52">
+              <DropdownMenuItem onClick={() => desktopEditorHandle()?.undo()}><Undo2 aria-hidden /> Undo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Z</span></DropdownMenuItem>
+              <DropdownMenuItem onClick={() => desktopEditorHandle()?.redo()}><Redo2 aria-hidden /> Redo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Y</span></DropdownMenuItem>
+              <DropdownMenuSeparator /><DropdownMenuItem onClick={() => openSearch('file')}><Search aria-hidden /> ค้นหาในไฟล์ <span className="ml-auto text-xs text-muted-foreground">{desktopSettings.shortcuts.find}</span></DropdownMenuItem>
+            </DropdownMenuContent></DropdownMenu>
+            <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>View</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-56">
+              <DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => { window.location.assign('/studio'); }}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => { window.location.assign('/simulator'); }}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => { window.location.assign('/docs'); }}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
+              <DropdownMenuSeparator /><DropdownMenuItem disabled={['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}><RefreshCw aria-hidden /> ตรวจสอบอัปเดต</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem>
+            </DropdownMenuContent></DropdownMenu>
+            <div className="ml-2 hidden max-w-56 items-center gap-2 rounded-t-lg border border-b-0 border-line bg-surface px-3 py-2 text-xs sm:flex"><FileCode2 className="size-4 text-primary" aria-hidden /><span className="max-w-36 truncate">{projectName || projectTitle || 'Untitled'}</span><span className="text-muted-foreground">· autosaved</span></div>
           </>}
           {!desktopMode && <>
             <Button size="sm" variant="ghost" onClick={() => {
@@ -891,15 +981,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {desktopMode && <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่าแอป" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>}
           <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
           <Button size="sm" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} onClick={() => { setTab('config'); setToolOpen(true); }}>Config</Button>
-          <DropdownMenu>
+          {!desktopMode && <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? 'อัปเดตแอป' : 'ดาวน์โหลดแอป'}</DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{desktopMode ? 'อัปเดตแอปเมื่อเชื่อมต่ออินเทอร์เน็ต' : 'แอปเดสก์ท็อป'}</DropdownMenuLabel>
               </DropdownMenuGroup>
-              <DropdownMenuItem disabled={desktopMode && ['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? updateActionLabel : <>Linux · ติดตั้งด้วย app install <span className="ml-auto text-xs text-muted-foreground">.tar.xz</span></>}</DropdownMenuItem>
+              <DropdownMenuItem disabled={desktopMode && ['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? updateActionLabel : <>Linux · AppImage <span className="ml-auto text-xs text-muted-foreground">.AppImage</span></>}</DropdownMenuItem>
               {desktopMode && updateState.status === 'error' && updateState.message && <p className="max-w-64 px-2 py-1 text-xs text-destructive">{updateState.message}</p>}
               {!desktopMode && <>
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=windows')}><Download aria-hidden /> Windows x64 · ตัวติดตั้ง <span className="ml-auto text-xs text-muted-foreground">.exe</span></DropdownMenuItem>
@@ -907,9 +998,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-x64')}><Download aria-hidden /> macOS · Intel <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
               </>}
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu>}
         </div>
       </header>
+      {desktopMode && ['available', 'downloading', 'downloaded', 'installing'].includes(updateState.status) && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-emerald-400/25 bg-emerald-500/10 px-4 py-2 text-sm">
+        <span className="inline-flex items-center gap-2"><RefreshCw className={`size-4 ${updateState.status === 'downloading' ? 'animate-spin' : ''}`} aria-hidden />{updateState.status === 'available' ? `มี Drone Studio เวอร์ชัน ${updateState.version ?? 'ใหม่'} พร้อมอัปเดต` : updateState.status === 'downloading' ? `กำลังดาวน์โหลดอัปเดต ${updateState.percentage ?? 0}%` : updateState.status === 'downloaded' ? 'ดาวน์โหลดอัปเดตแล้ว พร้อมติดตั้ง' : 'กำลังติดตั้งอัปเดต…'}</span>
+        <div className="flex items-center gap-2">{['available', 'downloaded'].includes(updateState.status) && <Button size="sm" onClick={() => void updateDesktopApp()}>{updateState.status === 'available' ? 'อัปเดตตอนนี้' : 'ติดตั้งและเปิดใหม่'}</Button>}{updateState.status === 'available' && <Button size="icon-sm" variant="ghost" aria-label="ซ่อนการแจ้งเตือนอัปเดต" onClick={() => { localStorage.setItem('drone-studio:update-dismissed', updateState.version ?? ''); setUpdateState({ status: 'current', version: updateState.version }); }}><X aria-hidden /></Button>}</div>
+      </div>}
+      {desktopMode && updateState.status === 'error' && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm"><span>ตรวจอัปเดตไม่ได้ · {updateState.message ?? 'ลองใหม่เมื่อต่ออินเทอร์เน็ต'}</span><Button size="sm" variant="outline" onClick={() => void updateDesktopApp()}>ลองอีกครั้ง</Button></div>}
+      {desktopMode && <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} />}
       {!simShown && notice && <p role="status" className="shrink-0 border-b border-line bg-surface px-4 py-1.5 text-xs">{notice}</p>}
 
       <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>

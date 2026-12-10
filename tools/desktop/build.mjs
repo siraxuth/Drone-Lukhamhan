@@ -38,14 +38,13 @@ try {
 mkdirSync(`${standalone}/.next/static`, { recursive: true });
 cpSync('public', `${standalone}/public`, { recursive: true, force: true });
 cpSync('.next/static', `${standalone}/.next/static`, { recursive: true, force: true });
-// The website download API may trace local installer files; never nest old AppImages
-// and their archives inside the next desktop build.
+// Keep previously built installers out of the standalone app's traced files.
 rmSync(`${standalone}/release`, { recursive: true, force: true });
 mkdirSync('.desktop-resources/firmware', { recursive: true });
 cpSync('firmware/studio.avr.aes', '.desktop-resources/firmware/studio.avr.aes', { force: true });
 mkdirSync('.desktop-resources/fc', { recursive: true });
 for (const file of ['studio.enc', 'fcflash', 'lowalt']) {
-  cpSync(join('electron/fc', file), join('.desktop-resources/fc', file), { force: true });
+  cpSync(join('desktop/fc', file), join('.desktop-resources/fc', file), { force: true });
 }
 cpSync('src/app/icon.png', '.desktop-resources/icon.png', { force: true });
 const nodeRuntime = spawnSync('node', ['-p', 'process.execPath'], { encoding: 'utf8' });

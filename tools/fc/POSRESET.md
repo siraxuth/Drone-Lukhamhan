@@ -27,6 +27,6 @@ clang --target=arm-linux-musleabi -marm -Os -Wall -Wextra -Werror \
   tools/fc/posreset.c -o posreset
 ```
 
-The sealed image is packaged as `electron/fc/studio.enc`. Its rootfs SHA-256 is
-recognized by both the Electron and Tauri FC managers. Keep the matching
+The sealed image is packaged as `desktop/fc/studio.enc`. Its rootfs SHA-256 is
+recognized by the Tauri FC manager. Keep the matching
 factory `mtd2` backup available to the app so it can restore the original image.

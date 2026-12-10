@@ -345,6 +345,51 @@ html { min-width: 320px; scroll-behavior: smooth; }
 body { margin: 0; background: var(--canvas); color: var(--foreground); }
 ::selection { background: var(--line); color: var(--foreground); }
 body { line-height: 1.7; }
+
+/* App-only theme tokens: the public website keeps its existing next-themes behavior. */
+html[data-desktop-theme="dark"] {
+	color-scheme: dark;
+	--canvas: #202124;
+	--surface: #292a2d;
+	--surface-2: #303134;
+	--line: #44464a;
+	--foreground: #e8eaed;
+	--muted-foreground: #a8abb0;
+	--emphasis: #d9e4ff;
+	--emphasis-foreground: #18243c;
+	--primary: #b9ccff;
+	--primary-foreground: #17213a;
+	--ring: #91adff;
+}
+html[data-desktop-theme="light"] {
+	color-scheme: light;
+	--canvas: #f4f5f7;
+	--surface: #ffffff;
+	--surface-2: #e9ebef;
+	--line: #d4d7dd;
+	--foreground: #1d222b;
+	--muted-foreground: #626a76;
+	--emphasis: #253b63;
+	--emphasis-foreground: #ffffff;
+	--primary: #31589c;
+	--primary-foreground: #ffffff;
+	--ring: #5b7cba;
+}
+html[data-desktop-theme="custom"] {
+	color-scheme: dark;
+	--canvas: var(--desktop-canvas);
+	--surface: var(--desktop-surface);
+	--surface-2: color-mix(in srgb, var(--desktop-surface) 76%, var(--desktop-foreground));
+	--line: color-mix(in srgb, var(--desktop-foreground) 20%, var(--desktop-canvas));
+	--foreground: var(--desktop-foreground);
+	--muted-foreground: color-mix(in srgb, var(--desktop-foreground) 68%, var(--desktop-canvas));
+	--emphasis: var(--desktop-accent);
+	--emphasis-foreground: var(--desktop-canvas);
+	--primary: var(--desktop-accent);
+	--primary-foreground: var(--desktop-canvas);
+	--ring: var(--desktop-accent);
+}
+.drone-search-match { background: color-mix(in srgb, #f5c451 26%, transparent); border-bottom: 1px solid #f5c451; }
 .parts-workbench { background: radial-gradient(120% 90% at 50% 42%, color-mix(in oklab, var(--parts-workbench) 88%, white), var(--parts-workbench) 70%); }
 @layer base { a { color: inherit; text-decoration: none; } }
 button, a { -webkit-tap-highlight-color: transparent; }

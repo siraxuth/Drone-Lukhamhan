@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 
-const { createFc, sealImage, openImage } = createRequire(import.meta.url)('../electron/fc.cjs');
+const { createFc, sealImage, openImage } = createRequire(import.meta.url)('../tools/fc/package.cjs');
 // Stand-ins: the real images are the vendor's and are not in the repository.
 const images = { stock: Buffer.alloc(4096, 1), studio: Buffer.alloc(4096, 2) };
 const image = (name: 'stock' | 'studio') => images[name];

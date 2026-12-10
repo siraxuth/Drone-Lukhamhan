@@ -2,7 +2,7 @@
  * usage: fcflash NEXT_IMAGE [write]
  * Without "write" it only counts the sectors that would change. The host identifies mtd2 beforehand.
  * Build: clang --target=arm-linux-musleabi -marm -Os -Wall -Wextra -Werror -ffreestanding \
- *   -fno-stack-protector -nostdlib -static -fuse-ld=lld tools/fc/fcflash.c -o electron/fc/fcflash
+ *   -fno-stack-protector -nostdlib -static -fuse-ld=lld tools/fc/fcflash.c -o desktop/fc/fcflash
  */
 typedef unsigned char Byte;
 typedef unsigned U32;

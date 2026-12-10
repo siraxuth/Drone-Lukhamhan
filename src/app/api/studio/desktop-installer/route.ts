@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const installerName = 'drone-studio.tar.xz';
+const installerName = 'drone-studio-tauri-linux-x86_64.AppImage';
 const releaseBase = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download';
 const installers = {
   windows: { filename: 'Lukhamhan-Drone-Studio-Windows-x64.exe', env: 'DRONE_STUDIO_WINDOWS_INSTALLER_URL' },
@@ -39,7 +39,7 @@ async function installerResponse(request: Request, includeBody: boolean) {
   }
 
   const baseHeaders = {
-    'Content-Type': 'application/x-xz',
+    'Content-Type': 'application/octet-stream',
     'Content-Disposition': `attachment; filename="${installerName}"`,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'public, max-age=3600',

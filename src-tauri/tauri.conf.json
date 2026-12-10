@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lukhamhan Drone Studio",
-  "version": "1.13.7",
+  "version": "1.14.0",
   "identifier": "org.lukhamhan.drone-studio.rust",
   "build": {
     "devUrl": "http://127.0.0.1:3100/studio",
@@ -26,7 +26,7 @@
       "../.tauri-resources/node/": "node/",
       "../.desktop-resources/arduino/": "drone-studio-resources/arduino/",
       "../.desktop-resources/firmware/": "drone-studio-resources/firmware/",
-      "../electron/fc/": "drone-studio-resources/fc/",
+      "../desktop/fc/": "drone-studio-resources/fc/",
       "../.desktop-resources/icon.png": "drone-studio-resources/icon.png"
     },
     "category": "Education",
