@@ -95,7 +95,7 @@ export function WorkspaceLanguage({
               endLineNumber: d.range.end.line + 1,
               endColumn: d.range.end.character + 1,
               message: d.message,
-              source: 'clangd',
+              source: 'C++',
               severity:
                 d.severity === 1
                   ? monaco.MarkerSeverity.Error

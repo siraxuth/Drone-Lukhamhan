@@ -1,7 +1,7 @@
 import { readFile as readExistingFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, rm, readdir } from 'node:fs/promises';
 import { join, dirname, resolve, relative, isAbsolute } from 'node:path';
@@ -419,6 +419,13 @@ export async function startLanguageService({
   globalThis.process.once('SIGINT', shutdown);
   return { port: http.address().port, shutdown };
 }
+function bwrapWorks() {
+  if (process.env.STUDIO_LSP_SANDBOX === '0') return false;
+  const probe = spawnSync('bwrap', ['--die-with-parent', '--unshare-all', '--ro-bind', '/usr', '/usr', '--ro-bind', '/lib', '/lib', '--ro-bind-try', '/lib64', '/lib64', '--proc', '/proc', '--dev', '/dev', '/usr/bin/true'], { timeout: 5000 });
+  if (probe.status === 0) return true;
+  console.warn('bwrap unavailable here, running clangd inside the container only:', String(probe.stderr || probe.error || '').trim());
+  return false;
+}
 function processEnvPath() {
   return globalThis.process.env.PATH || '/usr/bin:/bin';
 }
@@ -433,7 +440,9 @@ if (
     host: '0.0.0.0',
     port: Number(process.env.PORT || 3101),
     toolchain: process.env.STUDIO_TOOLCHAIN_ROOT || '/opt/arduino',
-    sandbox: true,
+    // Docker/Podman block the namespaces bwrap needs; the read-only, non-root,
+    // memory/pid-limited container is then the sandbox.
+    sandbox: bwrapWorks(),
     maxSessions: Number(process.env.STUDIO_LSP_MAX_SESSIONS || 4),
   });
 }
