@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { Header } from '@/sections/Header';
 import { SimulatorApp } from '@/flight/SimulatorApp';
 import { getScenarios } from '@/lib/scenario-data';
 import { JsonLd } from '@/components/JsonLd';
@@ -26,7 +25,7 @@ export default async function Page() {
   const workspace = readWorkspace(saved?.data);
   return (
     <>
-      {!desktop && <><Header /><JsonLd data={simulatorSchema()} /></>}
+      {!desktop && <JsonLd data={simulatorSchema()} />}
       <Suspense fallback={<div className="p-24 text-center text-muted-foreground">กำลังโหลด…</div>}>
         <SimulatorApp scenarios={scenarios} initialWorkspace={workspace} signedIn={!!session} desktop={desktop} />
       </Suspense>

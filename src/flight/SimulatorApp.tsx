@@ -1,9 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Blocks, BookOpen, Braces, ChevronDown, CircleHelp, CodeXml, Gamepad2, Map, Plus, RotateCcw, Save } from 'lucide-react';
+import { Blocks, BookOpen, Braces, ChevronDown, CircleHelp, CodeXml, Gamepad2, Map, Plus, RotateCcw, Save, Settings2, Undo2, Redo2, FolderOpen, Download, Search } from 'lucide-react';
+import '@/studio/tauri-bridge';
+import { DesktopSettingsDialog } from '@/studio/DesktopSettingsDialog';
+import { useWorkspaceSettings } from '@/studio/useWorkspaceSettings';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -25,6 +30,8 @@ import { BlockProgramEditor } from './BlockProgramEditor';
 import { generateBlockProgram } from './block-program';
 import { parseBlockProgram, type BlockProgram } from './parser';
 import { readWorkspace, WORKSPACE_STORAGE_KEY, type SimulatorWorkspaceData } from './workspace';
+
+const WorkspaceCodeEditor = dynamic(() => import('@/studio/DesktopCodeEditor').then(module => module.DesktopCodeEditor), { ssr: false, loading: () => <div className="grid h-full place-items-center text-sm text-muted-foreground">กำลังเปิด Monaco Editor…</div> });
 
 const LEVEL_TONE: Record<string, string> = { เริ่มต้น: 'bg-surface-2 text-foreground', กลาง: 'bg-brand-blue/10 text-brand-blue', ยาก: 'bg-emphasis text-emphasis-foreground', 'โหดมาก': 'bg-destructive/10 text-destructive' };
 const LEGACY: Record<string, string> = { mission: 'mission-start', aviation: 'aviation-start', innovation: 'innovation-start' };
@@ -292,6 +299,9 @@ const CODE_COURSE: TourStep[] = [
  */
 export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly = false, desktop = false }: { scenarios: ScenarioView[]; initialWorkspace: SimulatorWorkspaceData | null; signedIn: boolean; remoteOnly?: boolean; desktop?: boolean }) {
   const qs = useSearchParams();
+  const [settings, setSettings] = useWorkspaceSettings(desktop);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const codeFileInput = useRef<HTMLInputElement>(null);
   const [radioMode, setRadioMode] = useState(remoteOnly);
   const workspaceKey = remoteOnly ? `${WORKSPACE_STORAGE_KEY}-remote` : WORKSPACE_STORAGE_KEY;
   const lastMissionKey = remoteOnly ? `${LAST_KEY}-remote` : LAST_KEY;
@@ -347,7 +357,12 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const edited = code !== sc.starter;
   const ev = season.events.find((e) => e.id === sc.config.event)!;
   const style: Style = 'any';
-  const commands = useMemo(() => commandsFor('any'), []);
+  const commands = useMemo(() => [
+    ...commandsFor('any').map(command => ({ ...command, owner: 'bare' })),
+    ...commandsFor('drone').filter(command => command.insert.startsWith('drone.')).map(command => ({ ...command, owner: 'drone' })),
+    ...commandsFor('parduino').filter(command => command.insert.startsWith('pArduino->')).map(command => ({ ...command, owner: 'pArduino' })),
+    ...Array.from({ length: 12 }, (_, index) => ({ name: `onKey${index + 1}`, owner: 'drone', insert: `drone.onKey${index + 1}([[fly]]);`, sig: `drone.onKey${index + 1}(handler)`, desc: `ผูก KEY ${index + 1} กับฟังก์ชันภารกิจใน setup()`, group: 'ภารกิจ' as const })),
+  ], []);
   const payload = payloads[sc.slug] ?? EMPTY_PAYLOAD;
   const payloadChannels = countsFor(payload);
   const requestedChannels = countsFor(loadCount);
@@ -447,6 +462,33 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     window.history.replaceState(null, '', u);
   };
   const setCode = (v: string) => setDrafts((d) => ({ ...d, [sc.slug]: v }));
+  const saveAction = useRef(saveNow);
+  saveAction.current = saveNow;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return;
+      const matches = (shortcut: string) => {
+        const parts = shortcut.toLowerCase().split('+');
+        return parts.at(-1) === event.key.toLowerCase()
+          && (event.ctrlKey || event.metaKey) === (parts.includes('ctrl') || parts.includes('cmd'))
+          && event.shiftKey === parts.includes('shift') && event.altKey === parts.includes('alt');
+      };
+      if (matches(settings.shortcuts.openSettings)) { event.preventDefault(); event.stopPropagation(); setSettingsOpen(true); }
+      else if (matches(settings.shortcuts.save)) { event.preventDefault(); event.stopPropagation(); void saveAction.current(); }
+      else if (matches(settings.shortcuts.find)) {
+        event.preventDefault();
+        event.stopPropagation();
+        window.__droneStudioMonaco?.find();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [settings.shortcuts]);
+  const downloadCode = () => {
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${sc.slug}.ino`; anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const useBlockProgram = (targetSlug: string, program: BlockProgram, skipped: number) => {
     setBlockProgram(program);
     setBlockPrograms(current => ({ ...current, [targetSlug]: program }));
@@ -530,24 +572,37 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           
   </>;
   return (
-    <main className={`flex min-h-svh w-full min-w-0 flex-col xl:h-svh xl:overflow-hidden ${desktop ? '' : 'pt-[4.75rem]'}`}>
-      {desktop && <nav aria-label="หน้าในแอป" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
+    <main data-simulator-shell className="fixed inset-0 z-40 flex h-dvh w-full min-w-0 flex-col overflow-hidden bg-canvas">
+      <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} onChange={setSettings} desktopMode={desktop} />
+      <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label="เปิดไฟล์โค้ดใน Simulator" onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { setCode(await file.text()); setEditorMode('cpp'); } }} />
+      <nav aria-label="เมนูพื้นที่ทำงาน" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
+        <span className="mr-2 text-sm font-bold">Drone Simulator</span>
+        <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>ไฟล์</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuGroup>
+          <DropdownMenuLabel>โค้ดภารกิจ</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => codeFileInput.current?.click()}><FolderOpen aria-hidden /> เปิดไฟล์โค้ด…</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void saveNow()}><Save aria-hidden /> บันทึกภารกิจ</DropdownMenuItem>
+          <DropdownMenuItem onClick={downloadCode}><Download aria-hidden /> ดาวน์โหลด C++ (.ino)</DropdownMenuItem>
+        </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
+        <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>แก้ไข</DropdownMenuTrigger><DropdownMenuContent align="start">
+          <DropdownMenuItem onClick={() => window.__droneStudioMonaco?.undo()}><Undo2 aria-hidden /> Undo</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => window.__droneStudioMonaco?.redo()}><Redo2 aria-hidden /> Redo</DropdownMenuItem>
+          <DropdownMenuSeparator /><DropdownMenuItem onClick={() => window.__droneStudioMonaco?.find()}><Search aria-hidden /> ค้นหาในโค้ด</DropdownMenuItem>
+        </DropdownMenuContent></DropdownMenu>
         <Link href="/studio" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><CodeXml className="size-4" aria-hidden /> Studio</Link>
         <span aria-current="page" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl bg-surface-2 px-2.5 text-sm font-semibold"><Gamepad2 className="size-4" aria-hidden /> Simulator</span>
         <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><BookOpen className="size-4" aria-hidden /> คู่มือ</Link>
-      </nav>}
-      <header className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2 sm:flex sm:flex-wrap sm:gap-3 sm:px-6">
+        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ตั้งค่า</Button>
+      </nav>
+      <header className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
         <div className="min-w-0 flex-1"><h1 className="text-base font-extrabold sm:text-2xl">{remoteOnly ? 'สนามรีโมท' : 'สนามฝึกการบินโดรน'}</h1><p className="hidden text-sm text-muted-foreground lg:block">{remoteOnly ? 'บังคับด้วยก้าน สลับมารันโค้ด แล้วกลับไปบังคับได้ระหว่างบิน' : 'วางแผนคำสั่ง ดูเส้นทางจริง แล้วเรียนรู้จากสิ่งที่คลาดเคลื่อน'}</p></div>
         {!remoteOnly && qs.get('lesson') !== '1' && <Button variant="outline" className="min-h-10 px-2 sm:px-4" data-sim-guide aria-label="วิธีใช้"><CircleHelp className="size-4" /><span className="hidden sm:inline">วิธีใช้</span></Button>}
         <Link href={remoteOnly ? '/simulator' : '/simulator/remote'} className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Gamepad2 className="size-4" aria-hidden /> {remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'}</Link>
         {remoteOnly && <Link href="/simulator/rescue" className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Map className="size-4" aria-hidden /> ห้องกู้ภัย 3D</Link>}
-        {!desktop && !remoteOnly && signedIn && <Link href="/studio" className="inline-flex min-h-10 items-center squircle-xl border border-line px-3 text-sm font-semibold hover:bg-surface-2">Drone Studio</Link>}
-        {!desktop && !remoteOnly && <Link href="/battle" className="hidden min-h-10 items-center squircle-xl border border-line px-3 text-sm font-semibold hover:bg-surface-2 sm:inline-flex">Battle</Link>}
         <Button type="button" variant="outline" className="min-h-10 px-2 sm:px-4" disabled={!workspaceReady || saveStatus === 'saving'} onClick={saveNow}><Save className="size-4" />{saveStatus === 'saving' ? 'กำลังเซฟ' : 'เซฟ'}</Button>
         <span role="status" className="col-span-2 min-w-0 text-xs text-muted-foreground sm:order-none sm:w-auto">{saveStatus === 'saving' ? 'กำลังบันทึก…' : saveStatus === 'saved' ? signedIn ? 'บันทึกในบัญชีแล้ว' : 'บันทึกในเครื่องแล้ว' : saveStatus === 'error' ? 'บันทึกไม่สำเร็จ กดเซฟอีกครั้ง' : ''}</span>
-        <Button className="col-start-3 row-start-2 min-h-10 whitespace-nowrap" data-tour="sim-pick" onClick={() => setPanel('pick')}><BookOpen className="size-4" /> เลือกภารกิจ</Button>
+        <Button className="min-h-10 whitespace-nowrap" data-tour="sim-pick" onClick={() => setPanel('pick')}><BookOpen className="size-4" /> เลือกภารกิจ</Button>
       </header>
-      <div className={`grid w-full min-w-0 flex-1 auto-rows-max grid-cols-1 gap-3 p-3 sm:p-4 xl:min-h-0 xl:auto-rows-[minmax(0,1fr)] xl:overflow-hidden ${radioMode ? 'xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2.6fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
+      <div className={`grid w-full min-h-0 min-w-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4 xl:min-h-0 xl:auto-rows-[minmax(0,1fr)] xl:overflow-hidden ${radioMode ? 'xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2.6fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
         <section data-tour="sim-stage" aria-label="สนามจำลอง" className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
           <div className="min-w-0 squircle-2xl border border-line bg-surface">
             <div className="flex min-w-0 items-center gap-2 px-3 py-2">
@@ -565,7 +620,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             </div>
           </div>
           <div data-tour="sim-stage-canvas" className="min-w-0 squircle-3xl border border-line bg-surface p-2 sm:p-3">
-            <FlightRunner event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} blockCommandCounts={blockCommandCounts} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
+            <FlightRunner event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} blockCommandCounts={blockCommandCounts} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen || settingsOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
           </div>
           {sc.config.requiresPayload && <section ref={payloadPanel} className="grid gap-2 squircle-2xl border border-line bg-surface p-3" aria-label="เตรียมโดรน" aria-keyshortcuts="Shift+S">{payloadControls}</section>}
           <Dialog open={payloadDialogOpen} onOpenChange={setPayloadDialogOpen}>
@@ -603,7 +658,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           </section>
         </aside>}
         <aside hidden={radioMode} className={`order-2 ${radioMode ? 'hidden' : 'grid'} min-h-0 min-w-0 content-start gap-2 xl:order-1 xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:pr-1`}>
-          <section className="grid min-h-[28rem] min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden squircle-3xl border border-line bg-surface xl:min-h-0" data-tour="sim-code" aria-label="โค้ดภารกิจ">
+          <section className="grid h-[38rem] min-h-[28rem] min-w-0 xl:h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden squircle-3xl border border-line bg-surface xl:min-h-0" data-tour="sim-code" aria-label="โค้ดภารกิจ">
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
               <div className="min-w-0 flex-1"><h2 className="font-bold">เขียนโค้ดภารกิจ</h2><p className="text-xs text-muted-foreground">{editorMode === 'blocks' ? 'Connect commands below a KEY block, then press that key to test.' : remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
               {!remoteOnly && <Button className="min-h-10" data-sim-course>ฝึกเขียนโค้ด</Button>}
@@ -618,7 +673,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         {edited && <Button variant="outline" onClick={resetCode}><RotateCcw className="size-4" /> คืนโค้ดตั้งต้น</Button>}
             </div>
             {editorMode === 'cpp'
-              ? <div data-sim-editor className="grid min-h-0 min-w-0"><CodeEditor value={code} onChange={setCode} label="โค้ดภารกิจ" fill commands={commands} showQuick={false} /></div>
+              ? <div data-sim-editor className="grid min-h-0 min-w-0"><WorkspaceCodeEditor key={sc.slug} value={code} onChange={setCode} commands={commands} settings={settings} /></div>
               : blockProgram && blockProgramSlug === sc.slug
                 ? <div className={`grid min-h-0 min-w-0 ${blockSkipped > 0 ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
                     {blockSkipped > 0 && <p role="status" className="border-b border-line bg-emphasis px-3 py-2 text-xs text-emphasis-foreground">นำเข้าเป็นบล็อกแล้ว ข้าม {blockSkipped} ส่วนที่ไม่มีบล็อกรองรับ โค้ด C++ ส่วนนั้นไม่ได้อยู่ในโปรแกรมบล็อก</p>}
@@ -636,14 +691,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           </div>
         </div>}
       </div>
-      {!remoteOnly && qs.get('lesson') !== '1' && <Tour id="simulator-guide-v2" steps={SIM_TOUR} autoOpenImmediately trigger="[data-sim-guide]" allowTargetInteraction paused={panel === 'pick' || tuningOpen || payloadDialogOpen} />}
+      {!remoteOnly && qs.get('lesson') !== '1' && <Tour id="simulator-guide-v2" steps={SIM_TOUR} autoOpenImmediately trigger="[data-sim-guide]" allowTargetInteraction paused={panel === 'pick' || tuningOpen || payloadDialogOpen || settingsOpen} />}
       <TuningLab open={tuningOpen} onOpenChange={setTuningOpen} config={config} mission={code}
         onApply={sketch => {
           setEditorMode('cpp');
           setCode(sketch);
           setTuningOpen(false);
         }} />
-      {!remoteOnly && <Tour id="sim-code-course" steps={CODE_COURSE} forceQuery="lesson" autoOpenImmediately startOnFocus="[data-sim-editor] textarea" trigger="[data-sim-course]" allowTargetInteraction paused={tuningOpen || payloadDialogOpen} />}
+      {!remoteOnly && <Tour id="sim-code-course" steps={CODE_COURSE} forceQuery="lesson" autoOpenImmediately startOnFocus="[data-sim-editor] textarea" trigger="[data-sim-course]" allowTargetInteraction paused={tuningOpen || payloadDialogOpen || settingsOpen} />}
       <Dialog open={!!pendingBlockImport} onOpenChange={(open) => { if (!open) setPendingBlockImport(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>

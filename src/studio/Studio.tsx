@@ -5,9 +5,8 @@ import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useR
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CodeEditor } from '@/components/CodeEditor';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
-import { applyDesktopTheme, defaultSettings, readDesktopSettings, SETTINGS_KEY, type DesktopSettings } from './desktop-settings';
+import { useWorkspaceSettings } from './useWorkspaceSettings';
 import './tauri-bridge';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -265,8 +264,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const [updateState, setUpdateState] = useState<DesktopUpdateState>({ status: 'idle' });
-  const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(defaultSettings);
-  const [desktopSettingsLoaded, setDesktopSettingsLoaded] = useState(false);
+  const [desktopSettings, setDesktopSettings] = useWorkspaceSettings(desktopMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recentProjects, setRecentProjects] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
@@ -288,26 +286,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const blockGeneratedSource = useRef<string | null>(null);
   const restoredBlockDraft = useRef(false);
   const storage = profileId === 'default' ? storageNamespace(user) : `${storageNamespace(user)}:profile:${profileId}`;
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      if (desktopMode) await window.droneStudioDesktop?.restoreStorage().catch(() => {});
-      if (!active) return;
-      const settings = readDesktopSettings(localStorage.getItem(SETTINGS_KEY));
-      setDesktopSettings(settings);
-      applyDesktopTheme(settings);
-      setDesktopSettingsLoaded(true);
-    })();
-    return () => { active = false; };
-  }, [desktopMode]);
-
-  useEffect(() => {
-    if (!desktopSettingsLoaded) return;
-    applyDesktopTheme(desktopSettings);
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(desktopSettings)); }
-    catch { setNotice('บันทึกการตั้งค่าไม่สำเร็จ · ตรวจพื้นที่จัดเก็บ'); }
-  }, [desktopSettingsLoaded, desktopSettings]);
 
   useEffect(() => {
     const bridge = window.droneStudioDesktop;
@@ -571,10 +549,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [marks, setMarks] = useState<{ start: number; end: number }[]>([]);
   const [reveal, setReveal] = useState<{ start: number; end: number; nonce: number; focus: boolean } | null>(null);
   const desktopEditorHandle = () => (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
-  const editorElement = () => document.querySelector<HTMLTextAreaElement>('[data-sim-editor] textarea');
-  const editorValue = () => desktopMode ? desktopEditorHandle()?.value() ?? visibleCode : editorElement()?.value ?? visibleCode;
-  const editorCaret = () => desktopMode ? desktopEditorHandle()?.caret() ?? 0 : editorElement()?.selectionStart ?? 0;
-  const focusEditor = () => desktopMode ? desktopEditorHandle()?.focus() : editorElement()?.focus();
+  const editorValue = () => desktopEditorHandle()?.value() ?? visibleCode;
+  const editorCaret = () => desktopEditorHandle()?.caret() ?? 0;
+  const focusEditor = () => desktopEditorHandle()?.focus();
   const openSearch = useCallback((scope: SearchRequest['scope'] | undefined, replace = false) => {
     const handle = (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
     const area = document.querySelector<HTMLTextAreaElement>('[data-sim-editor] textarea');
@@ -593,22 +570,25 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       if (document.querySelector('[role="dialog"]')) return;
       if (matchesShortcut(event, desktopSettings.shortcuts.save)) {
         event.preventDefault();
+        event.stopPropagation();
         void saveProjectFile();
         return;
       }
       if (matchesShortcut(event, desktopSettings.shortcuts.openSettings ?? 'Ctrl+,')) {
         event.preventDefault();
+        event.stopPropagation();
         setSettingsOpen(true);
         return;
       }
       const find = matchesShortcut(event, desktopSettings.shortcuts.find);
       if (!find && !(event.ctrlKey || event.metaKey) ) return;
       const everywhere = event.code === 'KeyF' && event.shiftKey;
-      const inFile = mode === 'cpp' && (find || (!desktopMode && !event.shiftKey && event.code === 'KeyH'));
+      const inFile = mode === 'cpp' && (find || (!event.shiftKey && event.code === 'KeyH'));
       if (!everywhere && !inFile) return;
       event.preventDefault();
+      event.stopPropagation();
       if (everywhere) setMode('cpp');
-      openSearch(everywhere ? 'project' : !desktopMode && event.code === 'KeyH' ? undefined : 'file', !desktopMode && event.code === 'KeyH');
+      openSearch(everywhere ? 'project' : event.code === 'KeyH' ? undefined : 'file', event.code === 'KeyH');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -660,14 +640,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       setStudioCodeFile('Main.ino');
       setMode('cpp');
     } else if (mode === 'cpp') {
-      const editor = editorElement();
       const handle = desktopEditorHandle();
-      if (desktopMode ? !handle : !editor) return;
+      if (!handle) return;
       const snippet = printStep(step);
       const selection = handle?.selection();
-      const start = selection?.start ?? editor?.selectionStart ?? 0;
-      const selectedEnd = selection?.end ?? editor?.selectionEnd ?? start;
-      const current = handle?.value() ?? editor?.value ?? editorValue();
+      const start = selection?.start ?? 0;
+      const selectedEnd = selection?.end ?? start;
+      const current = handle.value();
       const next = current.slice(0, start) + snippet + current.slice(selectedEnd);
       if (studioCodeFile === 'Main.ino') edit(next);
       else editFirmwareFile(studioCodeFile, next);
@@ -925,22 +904,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       caret={editorCaret} onScope={scope => openSearch(scope)} onReveal={showMatch}
       onReplace={replaceInFiles} onMarks={setMarks} onClose={closeSearch} />}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
-      {desktopMode ? <DesktopCodeEditor value={visibleCode}
+      <DesktopCodeEditor value={visibleCode}
         onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)}
         commands={codeSuggestions} settings={desktopSettings} reveal={reveal} marks={search ? marks : undefined}
         describe={offset => {
           const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
           const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
           return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
-        }} /> : <CodeEditor id={studioCodeFile === 'Main.ino' ? 'studio-cpp' : `studio-${studioCodeFile}`} label={`แก้ไข ${studioCodeFile}`} value={visibleCode}
-        onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)} fill large language="cpp"
-        maxLength={studioCodeFile === 'Main.ino' ? maxSourceLength : 256_000} member="drone" commands={codeSuggestions} showQuick={false} marks={search ? marks : undefined} reveal={reveal} fontSize={desktopSettings.fontSize} tabSize={desktopSettings.tabSize} autoIndent={desktopSettings.autoIndent}
-        describe={offset => {
-          const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
-          const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
-          return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
-        }} />}
-      {desktopMode && <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · คำแนะนำทำงานในเครื่อง · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>}
+        }} />
+      <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · คำแนะนำทำงานในเครื่อง · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>
     </div>
   </div>;
 
@@ -982,18 +954,18 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          {desktopMode && <>
+          <>
             <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>Edit</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-52">
               <DropdownMenuItem onClick={() => desktopEditorHandle()?.undo()}><Undo2 aria-hidden /> Undo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Z</span></DropdownMenuItem>
               <DropdownMenuItem onClick={() => desktopEditorHandle()?.redo()}><Redo2 aria-hidden /> Redo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Y</span></DropdownMenuItem>
               <DropdownMenuSeparator /><DropdownMenuItem onClick={() => openSearch('file')}><Search aria-hidden /> ค้นหาในไฟล์ <span className="ml-auto text-xs text-muted-foreground">{desktopSettings.shortcuts.find}</span></DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
             <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>View</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-56">
-              <DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => router.push('/studio')}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/simulator')}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/docs')}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
-              <DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem>
+              <DropdownMenuGroup><DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => router.push('/studio')}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/simulator')}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/docs')}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
+              <DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem></DropdownMenuGroup>
             </DropdownMenuContent></DropdownMenu>
             <div className="ml-2 hidden max-w-56 items-center gap-2 rounded-t-lg border border-b-0 border-line bg-surface px-3 py-2 text-xs sm:flex"><FileCode2 className="size-4 text-primary" aria-hidden /><span className="max-w-36 truncate">{projectName || projectTitle || 'Untitled'}</span><span className="text-muted-foreground">· autosaved</span></div>
-          </>}
+          </>
           {!desktopMode && <>
             <Button size="sm" variant="ghost" onClick={() => {
               if (window.history.length > 1) window.history.back(); else window.location.assign('/');
@@ -1138,7 +1110,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-3 py-1.5 [@media(max-height:820px)]:hidden">
             <span className="text-xs font-semibold text-muted-foreground">{mode === 'blocks' ? 'บล็อกกับ C++ ซิงก์กันอัตโนมัติ · มี setup(), ฟังก์ชัน คำสั่งบิน LED, เซอร์โว if / else และ for · KEY แยกกดครั้งเดียว/สองครั้ง' : 'ทุกปุ่มแสดงพร้อมกัน · ช่อง 1 กดครั้งเดียว · ช่อง 2 กดสองครั้ง'} · บันทึกอัตโนมัติในเครื่อง</span>
           </div>
-          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
+          {mode === 'servo' ? <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><ServoTuner settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
           ) : (
             <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor config={config} onConfigChange={(name, value) => setConfig(current => ({ ...current, [name]: value }))} missions={blockDraft} language={blockLanguage} onLanguageChange={changeBlockLanguage} onChange={next => {

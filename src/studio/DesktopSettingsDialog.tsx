@@ -99,7 +99,8 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, 
             <label className="grid gap-2 text-sm">ขนาดตัวอักษร · {settings.fontSize} px<input type="range" min="11" max="28" value={settings.fontSize} onChange={event => patch({ fontSize: Number(event.target.value) })} /></label>
             <label className="grid gap-2 text-sm">จำนวนช่องว่างเมื่อกด Tab<select className="min-h-11 rounded-xl border border-line bg-canvas px-3" value={settings.tabSize} onChange={event => patch({ tabSize: Number(event.target.value) as 2 | 4 })}><option value={2}>2 ช่อง</option><option value={4}>4 ช่อง</option></select></label>
             {[
-              ...(desktopMode ? [['wordWrap', 'ตัดบรรทัดยาวให้พอดีกับหน้าต่าง'], ['minimap', 'แสดงแผนที่โค้ดด้านขวา'], ['updateChecks', 'ตรวจหาอัปเดตอัตโนมัติเมื่อออนไลน์']] : []),
+              ['wordWrap', 'ตัดบรรทัดยาวให้พอดีกับหน้าต่าง'], ['minimap', 'แสดงแผนที่โค้ดด้านขวา'],
+              ...(desktopMode ? [['updateChecks', 'ตรวจหาอัปเดตอัตโนมัติเมื่อออนไลน์']] : []),
               ['autoIndent', 'จัดย่อหน้าอัตโนมัติ'],
             ].map(([key, label]) => <label key={key} className="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3 text-sm"><span>{label}</span><input type="checkbox" checked={settings[key as keyof DesktopSettings] as boolean} onChange={event => patch({ [key]: event.target.checked } as Partial<DesktopSettings>)} className="size-5 accent-primary" /></label>)}
             <p className="rounded-xl bg-surface-2 p-4 text-sm leading-relaxed text-muted-foreground">Ctrl+D เลือกคำถัดไป · Alt+คลิกเพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+Shift+L เลือกทุกตำแหน่ง · Ctrl+Space เปิดคำแนะนำ</p>
