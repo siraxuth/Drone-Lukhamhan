@@ -996,8 +996,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=linux-tar-gz')}><Download aria-hidden /> Linux · Portable <span className="ml-auto text-xs text-muted-foreground">.tar.gz</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=linux-rpm')}><Download aria-hidden /> Linux · Fedora/openSUSE <span className="ml-auto text-xs text-muted-foreground">.rpm</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=windows')}><Download aria-hidden /> Windows x64 · ตัวติดตั้ง <span className="ml-auto text-xs text-muted-foreground">.exe</span></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-arm64')}><Download aria-hidden /> macOS · Apple Silicon <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-x64')}><Download aria-hidden /> macOS · Intel <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-arm64')}><Download aria-hidden /> macOS · Apple Silicon <span className="ml-auto text-xs text-muted-foreground">.tar.gz</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-x64')}><Download aria-hidden /> macOS · Intel <span className="ml-auto text-xs text-muted-foreground">.tar.gz</span></DropdownMenuItem>
               </>}
             </DropdownMenuContent>
           </DropdownMenu>}

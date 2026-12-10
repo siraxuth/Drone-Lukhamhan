@@ -59,16 +59,16 @@ copyFileSync(`${updater}.sig`, join(output, `${signedName}.sig`));
 if (platform === 'windows' && updater.toLowerCase().endsWith('.exe')) {
   copyFileSync(updater, join(output, 'Lukhamhan-Drone-Studio-Windows-x64.exe'));
 }
+if (platform === 'macos') {
+  const arch = target === 'darwin-aarch64' ? 'arm64' : 'x64';
+  copyFileSync(updater, join(output, `Lukhamhan-Drone-Studio-macOS-${arch}.tar.gz`));
+}
 
 for (const path of files) {
   if (path === updater || path === `${updater}.sig` || path.endsWith('.sig')) continue;
   if (basename(path).includes(`_${version}_`) && /\.(AppImage|deb|rpm|exe|dmg|zip)$/i.test(path)) {
     copyFileSync(path, join(output, basename(path)));
     if (platform === 'windows' && /\.exe$/i.test(path)) copyFileSync(path, join(output, 'Lukhamhan-Drone-Studio-Windows-x64.exe'));
-    if (platform === 'macos' && /\.dmg$/i.test(path)) {
-      const arch = target === 'darwin-aarch64' ? 'arm64' : 'x64';
-      copyFileSync(path, join(output, `Lukhamhan-Drone-Studio-macOS-${arch}.dmg`));
-    }
   }
 }
 console.log(`Prepared ${target} updater and installer files.`);
