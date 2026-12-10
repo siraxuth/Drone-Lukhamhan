@@ -16,14 +16,24 @@ function walk(directory) {
 }
 walk(bundleRoot);
 
-const updaterPattern = platform === 'linux' ? /\.AppImage\.tar\.gz$/i
-  : platform === 'windows' ? /\.(?:nsis\.zip|exe)$/i
-    : /\.app\.tar\.gz$/i;
+const updaterPattern = platform === 'windows' ? /\.(?:nsis\.zip|exe)$/i : /\.app\.tar\.gz$/i;
 const updater = platform === 'windows'
   ? files.find(path => /\.nsis\.zip$/i.test(path)) ?? files.find(path => /\.exe$/i.test(path))
   : files.find(path => updaterPattern.test(path));
 
 mkdirSync(output, { recursive: true });
+
+if (platform === 'linux') {
+  const installers = files.filter(path => basename(path).includes(`_${version}_`) && /\.(deb|rpm)$/i.test(path));
+  if (!installers.length) throw new Error('Tauri Linux .deb/.rpm installers missing');
+  for (const path of installers) {
+    copyFileSync(path, join(output, basename(path)));
+    if (/\.deb$/i.test(path)) copyFileSync(path, join(output, 'drone-studio-tauri-linux-x86_64.deb'));
+    if (/\.rpm$/i.test(path)) copyFileSync(path, join(output, 'drone-studio-tauri-linux-x86_64.rpm'));
+  }
+  console.log(`Prepared ${target} .deb/.rpm installers; Linux updates use the package installer.`);
+  process.exit(0);
+}
 
 if (!updater || !files.includes(`${updater}.sig`)) {
   throw new Error(`Signed Tauri update bundle missing for ${platform}: ${updater ?? 'no archive found'}`);
@@ -38,7 +48,6 @@ for (const path of files) {
   if (path === updater || path === `${updater}.sig` || path.endsWith('.sig')) continue;
   if (basename(path).includes(`_${version}_`) && /\.(AppImage|deb|rpm|exe|dmg|zip)$/i.test(path)) {
     copyFileSync(path, join(output, basename(path)));
-    if (/\.AppImage$/i.test(path)) copyFileSync(path, join(output, 'drone-studio-tauri-linux-x86_64.AppImage'));
     if (platform === 'windows' && /\.exe$/i.test(path)) copyFileSync(path, join(output, 'Lukhamhan-Drone-Studio-Windows-x64.exe'));
     if (platform === 'macos' && /\.dmg$/i.test(path)) {
       const arch = target === 'darwin-aarch64' ? 'arm64' : 'x64';

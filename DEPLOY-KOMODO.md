@@ -86,7 +86,8 @@ docker network inspect 46554454 --format '{{.Name}} {{.Driver}}'
 | `BETTER_AUTH_SECRET` | ค่าเดียวกับบน Vercel | ลับ · ถ้าเปลี่ยนเป็นค่าใหม่ ทุกคนจะถูกล็อกเอาต์ |
 | `BETTER_AUTH_URL` | `https://drone.dekgp.com` | |
 | `NEXT_PUBLIC_SITE_URL` | `https://drone.dekgp.com` | ฝังตอน build |
-| `DRONE_STUDIO_INSTALLER_URL` | URL ดาวน์โหลดตรงของ Linux AppImage เช่น `https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download/drone-studio-tauri-linux-x86_64.AppImage` | ไม่บังคับ · ถ้าเว้นว่าง route จะส่งต่อไป GitHub Release ล่าสุด |
+| `DRONE_STUDIO_INSTALLER_URL` | URL ดาวน์โหลดตรงของ Linux `.deb` เช่น `https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download/drone-studio-tauri-linux-x86_64.deb` | ไม่บังคับ · ถ้าเว้นว่าง route จะส่งต่อไป GitHub Release ล่าสุด |
+| `DRONE_STUDIO_LINUX_RPM_INSTALLER_URL` | URL ดาวน์โหลดตรงของ Linux `.rpm` เช่น `https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download/drone-studio-tauri-linux-x86_64.rpm` | ไม่บังคับ · ใช้ GitHub Release ล่าสุดเมื่อเว้นว่าง |
 | `DRONE_STUDIO_WINDOWS_INSTALLER_URL` | URL `.exe` ของ Windows x64 | ไม่บังคับ · ค่าเริ่มต้นใช้ไฟล์จาก GitHub Release ล่าสุด |
 | `DRONE_STUDIO_MACOS_ARM64_INSTALLER_URL` | URL `.dmg` ของ macOS Apple Silicon | ไม่บังคับ · ค่าเริ่มต้นใช้ไฟล์จาก GitHub Release ล่าสุด |
 | `DRONE_STUDIO_MACOS_X64_INSTALLER_URL` | URL `.dmg` ของ macOS Intel | ไม่บังคับ · ค่าเริ่มต้นใช้ไฟล์จาก GitHub Release ล่าสุด |
@@ -102,7 +103,7 @@ docker network inspect 46554454 --format '{{.Name}} {{.Driver}}'
 
 ### URL ดาวน์โหลดแอป Desktop
 
-เมนูดาวน์โหลดส่งผ่าน `/api/studio/desktop-installer` และเลือกไฟล์ Tauri ตามระบบ: Linux `.AppImage`, Windows x64 `.exe`, macOS Apple Silicon `.dmg` หรือ macOS Intel `.dmg`. ค่าเริ่มต้นดึงไฟล์จาก GitHub Release ล่าสุด จึงไม่ต้องใส่ installer ขนาดใหญ่ไว้ใน Docker image หรือกำหนด URL เพิ่ม ส่วน `DRONE_STUDIO_*_INSTALLER_URL` ใช้แทน URL รายระบบได้หากต้องการโฮสต์ไฟล์เอง โดย URL ต้องเปิดสาธารณะและชี้ตรงไปยังไฟล์ดาวน์โหลด
+เมนูดาวน์โหลดส่งผ่าน `/api/studio/desktop-installer` และเลือกไฟล์ Tauri ตามระบบ: Linux `.deb`/`.rpm`, Windows x64 `.exe`, macOS Apple Silicon `.dmg` หรือ macOS Intel `.dmg`. ค่าเริ่มต้นดึงไฟล์จาก GitHub Release ล่าสุด จึงไม่ต้องใส่ installer ขนาดใหญ่ไว้ใน Docker image หรือกำหนด URL เพิ่ม ส่วน `DRONE_STUDIO_*_INSTALLER_URL` ใช้แทน URL รายระบบได้หากต้องการโฮสต์ไฟล์เอง โดย URL ต้องเปิดสาธารณะและชี้ตรงไปยังไฟล์ดาวน์โหลด
 
 หลัง Save และ Deploy Stack ใหม่ ตรวจปลายทางด้วย:
 

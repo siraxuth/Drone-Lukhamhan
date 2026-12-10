@@ -990,9 +990,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{desktopMode ? 'อัปเดตแอปเมื่อเชื่อมต่ออินเทอร์เน็ต' : 'แอปเดสก์ท็อป'}</DropdownMenuLabel>
               </DropdownMenuGroup>
-              <DropdownMenuItem disabled={desktopMode && ['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? updateActionLabel : <>Linux · AppImage <span className="ml-auto text-xs text-muted-foreground">.AppImage</span></>}</DropdownMenuItem>
+              <DropdownMenuItem disabled={desktopMode && ['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? updateActionLabel : <>Linux · Debian/Ubuntu <span className="ml-auto text-xs text-muted-foreground">.deb</span></>}</DropdownMenuItem>
               {desktopMode && updateState.status === 'error' && updateState.message && <p className="max-w-64 px-2 py-1 text-xs text-destructive">{updateState.message}</p>}
               {!desktopMode && <>
+                <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=linux-rpm')}><Download aria-hidden /> Linux · Fedora/openSUSE <span className="ml-auto text-xs text-muted-foreground">.rpm</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=windows')}><Download aria-hidden /> Windows x64 · ตัวติดตั้ง <span className="ml-auto text-xs text-muted-foreground">.exe</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-arm64')}><Download aria-hidden /> macOS · Apple Silicon <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => window.location.assign('/api/studio/desktop-installer?platform=macos-x64')}><Download aria-hidden /> macOS · Intel <span className="ml-auto text-xs text-muted-foreground">.dmg</span></DropdownMenuItem>
