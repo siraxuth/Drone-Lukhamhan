@@ -124,7 +124,7 @@ export function BattleLobby({ scenarios, signedIn, ranked, scores, initialRooms 
         <div aria-hidden="true" className="relative hidden h-full min-h-72 md:block">
           <div className="absolute inset-y-[12%] left-[12%] aspect-square max-w-[76%] rounded-full border border-line" />
           <div className="absolute inset-y-[20%] left-[20%] aspect-square max-w-[60%] rounded-full border border-line" />
-          <Image src="/docs/drone-iso.webp" alt="" fill priority sizes="(max-width: 768px) 1px, 40vw" className="object-contain p-6 lg:p-10" />
+          <Image src="/docs/rcsa-iso.webp" alt="" fill priority sizes="(max-width: 768px) 1px, 40vw" className="object-contain p-6 lg:p-10" />
         </div>
       </div>
     </Card>

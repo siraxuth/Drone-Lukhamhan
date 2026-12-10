@@ -1,0 +1,66 @@
+---
+title: "8. โครงงาน: บินเป็นสี่เหลี่ยม"
+description: รวมตัวแปร ลูป ฟังก์ชัน และปุ่ม เป็นภารกิจเดียว
+---
+
+โจทย์: กด KEY 1 แล้วโดรนขึ้น บินเป็นสี่เหลี่ยมด้านละ 100 ซม. กลับมาที่เดิม แล้วลง
+
+## 1. คิดก่อนพิมพ์
+
+1. เตรียม: calibrate แล้วขึ้นบิน
+2. สี่เหลี่ยม: หน้า → ขวา → หลัง → ซ้าย (หัวโดรนหันทางเดิมตลอด)
+3. จบ: ลงจอด
+
+## 2. โค้ด
+
+```cpp title="Main.ino"
+#include "DroneEasy.hpp"
+
+const int SIDE_CM = 100;
+const int HEIGHT_CM = 100;
+
+void start() {
+  drone.calibration();
+  drone.wait(3000);
+  drone.takeOff();
+  drone.wait(3000);
+  drone.sh(HEIGHT_CM);
+  drone.wait(3000);
+}
+
+void square() {
+  drone.fw(SIDE_CM);       // ไปข้างหน้า
+  drone.mr(SIDE_CM);       // ไถลขวา
+  drone.bw(SIDE_CM);       // ถอยหลัง
+  drone.ml(SIDE_CM);       // ไถลซ้าย
+}
+
+void mission() {
+  start();
+  square();
+  drone.autoLand();
+}
+
+void setup() {
+  drone.beginDefault();
+}
+
+void loop() {
+  drone.poll();
+  drone.onKey1(mission);
+}
+```
+
+## 3. ทำไมไม่กลับมาจุดเดิมเป๊ะ
+
+`fw(100)` **ไม่ได้วัดระยะ** โดรนบินด้วยเวลาที่คำนวณว่าน่าจะได้ 100 ซม. แบตอ่อน ลม หรือพื้น ทำให้คลาดได้ อ่านที่ [กะระยะด้วยเวลา](/docs/code/distance-time) แล้ววัดและจูนค่าของลำตัวเอง
+
+## 4. ต่อยอด
+
+1. บินสองรอบด้วย `for`
+2. หมุนหัว 90° ทุกมุมด้วย `drone.yawBy(1, 90);` (1 = ขวา, 2 = ซ้าย) แล้วใช้ `fw` อย่างเดียว
+3. เปิดไฟสีเมื่อถึงมุมด้วย `drone.ledColor(PORT5, 0, 255, 0);` ถ้ามีแถบ LED ต่อที่พอร์ต 5
+
+ซ้อมลำดับใน [ตัวจำลอง](/simulator) ก่อนบินจริง
+
+ต่อไป → [9. อ่าน error และแก้บั๊ก](/docs/from-zero/errors)

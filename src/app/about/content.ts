@@ -349,7 +349,7 @@ export const milestones: readonly Milestone[] = [
     description:
       'เปิดอีกทางให้คนที่ชอบออกแบบได้ลองใช้ Blender จัดตำแหน่งจุดแสงให้เป็นตัวอักษรและรูปทรง แล้ววางจังหวะเปลี่ยนภาพทีละฉาก',
     image: {
-      src: 'https://cdn.dekgp.com/drone_lukhamhan/lessons/dronelightshow/demo-result.webp',
+      src: 'https://cdn.dekgp.com/drone_lukhamhan/lessons/lettering/demo-result.webp',
       width: 743,
       height: 528,
       alt: 'ตัวอย่างแผนการบินแปรอักษรรูปสิงโตและข้อความ 2569 ใน Blender',
