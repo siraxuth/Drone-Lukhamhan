@@ -12,7 +12,7 @@ bun run desktop:dev
 bun run desktop:rust:build
 ```
 
-The release workflow creates Linux x64 `.deb`/`.rpm`, Windows x64 NSIS, and macOS Intel/Apple Silicon `.dmg` packages on native runners. Windows and macOS updater archives are signed with the `TAURI_SIGNING_PRIVATE_KEY` GitHub Actions secret. Linux users update by installing the latest package. Keep the private key outside the repository and do not rotate it for existing installs; the matching public key is stored in `src-tauri/tauri.conf.json`.
+The release workflow creates Linux x64 `.deb`/`.rpm` and portable `.tar.gz`, Windows x64 NSIS, and macOS Intel/Apple Silicon `.dmg` packages on native runners. Windows and macOS updater archives are signed with the `TAURI_SIGNING_PRIVATE_KEY` GitHub Actions secret. Linux users update by installing the latest package or portable archive. The portable archive still needs GTK 3, WebKitGTK 4.1, GLib, and libudev from the host system. Keep the private key outside the repository and do not rotate it for existing installs; the matching public key is stored in `src-tauri/tauri.conf.json`.
 
 Electron has been removed. Anyone still using an Electron build must install a Tauri installer once; the old updater cannot migrate the app in place. Existing `.droneproj` files can be opened in the new app. Drafts stored inside an old Electron install do not transfer automatically.
 

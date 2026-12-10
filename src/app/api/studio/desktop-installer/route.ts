@@ -10,6 +10,7 @@ const installerName = 'drone-studio-tauri-linux-x86_64.deb';
 const releaseBase = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download';
 const installers = {
   'linux-rpm': { filename: 'drone-studio-tauri-linux-x86_64.rpm', env: 'DRONE_STUDIO_LINUX_RPM_INSTALLER_URL' },
+  'linux-tar-gz': { filename: 'drone-studio-tauri-linux-x86_64.tar.gz', env: 'DRONE_STUDIO_LINUX_TAR_GZ_INSTALLER_URL' },
   windows: { filename: 'Lukhamhan-Drone-Studio-Windows-x64.exe', env: 'DRONE_STUDIO_WINDOWS_INSTALLER_URL' },
   'macos-arm64': { filename: 'Lukhamhan-Drone-Studio-macOS-arm64.dmg', env: 'DRONE_STUDIO_MACOS_ARM64_INSTALLER_URL' },
   'macos-x64': { filename: 'Lukhamhan-Drone-Studio-macOS-x64.dmg', env: 'DRONE_STUDIO_MACOS_X64_INSTALLER_URL' },
