@@ -47,7 +47,7 @@ export function DesignerScene({
   return (
     <Canvas
       shadows
-      camera={{ position: [0.48, 0.35, 0.48], near: 0.001, far: 50, fov: 45 }}
+      camera={{ position: [0.3, 0.22, 0.3], near: 0.001, far: 50, fov: 45 }}
       onPointerMissed={() => {
         setObject(null);
         onSelect('');
@@ -128,7 +128,7 @@ function CameraView({ view }: { view: 'free' | 'top' | 'front' | 'side' }) {
   const { camera, invalidate } = useThree();
   useEffect(() => {
     const positions = {
-      free: [0.48, 0.35, 0.48],
+      free: [0.3, 0.22, 0.3],
       top: [0, 0.65, 0.0001],
       front: [0, 0.18, -0.65],
       side: [0.65, 0.18, 0],

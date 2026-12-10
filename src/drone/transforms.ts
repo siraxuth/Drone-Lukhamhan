@@ -1,9 +1,14 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import type { DroneBlueprint, DroneModule, Vec3 } from './blueprint';
+import { isRcsaFrame, rcsaMounts } from './rcsa-parts';
 export function mountPoints(blueprint: DroneBlueprint, exclude: string) {
   return blueprint.modules
     .filter((m) => m.id !== exclude)
-    .flatMap((m) =>
+    .flatMap((m) => isRcsaFrame(m) ? rcsaMounts.map((mount) => ({
+      name: `ลำโดรน · ${mount.label}`,
+      normal: new Vector3(...mount.normal).applyEuler(new Euler(...m.rotation)).toArray() as Vec3,
+      position: new Vector3(...mount.position).applyEuler(new Euler(...m.rotation)).add(new Vector3(...m.position)).toArray() as Vec3,
+    })) :
       [
         ['บน', [0, m.size[1] / 2, 0]],
         ['ใต้', [0, -m.size[1] / 2, 0]],

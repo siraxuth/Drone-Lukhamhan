@@ -55,7 +55,7 @@ export function RuntimeDrone() {
       },
     [runtime.blueprint, frame?.modules],
   );
-  return blueprint ? <DroneAssembly blueprint={blueprint} /> : null;
+  return blueprint ? <DroneAssembly blueprint={blueprint} spin={() => (runtime.time?.current ?? 0) > 0} /> : null;
 }
 
 export function PhysicalParticles() {
@@ -63,7 +63,9 @@ export function PhysicalParticles() {
   const mesh = useRef<import('three').InstancedMesh>(null);
   const scratch = useMemo(() => new Object3D(), []);
   useFrame(() => {
-    if (!mesh.current || !runtime.run) return;
+    if (!mesh.current) return;
+    // Without a run there is nothing to draw: unset instances are unit (1 m) spheres at the origin.
+    if (!runtime.run) { mesh.current.count = 0; return; }
     const index = Math.max(
       0,
       Math.min(
@@ -99,6 +101,7 @@ export function PhysicalParticles() {
     <instancedMesh
       ref={mesh}
       args={[undefined, undefined, 200]}
+      count={0}
       frustumCulled={false}
     >
       <sphereGeometry args={[1, 8, 6]} />

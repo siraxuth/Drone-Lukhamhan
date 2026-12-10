@@ -10,6 +10,8 @@ import {
   type DroneBlueprint,
   type DroneModule,
 } from './blueprint';
+import { RcsaPart } from './RcsaPart';
+import { rcsaDefault } from './rcsa-parts';
 
 function ImportedMesh({
   module,
@@ -115,7 +117,9 @@ export function ModuleMesh({
   explode = 0,
   pulse,
   onSelect,
+  spin,
 }: {
+  spin?: () => boolean;
   module: DroneModule;
   selected?: boolean;
   xray?: boolean;
@@ -158,6 +162,7 @@ export function ModuleMesh({
     if (root.current) onSelect?.(module.id, root.current);
   };
   if (!module.visible) return null;
+  const real = rcsaDefault(module);
   return (
     <group
       ref={root}
@@ -172,6 +177,8 @@ export function ModuleMesh({
     >
       {module.asset ? (
         <ImportedMesh module={module} xray={xray} />
+      ) : real ? (
+        <RcsaPart module={module} fallback={real} selected={selected} xray={xray} explode={explode} spin={spin} />
       ) : module.kind === 'motor' ? (
         <>
           <mesh castShadow>
@@ -289,7 +296,9 @@ export function DroneAssembly({
   explode = 0,
   onSelect,
   selected,
+  spin,
 }: {
+  spin?: () => boolean;
   blueprint: DroneBlueprint;
   pulses?: Record<number, number>;
   xray?: boolean;
@@ -298,7 +307,7 @@ export function DroneAssembly({
   onSelect?: (id: string, object: THREE.Group) => void;
 }) {
   const motors = useMemo(
-    () => blueprint.modules.filter((m) => m.kind === 'motor'),
+    () => blueprint.modules.filter((m) => m.kind === 'motor' && !rcsaDefault(m)),
     [blueprint],
   );
   return (
@@ -318,6 +327,7 @@ export function DroneAssembly({
       {blueprint.modules.map((module) => (
         <ModuleMesh
           key={module.id}
+          spin={spin}
           module={module}
           selected={selected === module.id}
           pulse={pulses[module.port]}
