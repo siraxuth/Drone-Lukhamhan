@@ -6,6 +6,7 @@ import {
   type DroneBlueprint,
 } from './blueprint';
 import type { FlightConfig, Frame, Result } from '@/flight/engine';
+import { releaseOffset } from './accessories';
 import type { MechanismFrame, PhysicalRun } from './simulation';
 let ready: Promise<void> | undefined;
 const dt = 1 / 120;
@@ -286,13 +287,13 @@ export async function createPhysicalSession(
               (m.kind === 'cargo' ? 80 : m.reloadMs)
           )
             continue;
+          // leave from the gate / muzzle of the CAD part, one item radius clear of it
+          const outlet = releaseOffset(m) ?? [0, m.kind === 'cargo' ? -m.size[1] / 2 : 0, m.kind === 'shooter' ? -m.size[2] / 2 : 0];
           const local = new Vector3(...m.position).add(
             new Vector3(
-              0,
-              m.kind === 'cargo' ? -(m.size[1] / 2 + m.itemRadiusM + 0.003) : 0,
-              m.kind === 'shooter'
-                ? -(m.size[2] / 2 + m.itemRadiusM + 0.003)
-                : 0,
+              outlet[0],
+              outlet[1] - (m.kind === 'cargo' ? m.itemRadiusM + 0.003 : 0),
+              outlet[2] - (m.kind === 'shooter' ? m.itemRadiusM + 0.003 : 0),
             ).applyEuler(new Euler(...m.rotation)),
           );
           const offset = local.applyQuaternion(q);

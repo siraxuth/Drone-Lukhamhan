@@ -634,19 +634,9 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
               {['servo', 'cargo', 'shooter'].includes(item.kind) && (
                 <section className="space-y-2 border-t border-line pt-3">
                   <h3 className="font-semibold">ทดสอบกลไก 3D บนโต๊ะ</h3>
-                  {vector('pivot', 'จุดหมุน (มม.)')}
-                  <select
-                    className={field}
-                    aria-label="แกนหมุน"
-                    value={item.axis}
-                    onChange={(e) =>
-                      patch({ axis: e.target.value as 'x' | 'y' | 'z' })
-                    }
-                  >
-                    {['x', 'y', 'z'].map((a) => (
-                      <option key={a}>{a}</option>
-                    ))}
-                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    {item.kind === 'cargo' ? 'ประตูเอียงไปสองทาง: ด้านหนึ่งเปิดช่องแรก อีกด้านเปิดช่องที่สอง' : 'ก้านเซอร์โวหมุนรอบแกนเพลาจริงของ SG90'}
+                  </p>
                   <div className="grid grid-cols-2 gap-2">
                     {numeric('minPulse', 'พัลส์ต่ำสุด (µs)', 10)}
                     {numeric('maxPulse', 'พัลส์สูงสุด (µs)', 10)}

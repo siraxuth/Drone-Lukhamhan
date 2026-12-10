@@ -8,6 +8,21 @@ export const isAccessory = (kind: ModuleKind): kind is AccessoryKind => kind in 
 
 /** Size of the real part (m) and where its box centre sits from its mounting face. */
 export const accessoryDims = dims as Record<AccessoryKind, { size: Vec3; centre: Vec3 }>;
+/**
+ * Where balls and darts leave the part, from its box centre (m, unscaled): under the
+ * cassette gate, at the launcher muzzle. Measured from build_accessories.py.
+ */
+const releasePoints: Partial<Record<AccessoryKind, Vec3>> = {
+  cargo: [0, -0.0405, 0],
+  shooter: [0, -0.014, -0.043],
+};
+export function releaseOffset(module: DroneModule): Vec3 | null {
+  const point = releasePoints[module.kind as AccessoryKind];
+  if (!point) return null;
+  const { centre } = accessoryDims[module.kind as AccessoryKind];
+  const scale = accessoryScale(module);
+  return point.map((n, i) => (n - centre[i]) * scale[i]) as Vec3;
+}
 /** One LED of a 144 LED/m WS2812B strip. */
 export const LED_PITCH = accessoryDims.led.size[0];
 

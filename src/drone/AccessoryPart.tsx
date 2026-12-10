@@ -105,12 +105,8 @@ export function AccessoryPart({ module, selected, xray, pulse }: {
   useFrame((_, dt) => {
     if (!moving) return;
     const now = pulse ?? module.pulse;
-    // servo and dart latch: horn angle from the pulse · ball gate: tilts away from its rest pulse
-    const target = THREE.MathUtils.degToRad(
-      kind === 'cargo'
-        ? (modulePulseAngle(module, now) - modulePulseAngle(module, module.pulse)) * 0.45
-        : modulePulseAngle(module, now) - 90,
-    );
+    // horn angle from the pulse (centre = 90°) · the ball gate tilts the same way, at most ±40°
+    const target = THREE.MathUtils.degToRad((modulePulseAngle(module, now) - 90) * (kind === 'cargo' ? 0.45 : 1));
     moving.angle = THREE.MathUtils.damp(moving.angle, target, Math.max(1, module.speedDegSec / 60), dt);
     moving.node.quaternion.copy(moving.home).multiply(new THREE.Quaternion().setFromAxisAngle(moving.axis, moving.angle));
   });
@@ -144,4 +140,3 @@ export function KitBeam({ from, to }: { from: [number, number]; to: [number, num
     </group>
   );
 }
-useGLTF.preload(ACCESSORY_MODEL);
