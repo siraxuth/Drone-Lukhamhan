@@ -118,6 +118,11 @@ export async function prepareLanguageFiles(root, files, toolchain) {
         '-DARDUINO_ARCH_AVR',
         '-Wno-unknown-attributes',
         '-Wno-ignored-attributes',
+        // avr-g++ accepts these; clang's analysis of the same sources must not report them
+        '-D__STDC_LIMIT_MACROS',
+        '-D__STDC_CONSTANT_MACROS',
+        '-Wno-macro-redefined',
+        '-Wno-tautological-constant-out-of-range-compare',
         ...includes.flatMap((p) => ['-I', p]),
         '-I',
         root,
@@ -136,6 +141,21 @@ export async function prepareLanguageFiles(root, files, toolchain) {
         join(root, name),
       ],
     }));
+  // config.hpp is a fragment that is only included after protocol.hpp; analyse it that way.
+  if (files['config.hpp'] && files['protocol.hpp'] && commands.length) {
+    const flags = commands[0].arguments;
+    commands.push({
+      directory: root,
+      file: join(root, 'config.hpp'),
+      arguments: [
+        ...flags.slice(0, flags.indexOf('-c')).filter((a, i, all) => a !== '-include' && all[i - 1] !== '-include'),
+        '-include',
+        join(root, 'protocol.hpp'),
+        '-c',
+        join(root, 'config.hpp'),
+      ],
+    });
+  }
   // Arduino sketches allow functions declared later. Do not inject these into C++ translation units.
   const declarations = Object.entries(files)
     .filter(([n]) => n.endsWith('.ino'))
