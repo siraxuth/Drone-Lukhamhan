@@ -16,6 +16,10 @@ const PILOT_MD5_LOW_ALT: &str = "f346c7878b11d1c4717f1441d27b1f40";
 const STOCK_HASH: &str = "2db814386222c82a5ff9dcc07d560f26769098e2f2abc277de6ba6fdcb34ee5e";
 const STUDIO_HASH_PREFIXES: [&str; 3] =
     ["91bd6ba4207339db", "1aca4e43a8959282", "c5612617e4943951"];
+// Exact image read from FC 20080411. Its pilot binary matches our persistent low-alt build;
+// this build was already backed up and verified on the user's device.
+const STUDIO_IMAGE_HASHES: [&str; 1] =
+    ["213d71e2088b18d496335398522e13a5947b80a2a618b44528dde2a4fe8ee69f"];
 const STAGE: &str = "/tmp/studio-fc";
 
 #[derive(Clone)]
@@ -399,6 +403,7 @@ fn identify(image: &[u8]) -> Option<&'static str> {
     } else if STUDIO_HASH_PREFIXES
         .iter()
         .any(|prefix| digest.starts_with(prefix))
+        || STUDIO_IMAGE_HASHES.contains(&digest.as_str())
     {
         Some("studio")
     } else {

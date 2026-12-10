@@ -130,10 +130,13 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
           <Button type="button" disabled={busy} onClick={() => setConfirmFc('install')}><Cable aria-hidden /> ลงเฟิร์มแวร์ใหม่</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmFc('restore')}><RotateCcw aria-hidden /> คืนเฟิร์มแวร์เดิม</Button>
         </div>
-        {confirmFc && <div className="flex flex-wrap items-center gap-2">
-          <span>แบตพร้อมและจะไม่ถอดสายใช่ไหม</span>
-          <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => void flashFc(confirmFc)}>เริ่มเขียน FC</Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setConfirmFc(null)}>ยกเลิก</Button>
+        {confirmFc && <div role="alert" className="grid gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
+          <p className="font-medium">ยืนยันอีกครั้งก่อนเขียน Flight Controller</p>
+          <p className="text-xs text-muted-foreground">ให้โดรนต่อ USB และมีแบตพร้อมตลอดการเขียน · ห้ามถอดสายหรือปิดเครื่อง</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => void flashFc(confirmFc)}>เริ่มเขียน FC</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirmFc(null)}>ยกเลิก</Button>
+          </div>
         </div>}
         <h4 className="mt-2 font-semibold">บินต่ำกว่า 50 ซม.</h4>
         <p className="text-xs text-muted-foreground">Studio firmware รุ่นนี้บันทึกขั้นต่ำ 25 ซม. ไว้ใน FC และคงอยู่หลังรีบูต · “เปิดบินต่ำ” ใช้แพตช์ RAM กับ FC รุ่นเดิมชั่วคราว · ต้องทำตอนโดรนจอดนิ่งและถอดใบพัด</p>
