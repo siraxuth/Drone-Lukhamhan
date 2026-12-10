@@ -190,3 +190,7 @@ curl -sSI https://drone.dekgp.com/api/studio/desktop-installer | head
 - คนดูแลซอร์สแพ็กเวอร์ชันใหม่ด้วย `bun tools/studio/seal-firmware.ts /path/to/private-source` จากราก repo เก็บโฟลเดอร์ซอร์สและกุญแจไว้นอก Git ส่วนชุดดาวน์โหลดเก่าสำหรับบทเรียนและประวัติ Git มีวงจรเผยแพร่ของตัวเอง
 - หน้า Studio ใช้ Blockly และสนามจำลองร่วมกับ `/simulator` เลือกพอร์ต USB ที่หน้า Studio ก่อน จากนั้นกด **คอมไพล์และอัปโหลด** ครั้งเดียว ระบบจะใช้ Arduino Nano กับ ATmega328P Old Bootloader และแสดงข้อความคอมไพล์/อัปโหลดในหน้าเว็บ
 - การคอมไพล์ใหม่ต้องออนไลน์ ส่วนการใช้งานออฟไลน์รองรับการจำลองและอัปโหลดไฟล์ที่คอมไพล์ไว้ตรงกับโค้ด/Config ปัจจุบันจากเบราว์เซอร์ที่ให้สิทธิ์พอร์ตไว้แล้ว
+
+## Studio project editor / private drone assets
+
+เมื่อเปิดระบบ clangd และซิงก์โดรนแต่งเอง ต้องเพิ่ม language service + gateway, เปลี่ยน Cloudflare service เป็น `http://drone-lukhamhan-gateway:8080`, ใช้ private R2 bucket และ migration ของ Studio ตาม [WORKSPACE-UPGRADE.md](./WORKSPACE-UPGRADE.md) เว็บไม่ควรส่งการเชื่อมต่อ WebSocket ไป Next โดยตรง

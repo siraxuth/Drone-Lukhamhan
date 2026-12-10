@@ -37,3 +37,7 @@ Open **Settings** from the top bar to choose Dark, Light, or up to twelve custom
 The desktop build provisions Arduino CLI, AVR core, IRremote, Android platform-tools, and the Studio FC resources into the installer. `tools/desktop/provision-arduino.mjs` pins Arduino CLI 1.6.0, AVR Boards 1.8.8, and IRremote 4.7.1. Rebuilding the installer is required to refresh those bundled versions.
 
 The Servo tab supports PORT1–PORT6 and live serial tuning. The values can be inserted into mission C++ and exported with the project. Power the servo from a suitable external supply with shared ground; the USB cable is for board communication.
+
+## Editor โปรเจกต์และ Parts
+
+แพ็กเกจรุ่นนี้เพิ่ม clangd พร้อม headers ใน `resources/language`, รองรับ `.droneproj` แบบรวมโมเดล และมีหน้าแต่งโดรนในแอป รายละเอียดการใช้งาน การบิลด์ และ environment สำหรับซิงก์/วิเคราะห์บนเว็บอยู่ใน [WORKSPACE-UPGRADE.md](./WORKSPACE-UPGRADE.md)

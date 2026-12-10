@@ -1,5 +1,8 @@
 'use client';
 
+import { evaluatePhysical } from '@/drone/evaluate';
+import { simulatePhysical, createLivePhysical, type LivePhysical } from '@/drone/simulation';
+import { DroneRuntimeContext } from '@/drone/DroneRuntime';
 import { countsFor, EMPTY_PAYLOAD, PAYLOAD_CHANNELS, type GatePositions, type Payload } from './payload';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -113,6 +116,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const alt = onBase ? REST : LEG;
     return { HOME: { x: st.x, y: st.y, yaw: st.yaw, alt }, IDLE: { x: st.x, y: st.y, alt, yaw: st.yaw, pitch: 0, roll: 0, spin: 0 } as LivePose };
   }, [scene]);
+  const [preparingPhysics,setPreparingPhysics]=useState(false);
+  const physicsGeneration=useRef(0);const livePhysics=useRef<LivePhysical|null>(null);const physicsPending=useRef(false);const livePhysicsTerminal=useRef(false);
+  useEffect(()=>()=>{physicsGeneration.current++;livePhysics.current?.dispose();},[]);
   const [result, setResult] = useState<Result | null>(null);
   const [plannedResult, setPlannedResult] = useState<Result | null>(null);
   const [flightSeed, setFlightSeed] = useState(0);
@@ -314,6 +320,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const snd = () => (audio.current ??= new FlightAudio());
 
   const reset = useCallback(() => {
+    physicsGeneration.current++;livePhysics.current?.dispose();livePhysics.current=null;physicsPending.current=false;setPreparingPhysics(false);
     cancelAnimationFrame(run.current.raf);
     clearInterval(run.current.count);
     timers.current.forEach(clearTimeout); timers.current = [];
@@ -493,6 +500,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const recompute = useCallback(() => {
     if (!resultRef.current || (!radioRun.current && !activeKeyRef.current)) return;
     const next = simulate(code, { ...cfg, initialPayload: replayPayloadRef.current ?? cfg.initialPayload }, seedRef.current, activeKeyRef.current ?? undefined, environmentOf());
+    if(cfg.blueprint?.profile==='physical'){
+      if(physicsPending.current)return;physicsPending.current=true;
+      const generation=physicsGeneration.current;const until=run.current.t+125;const pendingAction=actionsRef.current.at(-1);
+      const work=livePhysics.current?livePhysics.current.advance(next,until):simulatePhysical(cfg.blueprint,next,cfg);
+      void work.then(physical=>{if(generation!==physicsGeneration.current)return;const evaluated=evaluatePhysical(next,physical,cfg.blueprint!,cfg);resultRef.current=evaluated;run.current.fired=evaluated.events.filter(e=>e.t<=run.current.t).length;if(radioRun.current)lastRadioAction.current=pendingAction;livePhysicsTerminal.current=until>=next.duration&&(next.timedOut||radioEnding.current||!next.ok);setResult(evaluated);}).catch(error=>{if(generation===physicsGeneration.current)setRescueStatus(String(error));}).finally(()=>{if(generation===physicsGeneration.current)physicsPending.current=false;});
+      return;
+    }
     resultRef.current = next;
     run.current.fired = next.events.filter(event => event.t <= run.current.t).length;
     if (radioRun.current) lastRadioAction.current = actionsRef.current.at(-1);
@@ -615,7 +629,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (radioRun.current && resultRef.current) {
       const r = resultRef.current;
       const inputPending = lastRadioAction.current !== actionsRef.current.at(-1);
-      if (inputPending || !radioEnding.current && !r.timedOut && r.ok && !r.events.some(event => event.kind === 'land') && c.t >= r.duration - 300) {
+      const liveNeedsFrames=!!livePhysics.current&&!livePhysicsTerminal.current&&c.t>=r.duration-80;
+      if (inputPending || liveNeedsFrames || !radioEnding.current && !r.timedOut && r.ok && !r.events.some(event => event.kind === 'land') && c.t >= r.duration - 300) {
         recompute();
       }
     }
@@ -672,7 +687,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         onCommandProgress?.(focus);
       }
     }
-    if (c.t >= r.duration) {
+    if (c.t >= r.duration && (!livePhysics.current || livePhysicsTerminal.current)) {
       setNow(c.t); setDone(true); setPlaying(false);
       if (radioRun.current) {
         poseRef.current.spin = 0;
@@ -694,7 +709,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     c.raf = requestAnimationFrame(tick);
   }, [fire, onCommandProgress, onFinish, rescued, emergencyRequested, emergencyLanded, fullHeightField, difficulty, flightSeed, cfg, recompute, groundAltitudeAt]);
 
-  const play = useCallback((key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false) => {
+  const play = useCallback(async (key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false) => {
+    if(preparingPhysics||physicsPending.current)return;
+    const generation=++physicsGeneration.current;
     radioRun.current = flyRadio;
     radioEnding.current = false;
     lastRadioAction.current = undefined;
@@ -727,7 +744,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const launchPose = fresh ? undefined : replayActions ? flightLaunch.current : launch ?? undefined;
     flightLaunch.current = launchPose;
     const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: fresh ? TIME_LIMIT_MS : TIME_LIMIT_MS - timeCarry, completed: completedRef.current };
-    const r = simulate(code, runConfig, seedRef.current, key, flightEnvironment);
+    let r = simulate(code, runConfig, seedRef.current, key, flightEnvironment);
+    livePhysics.current?.dispose();livePhysics.current=null;livePhysicsTerminal.current=false;
+    if(cfg.blueprint?.profile==='physical'){
+      setPreparingPhysics(true);
+      try{let physical;if(flyRadio){const live=await createLivePhysical(cfg.blueprint,r,cfg);if(generation!==physicsGeneration.current){live.dispose();return;}livePhysics.current=live;physical=await live.advance(r,125);}else physical=await simulatePhysical(cfg.blueprint,r,cfg);if(generation!==physicsGeneration.current)return;r=evaluatePhysical(r,physical,cfg.blueprint,cfg);}
+      catch(error){setRescueStatus(`จำลองลำที่แต่งไม่สำเร็จ: ${String(error)}`);setPreparingPhysics(false);return;}
+      finally{setPreparingPhysics(false);}
+    }
     const planned = flyRadio ? null : simulate(code, runConfig, 0, key, { difficulty: 'easy', lights: LIGHTS_OFF, ceilingLights, launch: launchPose, timeLimitMs: flightEnvironment.timeLimitMs });
     setFlightSeed(seedRef.current);
     resultRef.current = r;
@@ -778,7 +802,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }, 600);
     run.current.count = iv;
     if (r.frames.length < 2) { clearInterval(iv); setPlaying(false); setDone(true); }
-  }, [cfg, code, HOME, IDLE, keyBindings, muted, onCommandProgress, onFinish, onResult, onStart, tick, environmentOf, launch, timeCarry, groundAltitudeAt, ceilingLights, bigPlay, done]);
+  }, [cfg, code, HOME, IDLE, keyBindings, muted, onCommandProgress, onFinish, onResult, onStart, tick, environmentOf, launch, timeCarry, groundAltitudeAt, ceilingLights, bigPlay, done, preparingPhysics]);
 
   const toggleManual = () => {
     const next = !remoteManual;
@@ -1201,7 +1225,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     : calibration === 'running' ? 'กำลังตั้งศูนย์ · รอ 3 วินาที' : calibration === 'ready' && radioCalibrated ? `ตั้งศูนย์แล้ว · กด ${takeoffName} เพื่อขึ้นบิน` : calibration === 'ready' ? `ตั้งศูนย์ไม่สำเร็จ · กด ${calibrateName} อีกครั้ง` : `กด ${calibrateName} เพื่อตั้งศูนย์`;
   const radioTelemetry = radioFlying ? frameAt(result.frames, now) : null;
   return (
-    <div className={previewKey ? "grid min-w-0 gap-2" : fullHeightField ? "grid min-w-0 gap-3" : "grid gap-3 xl:h-full xl:min-h-0 xl:grid-rows-[minmax(12rem,1fr)_auto_auto_auto] xl:gap-2"}>
+    <DroneRuntimeContext.Provider value={{blueprint:cfg.blueprint,run:result?.physical,time:playheadRef}}><div className={previewKey ? "grid min-w-0 gap-2" : fullHeightField ? "grid min-w-0 gap-3" : "grid gap-3 xl:h-full xl:min-h-0 xl:grid-rows-[minmax(12rem,1fr)_auto_auto_auto] xl:gap-2"}>
+      {preparingPhysics&&<p role="status" className="text-sm">กำลังคำนวณแรงยก น้ำหนัก และกลไกของลำ…</p>}
       {fullHeightField && !previewKey && <section className="grid min-w-0 grid-cols-1 gap-3 squircle-2xl border border-line bg-surface p-3" aria-label="สภาพการบิน">
         <div className="flex flex-wrap items-center gap-2">
           {dedicatedRemote && <div role="group" aria-label="โหมดควบคุม" className="mr-auto flex flex-wrap gap-1 squircle-xl border border-line bg-surface-2 p-1">
@@ -1679,6 +1704,6 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           </div>
         </details>
       )}
-    </div>
+    </div></DroneRuntimeContext.Provider>
   );
 }

@@ -25,8 +25,12 @@ const commandForSimulator = (step: Step): string | null => {
     case 'moveBackwardTime': return `drone.move_backward_time(${a});`;
     case 'moveLeftTime': return `drone.move_left_time(${a});`;
     case 'moveRightTime': return `drone.move_right_time(${a});`;
-    case 'servoRelease': case 'servoReleaseDual': case 'servoAngle': case 'servoAngleDual':
-    case 'servoAngleCustom': case 'servoAngleDualCustom': return null;
+    case 'servoAngleCustom': return `drone.servoRelease(${a}, ${step.args[2]+(b/180)*(step.args[3]-step.args[2])});`;
+    case 'servoAngleDualCustom': return `drone.servoReleaseDual(${a}, ${step.args[2]+(b/180)*(step.args[3]-step.args[2])}, ${step.args[4]}, ${step.args[6]+(step.args[5]/180)*(step.args[7]-step.args[6])});`;
+    case 'servoRelease': case 'servoReleaseDual': case 'servoAngle': case 'servoAngleDual': return `drone.${step.name}(${step.args.join(', ')});`;
+    case 'ledColor': case 'ledClear': return `drone.ledColor(${step.args.join(', ')});`;
+    case 'fire_dart_1_only': return 'shoots1();';
+    case 'fire_dart_2_only': return 'shoots2();';
     default: return null;
   }
 };
@@ -74,9 +78,10 @@ export function simulatorSource(missions: Mission[], takeoffHeight = 120, minHei
     const body = previewSteps(mission.steps, takeoffHeight, 0, mission.functions);
     return { mission, name, body: body.lines.map(line => line.replace(/^drone\.set_height\((\d+)\);$/, (_, cm: string) => `drone.set_height(${Math.max(Number(cm), minHeight)});`)) };
   });
+  const setup = previewSteps(missions[0]?.setupSteps??[], takeoffHeight, 0, missions[0]?.functions).lines.map(line=>'  '+line).join('\n');
   const bindings = routines.map(({ mission, name }) => `  drone.onKey${mission.key}(${name});`).join('\n');
   const functions = routines.map(({ name, body }) => `void ${name}() {\n${body.map(line => `  ${line}`).join('\n')}\n}`).join('\n\n');
-  return `void setup() {\n${bindings}\n}\nvoid loop() {}\n\n${functions}\n`;
+  return `void setup() {\n${setup}\n${bindings}\n}\nvoid loop() {}\n\n${functions}\n`;
 }
 
 export function simulatorUnsupportedSteps(mission: Mission, takeoffHeight = 120) {

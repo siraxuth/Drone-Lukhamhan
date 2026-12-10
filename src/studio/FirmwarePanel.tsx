@@ -52,7 +52,7 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
     catch (error) { setMessage((error as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')); }
     finally { stop(); onBusy(false); }
   };
-  const fcName = (state: 'stock' | 'studio' | null) => state === 'studio' ? 'เฟิร์มแวร์ Studio (ล้างสถานะล็อกตำแหน่งหลัง calibrate)' : state === 'stock' ? 'เฟิร์มแวร์โรงงาน' : 'เฟิร์มแวร์ที่ไม่รู้จัก';
+  const fcName = (state: 'stock' | 'studio' | null) => state === 'studio' ? 'เฟิร์มแวร์ Studio' : state === 'stock' ? 'เฟิร์มแวร์โรงงาน' : 'เฟิร์มแวร์ที่ไม่รู้จัก';
   const checkFc = () => fc(async () => {
     setMessage('กำลังตรวจ Flight Controller…');
     const { serial, state } = await window.droneStudioDesktop!.fcStatus!();
@@ -124,7 +124,7 @@ export function FirmwarePanel({ port, busy, onBusy }: { port: Port | null; busy:
     <section className="grid gap-2 border-t border-line pt-3">
       <h3 className="font-bold">Flight Controller บนโดรน</h3>
       {desktop ? <>
-        <p className="text-xs text-muted-foreground">หลัง FC พลิก (roll/pitch ≥ 60° ต่อเนื่อง 0.2 วินาที) หรือ calibrate สำเร็จ ระบบจะรอให้ FC disarmed ตั้งตรง และนิ่ง 2.5 วินาที แล้วล้างสถานะ POSHOLD · ใช้ได้กับ RCSA EDU รุ่นเดียวกัน ถ้ารุ่นไม่ตรงจะไม่เขียน · การแก้ runtime ของ Nano ต้องกด “คอมไพล์และอัปโหลด” แยกจากปุ่มนี้ · แอปสำรองอิมเมจเดิมก่อนเขียนและมีปุ่มคืนเฟิร์มแวร์โรงงาน · ระหว่างเขียนให้ถอดใบพัด เปิดแบตให้เต็ม และห้ามถอดสาย</p>
+        <p className="text-xs text-muted-foreground">เฟิร์มแวร์รุ่นนี้จับเป้า X/Y ปัจจุบันตอนเริ่มยกตัวและรับคำสั่งตั้งความสูง เพื่อแก้การดึงลำกลับหาเป้าเก่า · ใช้ calibration แล้วรอ 3000 ms และ takeOff แล้วรอ 3000 ms ได้ตามเดิม · สำหรับ RCSA EDU รุ่นที่รองรับ แอปจะสำรองอิมเมจเดิมก่อนเขียนและตรวจหลังรีบูต · การอัปโหลดโค้ด Nano ใช้ปุ่ม “คอมไพล์และอัปโหลด” · ระหว่างเขียน FC ให้ถอดใบพัด เปิดแบตให้เต็ม และห้ามถอดสาย</p>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => void checkFc()}>ตรวจเฟิร์มแวร์</Button>
           <Button type="button" disabled={busy} onClick={() => setConfirmFc('install')}><Cable aria-hidden /> ลงเฟิร์มแวร์ใหม่</Button>

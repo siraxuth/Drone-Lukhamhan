@@ -29,11 +29,11 @@ function drone(mtd2: Buffer, { pilot = '0939df3168f03e440859714e3f9b3527', write
   };
   return { state, adb };
 }
-async function fcFor(adb: unknown, { backups, sealedFor = images.stock }: { backups?: string; sealedFor?: Buffer } = {}) {
+async function fcFor(adb: unknown, { backups, sealedFor = images.stock, knownImages = known }: { backups?: string; sealedFor?: Buffer; knownImages?: { stock: string; studio: string | string[] } } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'fc-images-'));
   await writeFile(join(dir, 'studio.enc'), sealImage(images.studio, sealedFor));
   await writeFile(join(dir, 'fcflash'), '');
-  return createFc({ adb, known, images: dir, backups: backups ?? await mkdtemp(join(tmpdir(), 'fc-test-')), wait: async () => {} });
+  return createFc({ adb, known: knownImages, images: dir, backups: backups ?? await mkdtemp(join(tmpdir(), 'fc-test-')), wait: async () => {} });
 }
 
 test('the sealed image opens only with the factory image', () => {
@@ -76,6 +76,23 @@ test('never writes an unknown image, another pilot build, or what is already the
 test('reports a failed write', async () => {
   const bad = drone(image('stock'), { write: 'WRITING\nFAIL write\n' });
   await assert.rejects((await fcFor(bad.adb)).flash('install'), /FAIL write/);
+});
+
+test('the existing install action upgrades an older Studio image and keeps its backup', async () => {
+  const previous = Buffer.alloc(4096, 3);
+  const fake = drone(previous, { pilot: 'f346c7878b11d1c4717f1441d27b1f40' });
+  const backups = await mkdtemp(join(tmpdir(), 'fc-upgrade-'));
+  await writeFile(join(backups, 'stock.bin'), images.stock);
+  const fc = await fcFor(fake.adb, {
+    backups,
+    knownImages: { stock: known.stock, studio: [sha(previous), known.studio] },
+  });
+  assert.equal((await fc.status()).state, 'studio');
+  const result = await fc.flash('install');
+  assert.equal(result.changed, true);
+  assert.ok((await readFile(result.backup)).equals(previous));
+  assert.ok(fake.state.mtd2.equals(images.studio));
+  assert.equal((await fc.flash('install')).changed, false);
 });
 
 test('recognizes the native POSHOLD build and its persistent low altitude floor', async () => {

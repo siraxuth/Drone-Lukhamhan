@@ -1,0 +1,193 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import WebSocket from 'ws';
+const root = resolve('.next/standalone');
+const data = await mkdtemp(join(tmpdir(), 'studio-desktop-probe-'));
+const key = randomBytes(32).toString('hex');
+let child;
+let origin;
+let cookie;
+let errorLog = '';
+const stop = async () => {
+  if (!child) return;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    child = undefined;
+    return;
+  }
+  const running = child;
+  child = undefined;
+  const exited = once(running, 'exit');
+  running.kill('SIGTERM');
+  const timer = setTimeout(() => running.kill('SIGKILL'), 3000);
+  await exited;
+  clearTimeout(timer);
+};
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{void stop().finally(()=>rm(data,{recursive:true,force:true})).finally(()=>process.exit(143));});
+async function start() {
+  const reserved = createServer();
+  reserved.listen(0, '127.0.0.1');
+  await once(reserved, 'listening');
+  const port = reserved.address().port;
+  await new Promise((r) => reserved.close(r));
+  origin = `http://127.0.0.1:${port}`;
+  child = spawn(process.execPath, [join(root, 'server.js')], {
+    cwd: root,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      HOSTNAME: '127.0.0.1',
+      PORT: String(port),
+      DRONE_STUDIO_LOCAL: '1',
+      DRONE_STUDIO_LOCAL_KEY: key,
+      DRONE_STUDIO_RESOURCES: resolve('.desktop-resources'),
+      DRONE_STUDIO_USER_DATA: data,
+      BETTER_AUTH_URL: origin,
+      NEXT_PUBLIC_SITE_URL: origin,
+      BETTER_AUTH_SECRET: key,
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  child.stderr.on('data', (b) => {
+    errorLog += b.toString().slice(-2000);
+  });
+  const deadline = Date.now() + 20000;
+  while (true) {
+    try {
+      await fetch(origin + '/api/studio/local-workspace');
+      break;
+    } catch {
+      if (Date.now() > deadline)
+        throw new Error('Standalone did not start: ' + errorLog);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  const login = await fetch(origin + '/api/studio/local-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify({ email: 'workspace-probe@lukhamhan.ac.th' }),
+  });
+  if (!login.ok) throw new Error('Local session failed');
+  cookie = login.headers.get('set-cookie').split(';')[0];
+}
+async function request(path, init = {}) {
+  return fetch(origin + path, {
+    ...init,
+    headers: { Cookie: cookie, Origin: origin, ...init.headers },
+  });
+}
+try {
+  await start();
+  const bytes = Buffer.alloc(134);
+  bytes.writeUInt32LE(1, 80);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const saved = await request('/api/studio/local-workspace?asset=' + hash, {
+    method: 'PUT',
+    headers: { 'X-Asset-Type': 'stl', 'X-Asset-Name': 'probe.stl' },
+    body: bytes,
+  });
+  if (!saved.ok)
+    throw new Error(
+      'Asset save failed: ' + saved.status + ' ' + (await saved.text()),
+    );
+  const blueprint = {
+    version: 1,
+    id: 'probe-drone',
+    name: 'Probe',
+    revision: 0,
+    modules: [],
+    profile: 'physical',
+    drag: 0.12,
+    motorResponseMs: 80,
+  };
+  const project = { id: 'probe-project', name: 'Probe', blueprint };
+  const projectSaved = await request('/api/studio/local-workspace', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(project),
+  });
+  if (!projectSaved.ok) throw new Error('Project save failed');
+  const session = await request('/api/studio/language/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const payload = await session.json();
+  if (!session.ok) throw new Error('Language session failed: ' + payload.error);
+  const ws = new WebSocket(payload.url);
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('Packaged clangd did not become ready')),
+      15000,
+    );
+    ws.on('error', reject);
+    ws.on('open', () =>
+      ws.send(
+        JSON.stringify({
+          kind: 'open',
+          files: {
+            ...payload.runtimeFiles,
+            'Main.ino':
+              'void setup(){drone.beginDefault();}\nvoid loop(){drone.poll();}\n',
+          },
+        }),
+      ),
+    );
+    ws.on('message', (raw) => {
+      const m = JSON.parse(raw);
+      if (m.kind === 'ready') {
+        ws.send(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: {
+              processId: null,
+              rootUri: 'file:///workspace',
+              capabilities: {},
+            },
+          }),
+        );
+      }
+      if (m.kind === 'error') {
+        clearTimeout(timer);
+        reject(new Error(m.message));
+      }
+      if (m.id === 1) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+  ws.close();
+  const first = origin;
+  await stop();
+  await start();
+  if (origin === first) throw new Error('The test must use a new desktop port');
+  const restored = await request('/api/studio/local-workspace?asset=' + hash);
+  if (
+    !restored.ok ||
+    createHash('sha256')
+      .update(Buffer.from(await restored.arrayBuffer()))
+      .digest('hex') !== hash
+  )
+    throw new Error('Asset did not survive port change');
+  const projects = await (await request('/api/studio/local-workspace')).json();
+  if (!projects.some((p) => p.id === project.id))
+    throw new Error('Project did not survive port change');
+  const denied = await fetch(origin + '/api/studio/local-workspace', {
+    headers: { Cookie: cookie, Origin: 'https://other.example' },
+  });
+  if (denied.status !== 404)
+    throw new Error('Cross-origin desktop access was not denied');
+  console.log(
+    'Packaged desktop API passed: local session, model/project persistence across port changes, clangd startup and origin isolation.',
+  );
+} finally {
+  await stop();
+  await rm(data, { recursive: true, force: true });
+}

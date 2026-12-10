@@ -46,6 +46,7 @@ struct PendingProject {
     id: String,
     path: String,
     text: String,
+    binary: bool,
 }
 
 impl ProjectState {
@@ -165,6 +166,11 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     ] {
         command.env_remove(name);
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     let child = command.spawn()?;
     wait_for_server(&origin)?;
     Ok((origin, Some(child)))
@@ -271,6 +277,13 @@ fn create_tray_menu(
         )?),
         Box::new(MenuItem::with_id(
             app,
+            "tray-parts",
+            "แต่งโดรน",
+            true,
+            None::<&str>,
+        )?),
+        Box::new(MenuItem::with_id(
+            app,
             "tray-docs",
             "คู่มือ",
             true,
@@ -307,6 +320,31 @@ fn refresh_tray_menu(app: &AppHandle, projects: &ProjectState) {
             let _ = tray.set_menu(Some(menu));
         }
     }
+}
+
+#[tauri::command]
+fn open_account_link(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    code: String,
+) -> Result<(), String> {
+    assert_local_window(&window, &state)?;
+    if code.len() != 10 || !code.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid account code".into());
+    }
+    let url = format!("https://drone.dekgp.com/studio/connect?code={code}");
+    #[cfg(target_os = "linux")]
+    let mut command = Command::new("xdg-open");
+    #[cfg(target_os = "macos")]
+    let mut command = Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut cmd = Command::new("rundll32.exe");
+        cmd.arg("url.dll,FileProtocolHandler");
+        cmd
+    };
+    command.arg(url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -406,8 +444,11 @@ fn open_port(
                     );
                 }
                 Ok(_) => {}
-                Err(error) if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
-                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
+                    ) => {}
                 Err(error) => {
                     let _ = reader_app.emit(
                         "studio:ports:error",
@@ -504,18 +545,24 @@ fn read_project_file(
         return Err("เลือกไฟล์ .droneproj หรือ .json ก่อน".into());
     }
     let metadata = std::fs::metadata(&path).map_err(|error| error.to_string())?;
-    if !metadata.is_file() || metadata.len() > 2_000_000 {
-        return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 2 MB".into());
+    if !metadata.is_file() || metadata.len() > 100 * 1024 * 1024 {
+        return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 100 MB".into());
     }
-    let text =
-        std::fs::read_to_string(&path).map_err(|error| format!("อ่านไฟล์โปรเจกต์ไม่ได้: {error}"))?;
-    if text.len() > 2_000_000 {
-        return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 2 MB".into());
+    let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+    let binary = bytes.starts_with(b"PK");
+    let text = if binary {
+        String::new()
+    } else {
+        String::from_utf8(bytes).map_err(|error| error.to_string())?
+    };
+    if text.len() > 6_000_000 {
+        return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 100 MB".into());
     }
     let pending = PendingProject {
         id: Uuid::new_v4().to_string(),
         path: path.to_string_lossy().to_string(),
         text,
+        binary,
     };
     *state
         .projects
@@ -523,6 +570,58 @@ fn read_project_file(
         .lock()
         .map_err(|_| "Project state is unavailable")? = Some(pending.clone());
     Ok(pending)
+}
+
+#[tauri::command]
+fn read_project_bytes(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    assert_local_window(&window, &state)?;
+    let pending = state
+        .projects
+        .pending
+        .lock()
+        .map_err(|_| "Project state unavailable")?;
+    let project = pending
+        .as_ref()
+        .filter(|p| p.id == id)
+        .ok_or("No pending project")?;
+    let bytes = std::fs::read(&project.path).map_err(|e| e.to_string())?;
+    if bytes.len() > 100 * 1024 * 1024 {
+        return Err("Project is too large".into());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn save_project_bytes(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    assert_local_window(&window, &state)?;
+    let body = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes,
+        _ => return Err("Binary project required".into()),
+    };
+    if body.len() < 4 || body.len() > 100 * 1024 * 1024 + 8192 {
+        return Err("Project size is invalid".into());
+    }
+    let length = u32::from_le_bytes(body[..4].try_into().unwrap()) as usize;
+    if length > 8192 || 4 + length > body.len() {
+        return Err("Project path is invalid".into());
+    }
+    let path = PathBuf::from(std::str::from_utf8(&body[4..4 + length]).map_err(|e| e.to_string())?);
+    if !path.is_absolute() || path.extension().and_then(|v| v.to_str()) != Some("droneproj") {
+        return Err("Choose a .droneproj destination".into());
+    }
+    let temporary = path.with_extension("droneproj.tmp");
+    std::fs::write(&temporary, &body[4 + length..]).map_err(|e| e.to_string())?;
+    std::fs::rename(temporary, &path).map_err(|e| e.to_string())?;
+    state.projects.remember(path)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -570,8 +669,8 @@ fn save_project_file(
     {
         return Err("บันทึกเป็นไฟล์ .droneproj เท่านั้น".into());
     }
-    if text.len() > 2_000_000 {
-        return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 2 MB".into());
+    if text.len() > 6_000_000 {
+        return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 100 MB".into());
     }
     std::fs::write(&path, text.as_bytes()).map_err(|error| format!("บันทึกโปรเจกต์ไม่ได้: {error}"))?;
     state.projects.remember(path)?;
@@ -618,7 +717,9 @@ fn load_studio_storage(
     state: State<'_, DesktopState>,
 ) -> Result<HashMap<String, String>, String> {
     assert_local_window(&window, &state)?;
-    state.web_storage.lock()
+    state
+        .web_storage
+        .lock()
         .map(|storage| storage.clone())
         .map_err(|_| "Studio storage is unavailable".to_owned())
 }
@@ -634,7 +735,10 @@ fn save_studio_storage_entry(
     if !key.starts_with("drone-studio:") || key.len() > 180 || value.len() > 2_000_000 {
         return Err("Invalid local Studio storage entry".into());
     }
-    let mut storage = state.web_storage.lock().map_err(|_| "Studio storage is unavailable")?;
+    let mut storage = state
+        .web_storage
+        .lock()
+        .map_err(|_| "Studio storage is unavailable")?;
     storage.insert(key, value);
     let bytes = serde_json::to_vec(&*storage).map_err(|error| error.to_string())?;
     if bytes.len() > 8_000_000 {
@@ -656,7 +760,10 @@ fn remove_studio_storage_entry(
     if !key.starts_with("drone-studio:") || key.len() > 180 {
         return Err("Invalid local Studio storage entry".into());
     }
-    let mut storage = state.web_storage.lock().map_err(|_| "Studio storage is unavailable")?;
+    let mut storage = state
+        .web_storage
+        .lock()
+        .map_err(|_| "Studio storage is unavailable")?;
     storage.remove(&key);
     let bytes = serde_json::to_vec(&*storage).map_err(|error| error.to_string())?;
     let target = state.projects.data_dir.join("studio-storage.json");
@@ -706,7 +813,9 @@ fn main() {
                 .and_then(|bytes| serde_json::from_slice::<HashMap<String, String>>(&bytes).ok())
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|(key, value)| key.starts_with("drone-studio:") && key.len() <= 180 && value.len() <= 2_000_000)
+                .filter(|(key, value)| {
+                    key.starts_with("drone-studio:") && key.len() <= 180 && value.len() <= 2_000_000
+                })
                 .collect();
             let resources = app.path().resource_dir()?;
             app.manage(DesktopState {
@@ -730,6 +839,7 @@ fn main() {
                     "studio" | "tray-studio" => navigate(app, "/studio"),
                     "simulator" | "tray-simulator" => navigate(app, "/simulator"),
                     "docs" | "tray-docs" => navigate(app, "/docs"),
+                    "parts" | "tray-parts" => navigate(app, "/parts?mode=custom"),
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
@@ -782,11 +892,14 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             list_ports,
+            open_account_link,
             open_port,
             write_port,
             set_port_signals,
             close_port,
             read_project_file,
+            read_project_bytes,
+            save_project_bytes,
             complete_project_open,
             save_project_file,
             recent_projects,
@@ -813,7 +926,20 @@ fn main() {
                     }
                     if let Ok(mut server) = state.server.lock() {
                         if let Some(child) = server.as_mut() {
+                            #[cfg(unix)]
+                            {
+                                let _ = Command::new("kill")
+                                    .args(["-TERM", "--", &format!("-{}", child.id())])
+                                    .status();
+                            }
+                            #[cfg(windows)]
+                            {
+                                let _ = Command::new("taskkill")
+                                    .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                                    .status();
+                            }
                             let _ = child.kill();
+                            let _ = child.wait();
                         }
                     }
                 }

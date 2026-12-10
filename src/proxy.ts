@@ -9,11 +9,11 @@ export function proxy(request: NextRequest) {
   if (process.env.DRONE_STUDIO_LOCAL === '1') {
     const { pathname } = request.nextUrl;
     if (pathname === '/') return NextResponse.redirect(new URL('/studio', request.url));
-    const page = ['/studio', '/simulator', '/docs', '/login'].some(path => pathname === path || pathname.startsWith(`${path}/`));
+    const page = ['/studio', '/simulator', '/parts', '/docs', '/login'].some(path => pathname === path || pathname.startsWith(`${path}/`));
     const api = pathname.startsWith('/api/studio/') || pathname === '/api/search'
       || ['/api/simulator/phone', '/api/simulator/workspace', '/api/simulator/rescue'].includes(pathname);
     const asset = pathname.startsWith('/_next/') || pathname === '/studio-worker.js'
-      || /\.(?:avif|webp|png|jpe?g|svg|glb|gltf|stl|mp4|woff2?|ico|webmanifest|json)$/.test(pathname);
+      || /\.(?:avif|webp|png|jpe?g|svg|glb|gltf|stl|wasm|mp4|woff2?|ico|webmanifest|json)$/.test(pathname);
     if (!page && !api && !asset) return new NextResponse('Not Found', { status: 404 });
     return NextResponse.next();
   }

@@ -31,34 +31,8 @@ const armPivotMm = {
   A3: [3.5, 1.95, 3.5],
 } as const;
 const mm = 0.0017;
-export type ServoTuneSettings = {
-  armId: (typeof armModels)[number]['id'];
-  port: ServoPortName;
-  minimum: number;
-  maximum: number;
-  pulse: number;
-  savedValues: Array<{ armId: (typeof armModels)[number]['id']; port: ServoPortName; angle: number; pulse: number; minimum: number; maximum: number }>;
-};
-export const defaultServoTuneSettings: ServoTuneSettings = {
-  armId: 'A1', port: 'PORT3', minimum: 490, maximum: 2550, pulse: 1520, savedValues: [],
-};
-
-export function readServoTuneSettings(value: unknown): ServoTuneSettings {
-  if (!value || typeof value !== 'object') return defaultServoTuneSettings;
-  const item = value as Partial<ServoTuneSettings>;
-  const armId = armModels.some(arm => arm.id === item.armId) ? item.armId! : defaultServoTuneSettings.armId;
-  const port = outputs.some(output => output.port === item.port) ? item.port! : defaultServoTuneSettings.port;
-  const minimum = Number.isInteger(item.minimum) && item.minimum! >= 300 && item.minimum! < (item.maximum ?? 0) ? item.minimum! : defaultServoTuneSettings.minimum;
-  const maximum = Number.isInteger(item.maximum) && item.maximum! > minimum && item.maximum! <= 3000 ? item.maximum! : defaultServoTuneSettings.maximum;
-  const pulse = Number.isInteger(item.pulse) ? Math.max(minimum, Math.min(maximum, item.pulse!)) : defaultServoTuneSettings.pulse;
-  const savedValues = Array.isArray(item.savedValues) ? item.savedValues.flatMap(value => {
-    if (!value || !Number.isInteger(value.pulse) || value.pulse < 300 || value.pulse > 3000 || !Number.isInteger(value.angle) || value.angle < 0 || value.angle > 180) return [];
-    const savedMinimum = Number.isInteger(value.minimum) && value.minimum >= 300 && value.minimum < value.pulse ? value.minimum : minimum;
-    const savedMaximum = Number.isInteger(value.maximum) && value.maximum > value.pulse && value.maximum <= 3000 ? value.maximum : maximum;
-    return [{ armId: armModels.some(arm => arm.id === value.armId) ? value.armId : armId, port: outputs.some(output => output.port === value.port) ? value.port : port, angle: value.angle, pulse: value.pulse, minimum: savedMinimum, maximum: savedMaximum }];
-  }) : [];
-  return { armId, port, minimum, maximum, pulse, savedValues };
-}
+export {defaultServoTuneSettings,readServoTuneSettings,type ServoTuneSettings} from './servo-settings';
+import {defaultServoTuneSettings,readServoTuneSettings,type ServoTuneSettings} from './servo-settings';
 
 function armAtServoPivot(geometry: BufferGeometry, armId: typeof armModels[number]['id']) {
   const copy = geometry.clone();

@@ -25,6 +25,7 @@ RUN --mount=type=cache,id=drone-lukhamhan-bun-alpine-v2,target=/root/.bun/instal
 FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+RUN mkdir -p public/language && cp node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-cpp.wasm public/language/ && cp node_modules/web-tree-sitter/web-tree-sitter.wasm public/language/
 # ค่าสองตัวนี้ฝังตอน build (รูปจาก R2 และลิงก์ canonical) ส่งผ่าน build args จาก compose.yaml
 ARG NEXT_PUBLIC_SITE_URL=https://drone.dekgp.com
 ARG R2_PUBLIC_URL=
@@ -43,7 +44,7 @@ RUN bun run build
 FROM node:22-alpine AS arduino
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates gcompat libstdc++
-ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data
+ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data ARDUINO_DIRECTORIES_USER=/opt/arduino/user
 RUN set -eu; \
     case "$TARGETARCH" in \
       amd64) arch=64bit; sha=683cf2a6b8953e3d632e7e4512c36667839d2073349c4b6d312e4c67592359bd ;; \
@@ -56,14 +57,29 @@ RUN set -eu; \
     tar -xzf "/tmp/$archive" -C /usr/local/bin arduino-cli; \
     arduino-cli core update-index; \
     arduino-cli core install arduino:avr@1.8.8; \
+    arduino-cli lib install IRremote@4.7.1; \
     mkdir /tmp/StudioSmoke; \
     printf '#include <Wire.h>\nvoid setup() { Wire.begin(); }\nvoid loop() {}\n' > /tmp/StudioSmoke/StudioSmoke.ino; \
     arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old /tmp/StudioSmoke; \
     rm -rf /opt/arduino/data/staging "/tmp/$archive" /tmp/StudioSmoke
 
+# clangd is isolated from the web app's database/storage credentials.
+FROM node:22-bookworm-slim AS language
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap libusb-1.0-0 libzstd1 libtinfo6 ca-certificates unzip wget && rm -rf /var/lib/apt/lists/*
+RUN wget -q https://github.com/clangd/clangd/releases/download/23.1.0/clangd-linux-23.1.0.zip -O /tmp/clangd.zip && echo "e53b1a96196095faedb7642cf64964f7fb9ad4a0c1f00dd2c172a3d9dcbafdfd  /tmp/clangd.zip" | sha256sum -c - && unzip -q /tmp/clangd.zip -d /tmp/clangd && cp /tmp/clangd/*/bin/clangd /usr/local/bin/clangd && cp -r /tmp/clangd/*/lib/* /usr/local/lib/ && rm -rf /tmp/clangd /tmp/clangd.zip
+WORKDIR /app
+COPY --from=deps /app/node_modules/ws ./node_modules/ws
+COPY tools/language/service.mjs ./tools/language/service.mjs
+COPY --from=arduino /opt/arduino /opt/arduino
+RUN mkdir -p /opt/arduino/user/libraries
+ENV PORT=3101 STUDIO_TOOLCHAIN_ROOT=/opt/arduino
+USER node
+EXPOSE 3101
+CMD ["node", "tools/language/service.mjs"]
+
 FROM node:22-alpine AS runner
 RUN apk add --no-cache gcompat libstdc++
-ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data
+ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data ARDUINO_DIRECTORIES_USER=/opt/arduino/user
 COPY --from=arduino /usr/local/bin/arduino-cli /usr/local/bin/arduino-cli
 COPY --from=arduino --chown=node:node /opt/arduino /opt/arduino
 WORKDIR /app

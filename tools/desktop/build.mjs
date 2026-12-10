@@ -13,6 +13,9 @@ run(['x', 'prisma', 'generate']);
 run(['x', 'fumadocs-mdx']);
 run(['tools/desktop/provision-arduino.mjs']);
 run(['tools/desktop/provision-adb.mjs']);
+run(['tools/desktop/provision-clangd.mjs']);
+// Never retain files traced by an older build in a new installer.
+rmSync('.next/standalone', { recursive: true, force: true });
 run(['x', 'next', 'build'], { ...process.env, BUILD_STANDALONE: '1' });
 
 const standalone = '.next/standalone';

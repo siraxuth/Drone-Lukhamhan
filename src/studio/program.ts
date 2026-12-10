@@ -11,7 +11,7 @@ export const isIfStep = (step: Step): step is IfStep => (step as IfStep).kind ==
 export const isRepeatStep = (step: Step): step is RepeatStep => (step as RepeatStep).kind === 'repeat';
 export const isCallStep = (step: Step): step is CallStep => (step as CallStep).kind === 'call';
 export type Mission = { key: number; doubleTap: boolean; name?: string; steps: Step[]; setupSteps?: Step[]; setupOnly?: boolean; functions?: UserFunction[] };
-export const maxSourceLength = 22_000;
+export const maxSourceLength = 1_000_000;
 export const previousStarter = `void key1() {
   drone.takeOff();
   drone.wait(2200);

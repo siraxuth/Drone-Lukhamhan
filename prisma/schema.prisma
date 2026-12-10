@@ -32,6 +32,7 @@ model User {
   dailyRuns     DailyRun[]
   simulatorWorkspace SimulatorWorkspace?
   rescueCareer RescueCareer?
+  studioProjects StudioProject[]
 
   @@map("user")
 }
@@ -271,4 +272,47 @@ model RescueCareer {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   events Json @default("[]")
   declined Json @default("[]")
+}
+
+
+/// Private editable Studio projects; separate from the public club portfolio.
+model StudioProject {
+  id String @id @default(uuid())
+  ownerId String
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name String
+  data Json
+  revision Int @default(1)
+  updatedAt DateTime @updatedAt
+  revisions StudioProjectRevision[]
+  @@index([ownerId, updatedAt])
+}
+model StudioProjectRevision {
+  id String @id @default(uuid())
+  projectId String
+  project StudioProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revision Int
+  data Json
+  createdAt DateTime @default(now())
+  @@unique([projectId, revision])
+}
+model StudioAsset {
+  id String @id @default(uuid())
+  ownerId String
+  hash String
+  name String
+  type String
+  bytes Int
+  key String
+  createdAt DateTime @default(now())
+  @@unique([ownerId, hash])
+}
+
+model StudioDeviceLink {
+ id String @id @default(uuid())
+ code String @unique
+ secretHash String
+ userId String?
+ expiresAt DateTime
+ createdAt DateTime @default(now())
 }

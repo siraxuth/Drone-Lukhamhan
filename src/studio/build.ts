@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, mkdir, writeFile, readdir, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { validateProjectFiles, validProjectFilename } from '@/language/files';
 import { promisify } from 'node:util';
 import { strToU8, zipSync } from 'fflate';
 import { isCallStep, isIfStep, isRepeatStep, keyName, printStep, remoteBindings, type Mission, type Step } from './program';
@@ -120,23 +121,25 @@ export async function readStudioFirmwareFiles() {
 }
 
 function applyFirmwareOverrides(base: Record<string, string>, overrides?: Record<string, string>) {
-  if (!overrides) return base;
+  if (!overrides) return base as Record<string,string>;
+  validateProjectFiles(overrides);
+  const files:Record<string,string> = {...base};
   for (const [name, source] of Object.entries(overrides)) {
     if (name === 'FcAttitudeFrame.hpp' || name === 'GroundRangeGuard.hpp') continue;  // removed; old saves may hold them
-    if (!firmwareFiles.includes(name as (typeof firmwareFiles)[number]) || typeof source !== 'string' || source.length > 256_000) {
+    if (!validProjectFilename(name) || typeof source !== 'string' || source.length > 1_000_000) {
       throw new Error(`Invalid firmware source file: ${name}`);
     }
     // Saved copies from before the height relay refer to files and functions that no longer exist.
     const needs = { 'protocol.cpp': 'relayHeight', 'protocol.hpp': 'heightFresh', 'DroneEasy.cpp': 'heightKnown', 'DroneEasy.hpp': 'heightKnown' }[name];
     if (needs && !source.includes(needs)) throw new Error(`${name} เป็นไฟล์รุ่นเก่าที่บันทึกไว้ · เปิดแท็บนี้แล้วกด “คืนไฟล์นี้” (คัดลอกส่วนที่แก้เองออกก่อน)`);
-    base[name] = source;
+    files[name] = source;
   }
-  return base;
+  return files;
 }
 
 async function withFirmware<T>(config: StudioConfig, action: (workspace: {
   sketch: string; dir: string; publicHeader: string; cli: string; servoSource: string;
-}) => Promise<T>, firmwareSource?: Record<string, string>, persistent = false): Promise<T> {
+}) => Promise<T>, firmwareSource?: Record<string, string>, persistent = false, namespace = 'local'): Promise<T> {
   const files = applyFirmwareOverrides(await readStudioFirmwareFiles(), firmwareSource);
   for (const [key, value] of Object.entries(config)) {
     const file = key.startsWith('SERVO_') ? 'Servo.ino' : 'config.hpp';
@@ -156,12 +159,12 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
     : '';
   // Keep the build path stable as missions and config values change. Arduino's
   // dependency cache can then rebuild only changed translation units.
-  const buildKey = createHash('sha256').update(JSON.stringify({ fqbn, toolchainManifest })).digest('hex').slice(0, 24);
+  const buildKey = createHash('sha256').update(JSON.stringify({ fqbn, toolchainManifest, namespace, fileNames:Object.keys(files).sort() })).digest('hex').slice(0, 24);
   const dir = persistent ? join(cacheRoot, buildKey) : await mkdtemp(join(tmpdir(), 'drone-studio-'));
   try {
     const sketch = join(dir, 'Studio');
     await mkdir(sketch, { recursive: true });
-    await Promise.all(firmwareFiles.map(name => writeIfChanged(join(sketch, name), files[name])));
+    await Promise.all(Object.entries(files).map(async ([name,text])=>{const target=join(sketch,name);await mkdir(dirname(target),{recursive:true});await writeIfChanged(target,text);}));
     const publicHeader = files['DroneEasy.hpp'].replace('#include "protocol.hpp"', 'class Arduino;') +
       '\nvoid studioService();\nbool studioCancelled();\nvoid studioServoTuneService();\n';
     return await action({ dir, sketch, publicHeader, cli: process.env.STUDIO_ARDUINO_CLI || 'arduino-cli', servoSource: files['Servo.ino'] });
@@ -175,7 +178,7 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
   }
 }
 
-export async function buildFirmwareResult(program: SketchProgram, config: StudioConfig, firmwareSource?: Record<string, string>): Promise<{ hex: string; logs: string[] }> {
+export async function buildFirmwareResult(program: SketchProgram, config: StudioConfig, firmwareSource?: Record<string, string>, cacheNamespace = 'local'): Promise<{ hex: string; logs: string[] }> {
   return withFirmware(config, async ({ dir, sketch, cli }) => {
     const output = join(dir, 'output');
     await mkdir(output, { recursive: true });
@@ -198,7 +201,7 @@ export async function buildFirmwareResult(program: SketchProgram, config: Studio
       logs.unshift(`Compile time: ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);
       throw Object.assign(new Error(error.message), { logs });
     }
-  }, firmwareSource, true);
+  }, firmwareSource, true, cacheNamespace);
 }
 
 export async function buildFirmware(missions: Mission[], config: StudioConfig) {

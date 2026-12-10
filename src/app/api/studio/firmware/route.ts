@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     const chunk = await reader.read();
     if (chunk.done) break;
     length += chunk.value.byteLength;
-    if (length > 600_000) {
+    if (length > 6_000_000) {
       await reader.cancel();
       return Response.json({ error: 'ข้อมูลโปรแกรมมีขนาดใหญ่เกินไป' }, { status: 413 });
     }
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
   if (compiling) return Response.json({ error: 'มีงานคอมไพล์อยู่ ลองอีกครั้งเมื่อเสร็จ' }, { status: 429 });
   compiling = true;
   try {
-    const build = await buildFirmwareResult(program, config, firmwareSource);
+    const build = await buildFirmwareResult(program, config, firmwareSource, session.user.id);
     return Response.json(build, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Studio firmware build failed', error);

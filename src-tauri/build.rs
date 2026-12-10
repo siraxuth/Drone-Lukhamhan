@@ -1,12 +1,15 @@
 fn main() {
-    let attributes = tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
+    let attributes =
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "list_ports",
+            "open_account_link",
             "open_port",
             "write_port",
             "set_port_signals",
             "close_port",
             "read_project_file",
+            "read_project_bytes",
+            "save_project_bytes",
             "complete_project_open",
             "save_project_file",
             "recent_projects",
@@ -17,7 +20,6 @@ fn main() {
             "fc_status",
             "fc_flash",
             "fc_low_alt",
-        ]),
-    );
+        ]));
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

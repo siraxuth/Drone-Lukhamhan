@@ -2,6 +2,8 @@
 
 import { PhoneSceneCamera } from './PhoneSceneCamera';
 import type { CapturePhoneFrame } from '@/flight/phone-remote';
+import { DroneRuntimeContext, RuntimeDrone, PhysicalParticles } from '@/drone/DroneRuntime';
+import { useContext } from 'react';
 import { PayloadRig } from './PayloadRig';
 import type { GatePositions, Payload } from '@/flight/payload';
 import { DRONE_MODEL } from '@/lib/drone-assets';
@@ -551,6 +553,7 @@ function Surroundings() {
 }
 
 export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
+  const runtime=useContext(DroneRuntimeContext);
   const { scene } = useGLTF(low ? DRONE_MODEL.low : DRONE_MODEL.high);
   const model = useMemo(() => {
     const copy = scene.clone(true);
@@ -577,11 +580,12 @@ export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.M
     propsRef.current = [1, 2, 3, 4].map((n) => model.getObjectByName(`Prop_${n}`)).filter(Boolean) as THREE.Object3D[];
   }, [model, propsRef]);
   // 1 หน่วยโมเดล = 160 มม.
-  return <primitive object={model} scale={0.16} />;
+  return runtime.blueprint ? <group rotation={[0,Math.PI,0]}><RuntimeDrone/></group> : <primitive object={model} scale={0.16} />;
 }
 
 function HandDrone({ low, loaded, gatePositions }: { low: boolean; loaded: Payload; gatePositions: GatePositions }) {
   const { camera } = useThree();
+  const customDrone=useContext(DroneRuntimeContext).blueprint;
   const group = useRef<THREE.Group>(null);
   useFrame(() => {
     if (!group.current) return;
@@ -589,7 +593,7 @@ function HandDrone({ low, loaded, gatePositions }: { low: boolean; loaded: Paylo
     group.current.quaternion.copy(camera.quaternion);
   });
   return <group ref={group}>
-    <group rotation={[0.45, -0.4, -0.2]} scale={0.6}><DroneModel low={low} /><PayloadRig payload={loaded} gates={gatePositions} /><GripHand /></group>
+    <group rotation={[0.45, -0.4, -0.2]} scale={0.6}><DroneModel low={low} />{!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}<GripHand /></group>
   </group>;
 }
 
@@ -616,6 +620,7 @@ function GripHand() {
 
 /** ยกจากพื้น จับบริเวณแบตเตอรี่ แล้วพลิกทั้งตัวโดรนในมือ */
 function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low: boolean; start: LivePose; walker: React.RefObject<WalkPose>; view: ViewPreset; loaded: Payload; gatePositions: GatePositions }) {
+  const customDrone=useContext(DroneRuntimeContext).blueprint;
   const { camera } = useThree();
   const carrier = useRef<THREE.Group>(null);
   const grip = useRef<THREE.Group>(null);
@@ -638,7 +643,7 @@ function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low:
   return <group ref={carrier} position={origin} quaternion={yaw}>
     <group ref={grip} scale={1.4}>
       <DroneModel low={low} />
-      <PayloadRig payload={loaded} gates={gatePositions} />
+      {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
       <GripHand />
     </group>
   </group>;
@@ -662,6 +667,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
   const beacon = useRef<THREE.Mesh>(null);
   const plumb = useRef<THREE.Mesh>(null);
   const propNodes = useRef<THREE.Object3D[]>([]);
+  const customDrone=useContext(DroneRuntimeContext).blueprint;
   const spinAngle = useRef(0);
   const { invalidate } = useThree();
 
@@ -673,7 +679,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
     const [px, py, pz] = p3(p.x, p.y, p.alt);
     yawGroup.current?.position.set(px, py, pz);
     if (yawGroup.current) yawGroup.current.rotation.y = Math.PI - (p.yaw * Math.PI) / 180;
-    if (tiltGroup.current) tiltGroup.current.rotation.set((p.pitch * Math.PI) / 180, 0, (p.roll * Math.PI) / 180, 'XYZ');
+    if (tiltGroup.current) tiltGroup.current.rotation.set(((customDrone?-p.pitch:p.pitch) * Math.PI) / 180, 0, ((customDrone?-p.roll:p.roll) * Math.PI) / 180, 'XYZ');
     const gy = groundY(p.x, p.y, platforms);
     beacon.current?.position.set(px, gy + 0.004, pz);
     if (shadow.current) { shadow.current.position.set(px, gy, pz); (shadow.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0.12, 0.5 - p.alt * 0.25); }
@@ -740,9 +746,9 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <pointLight position={[0, 0.5, 0.2]} intensity={2.2} distance={3} color="#cfe0ff" />
         <group ref={tiltGroup}>
           <DroneModel low={low} propsRef={propNodes} />
-          <PayloadRig payload={loaded} gates={gatePositions} />
-          {dartRack && <DroneDartRack inventory={dartInventory} />}
-          {needle && <DroneNeedle />}
+          {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
+          {!customDrone && dartRack && <DroneDartRack inventory={dartInventory} />}
+          {!customDrone && needle && <DroneNeedle />}
         </group>
       </group>
       {/* ระนาบรับการลาก/แตะ ครอบทั้งสนามที่ระดับพื้น */}
@@ -1161,6 +1167,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       {!placement && !custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}
+      <PhysicalParticles/>
       {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} loaded={loaded} gatePositions={gatePositions} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} />}
       {rescuePose && walkPoseRef && <RescueDrone low={low} start={rescuePose} walker={walkPoseRef} view={view} loaded={loaded} gatePositions={gatePositions} />}
       {dropPreview && <mesh position={[dropPreview.x, dropPreview.height + 0.008, -dropPreview.y]} rotation-x={-Math.PI / 2}>

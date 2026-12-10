@@ -1,3 +1,5 @@
+import type { DroneBlueprint } from '@/drone/blueprint';
+import type { SimulationCommand, PhysicalRun } from '@/drone/simulation';
 import { launchFrameBars, DRONE_SIZE } from '../field/layout';
 import { countsFor, DEFAULT_GATE, DROP_PAIRS, EMPTY_PAYLOAD, isPayloadChannel, PAYLOAD_CHANNELS, payloadWithCounts, SIDE_CHANNELS, type ChannelCounts, type GatePositions, type Payload, type PayloadChannel } from "./payload";
 import { parse, type Call } from "./parser";
@@ -57,6 +59,7 @@ export type FreeHoop = { id: string; x: number; y: number; size: number; yaw: nu
 export type Waypoint = { id: string; x: number; y: number; r: number; zMin: number; zMax: number; points: number; order?: number };
 
 export type FlightConfig = {
+    blueprint?: DroneBlueprint;
     /** โหมดการเขียนโค้ด: any = ง่าย · drone = บังคับ drone. · parduino = บังคับ pArduino-> */
     style?: Style;
     start: { x: number; y: number };
@@ -97,6 +100,7 @@ export type FlightConfig = {
 export type Frame = { t: number; x: number; y: number; z: number; yaw: number; rpm?: number; pitch?: number; roll?: number };
 export type EventKind = "info" | "warn" | "error" | "drop" | "pop" | "shot" | "shot_b" | "land" | "takeoff" | "hold" | "servo" | "beep";
 export type SimEvent = {
+    actuation?: SimulationCommand;
     t: number;
     kind: EventKind;
     text: string;
@@ -115,6 +119,7 @@ export type SimEvent = {
 };
 export type Breakdown = { label: string; points: number };
 export type Result = {
+    physical?:PhysicalRun;
     frames: Frame[];
     events: SimEvent[];
     /** Time span and source line for highlighting the command currently running. */
@@ -776,6 +781,19 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             return false;
         };
 
+        // A custom assembly owns its payload. Never consult the lesson magazine or score a reference hit.
+        if (cfg.blueprint?.profile === 'physical' && /^(drop|dropl|dropr|dropleft|dropright|droppair|dropall|droppayload|shoot|shootb|shotb|shoots1|shoots2)$/.test(name)) {
+            const kind = name.startsWith('drop') ? 'cargo' as const : 'shooter' as const;
+            let modules = cfg.blueprint.modules.filter(m => m.kind === kind);
+            if (['dropl','dropleft'].includes(name)) modules = modules.filter(m => m.position[0] < 0);
+            if (['dropr','dropright'].includes(name)) modules = modules.filter(m => m.position[0] >= 0);
+            if (name === 'shoots1') modules = modules.slice(0, 1);
+            if (name === 'shoots2') modules = modules.slice(1, 2);
+            ev({kind:'servo',line:c.line,text:`${kind === 'cargo' ? 'เปิดชุดปล่อยบอล' : 'สั่งชุดยิง'} ${modules.length} ชุด`,actuation:{type:'mechanism',kind,ids:modules.map(m=>m.id)}});
+            commandTimeline.push({start:commandStart,end:t,line:c.line});
+            continue;
+        }
+
         switch (name) {
             case "calibration":
             case "calibrateanddelay":
@@ -1136,6 +1154,22 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     holdMs = hold;
                 }
                 break;
+            }
+            case "servorelease":
+            case "servoreleasedual":
+            case "servoangle":
+            case "servoangledual": {
+                const pairs = c.args.length >= 4 ? [[c.args[0],c.args[1]],[c.args[2],c.args[3]]] : [[c.args[0],c.args[1]]];
+                const angle = name.includes('angle');
+                const ports = pairs.map(([port,value]) => {const module=cfg.blueprint?.modules.find(m=>m.port===port);return {port,pulse:angle?(module?.minPulse??490)+(value/180)*((module?.maxPulse??2550)-(module?.minPulse??490)):value};});
+                if(ports.some(p=>!Number.isInteger(p.port)||p.port<1||p.port>6||!Number.isFinite(p.pulse)||p.pulse<300||p.pulse>3000)){ev({kind:'error',line:c.line,text:'พอร์ตเซอร์โวต้องเป็น PORT1–PORT6 และพัลส์ 300–3000 µs'});break;}
+                ev({kind:'servo',line:c.line,text:ports.map(p=>`PORT${p.port} → ${p.pulse} µs`).join(' · '),actuation:{type:'servo',ports}});
+                break;
+            }
+            case "ledclear":
+            case "ledcolor": {
+                const [port,r,g,b]=name==='ledclear'?[c.args[0]??5,0,0,0]:c.args.length===4?c.args:[5,...c.args];
+                ev({kind:'info',line:c.line,text:`LED PORT${port} → RGB(${r},${g},${b})`,actuation:{type:'led',port,rgb:[r,g,b]}});break;
             }
             case "servoconfig": {
                 const [channel, closed, open] = c.args;

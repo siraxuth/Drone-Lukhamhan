@@ -20,6 +20,7 @@ const config = {
   outputFileTracingIncludes: {
     '/api/studio/firmware': ['./firmware/studio.avr.aes'],
     '/api/studio/firmware/source': ['./firmware/studio.avr.aes'],
+    '/api/studio/language/session': ['./firmware/studio.avr.aes'],
     '/sitemap.xml': ['./CHANGELOG.md'],
     '/changelog': ['./CHANGELOG.md'],
     '/simulator/rescue': ['./content/rescue/**/*.json', './public/rescue/models/*.glb'],

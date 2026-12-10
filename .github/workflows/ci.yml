@@ -21,6 +21,8 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
+      - name: Drone workspace and C++ source mapping tests
+        run: bun test ./tools/drone/domain.test.js
       - name: Typecheck
         run: bun run typecheck
       - name: Build

@@ -3,12 +3,12 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
 
 type TauriApi = {
-  core: { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> };
+  core: { invoke<T>(command: string, args?: Record<string, unknown> | Uint8Array): Promise<T> };
   event: { listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void> };
 };
 
 type TauriWindow = Window & { __TAURI__?: TauriApi; droneStudioDesktop?: NonNullable<Window['droneStudioDesktop']> };
-type ProjectDraft = { id: string; path: string; text: string };
+type ProjectDraft = { id: string; path: string; text: string; binary?:boolean };
 type UpdateState = NonNullable<Window['droneStudioDesktop']> extends { getUpdateState(): Promise<infer T> } ? T : never;
 
 const appWindow = typeof window === 'undefined' ? undefined : window as TauriWindow;
@@ -84,6 +84,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
 
   appWindow.droneStudioDesktop = {
     isDesktop: true,
+    openAccountLink:code=>core.invoke('open_account_link',{code}),
     restoreStorage,
     listPorts: () => core.invoke('list_ports'),
     openPort: (path, baudRate, parity) => core.invoke('open_port', { path, baudRate, parity }),
@@ -146,7 +147,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       if (!path || Array.isArray(path)) return;
       await openProjectPath(path);
     },
-    getPendingProject: async () => pendingProject,
+    getPendingProject: async () => {if(!pendingProject)return null;return {...pendingProject,...(pendingProject.binary?{bytes:new Uint8Array(await core.invoke<ArrayBuffer>('read_project_bytes',{id:pendingProject.id}))}:{})};},
     completeProjectOpen: async (id, accepted) => {
       if (!pendingProject || pendingProject.id !== id) return;
       const project = pendingProject;
@@ -163,6 +164,11 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       const path = selected.toLowerCase().endsWith('.droneproj') ? selected : `${selected}.droneproj`;
       await core.invoke('save_project_file', { path, text });
       return path.split(/[\\/]/).pop() ?? null;
+    },
+    saveProjectBinary: async(name,bytes)=>{
+      const safeName=name.replace(/[\\/:*?"<>|]+/g,'-').slice(0,60)||'Drone Studio';
+      const selected=await save({defaultPath:`${safeName}.droneproj`,filters:[{name:'Drone Studio',extensions:['droneproj']}]});if(!selected)return null;
+      const path=selected.toLowerCase().endsWith('.droneproj')?selected:selected+'.droneproj';const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);return path.split(/[\\/]/).at(-1)??null;
     },
     onProjectPending: listener => {
       projectListeners.add(listener);

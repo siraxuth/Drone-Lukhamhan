@@ -6,6 +6,7 @@ import * as monaco from 'monaco-editor';
 import type { Cmd } from '@/flight/commands';
 import type { DesktopSettings } from './desktop-settings';
 import { monacoTheme } from './desktop-settings';
+import { WorkspaceLanguage, type WorkspaceLanguageProps } from '@/language/WorkspaceLanguage';
 import type { HoverInfo } from '@/components/CodeEditor';
 
 loader.config({ monaco });
@@ -33,6 +34,7 @@ declare global {
 }
 
 type Props = {
+  workspace?: WorkspaceLanguageProps;
   value: string;
   onChange(value: string): void;
   commands: Cmd[];
@@ -98,9 +100,10 @@ function matchesBrowserShortcut(event: KeyboardEvent, shortcut: string) {
   return key === event.key.toLowerCase() || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash') || (key === ',' && event.code === 'Comma');
 }
 
-export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe }: Props) {
+export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace }: Props) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorationIds = useRef<string[]>([]);
+  const semanticReady=useRef(false);
   const [mounted, setMounted] = useState(false);
   const registrations = useRef<monaco.IDisposable[]>([]);
   const handleRef = useRef<EditorHandle | null>(null);
@@ -148,7 +151,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     registrations.current.push(monaco.languages.registerCompletionItemProvider('cpp', {
       triggerCharacters: ['.', '>', ':', '_'],
       provideCompletionItems(model, position) {
-        if (model !== editor.getModel()) return { suggestions: [] };
+        if (semanticReady.current || model !== editor.getModel()) return { suggestions: [] };
         const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
         const before = line.match(/(?:\bdrone\.|\bpArduino->)([\w]*)$/);
         const namespace = before?.[0].startsWith('drone.') ? 'drone' : before ? 'pArduino' : '';
@@ -198,7 +201,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
 
     registrations.current.push(monaco.languages.registerHoverProvider('cpp', {
       provideHover(model, position) {
-        if (model !== editor.getModel()) return null;
+        if (semanticReady.current || model !== editor.getModel()) return null;
         const offset = model.getOffsetAt(position);
         const info = describeRef.current?.(offset);
         if (!info) return null;
@@ -278,8 +281,9 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     monaco.editor.setTheme(theme);
   }, [theme, settings.customThemes, settings.theme]);
 
-  return <div className="h-full min-h-0 w-full overflow-hidden" aria-label="ตัวแก้ไข C++ Drone Studio">
-    <Editor
+  return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="ตัวแก้ไข C++ Drone Studio">
+    <div className="min-h-0 flex-1"><Editor
+      path={workspace ? `file:///workspace/${workspace.filename}` : undefined}
       height="100%"
       language="cpp"
       theme={theme}
@@ -313,6 +317,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         bracketPairColorization: { enabled: true },
         guides: { bracketPairs: true, indentation: true },
       }}
-    />
+    /></div>
+    {workspace && mounted && <WorkspaceLanguage onReady={ready=>{semanticReady.current=ready;}} monaco={monaco} editor={editorRef.current} {...workspace} />}
   </div>;
 }
