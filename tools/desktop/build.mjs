@@ -16,7 +16,7 @@ run(['tools/desktop/provision-adb.mjs']);
 run(['tools/desktop/provision-clangd.mjs']);
 // Never retain files traced by an older build in a new installer.
 rmSync('.next/standalone', { recursive: true, force: true });
-run(['x', 'next', 'build'], { ...process.env, BUILD_STANDALONE: '1' });
+run(['x', 'next', 'build'], { ...process.env, BUILD_STANDALONE: '1', DRONE_STUDIO_DESKTOP_BUILD: '1' });
 
 const standalone = '.next/standalone';
 const prismaRuntimeDirectory = `${standalone}/.next/node_modules/@prisma`;
@@ -41,8 +41,16 @@ try {
 mkdirSync(`${standalone}/.next/static`, { recursive: true });
 cpSync('public', `${standalone}/public`, { recursive: true, force: true });
 cpSync('.next/static', `${standalone}/.next/static`, { recursive: true, force: true });
-// Keep previously built installers out of the standalone app's traced files.
-rmSync(`${standalone}/release`, { recursive: true, force: true });
+// Ship only what the app runs: build inputs traced by the compiler, previous installers and
+// the assets of website-only pages stay out of the installer.
+for (const path of [
+  'release', 'src', 'video', 'reverse-engineering', 'assets', 'tools', 'vercel.json', 'components.json',
+  'public/about', 'public/landing', 'public/learn', 'public/parts-previews',
+  'public/models/competitor.glb', 'public/models/drone-landing.glb', 'public/models/drone-landing-lite.glb',
+  'public/models/reference-imu.glb', 'public/models/reference-range.glb',
+  '.next/server/app/admin', '.next/server/app/learn', '.next/server/app/battle', '.next/server/app/works',
+]) rmSync(`${standalone}/${path}`, { recursive: true, force: true });
+rmSync(`${standalone}/node_modules/@img`, { recursive: true, force: true });
 mkdirSync('.desktop-resources/firmware', { recursive: true });
 cpSync('firmware/studio.avr.aes', '.desktop-resources/firmware/studio.avr.aes', { force: true });
 mkdirSync('.desktop-resources/fc', { recursive: true });

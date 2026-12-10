@@ -16,7 +16,7 @@ type Message = {
   method?: string;
   params?: any;
   result?: any;
-  error?: { message: string };
+  error?: { message: string; code?: number };
 };
 export class LanguageClient {
   private indexing = false;
@@ -105,9 +105,11 @@ export class LanguageClient {
         if (request) {
           clearTimeout(request.timer);
           this.pending.delete(msg.id);
-          msg.error
+          // Typing while clangd is answering cancels the old request; that is normal, not an error.
+          const stale = msg.error?.code === -32801 || msg.error?.code === -32800;
+          msg.error && !stale
             ? request.reject(new Error(msg.error.message))
-            : request.resolve(msg.result);
+            : request.resolve(msg.result ?? null);
         }
       }
       if (msg.method === 'textDocument/publishDiagnostics') {

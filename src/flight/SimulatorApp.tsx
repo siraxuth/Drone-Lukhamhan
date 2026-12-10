@@ -307,7 +307,9 @@ const CODE_COURSE: TourStep[] = [
 export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly = false, desktop = false }: { scenarios: ScenarioView[]; initialWorkspace: SimulatorWorkspaceData | null; signedIn: boolean; remoteOnly?: boolean; desktop?: boolean }) {
   const qs = useSearchParams();
   const {blueprint,update:updateBlueprint,ready:blueprintReady}=useBlueprint();
-  const [customDrone,setCustomDrone]=useState(qs.get('custom')==='1');
+  const [wantsCustomDrone,setCustomDrone]=useState(qs.get('custom')==='1');
+  // Building your own drone is a website feature; a choice saved earlier must not stick in the app.
+  const customDrone=!desktop&&wantsCustomDrone;
   useEffect(()=>{if(!blueprintReady)return;if(qs.get('custom')!=='1'&&localStorage.getItem('drone-studio:sim-custom')==='1')setCustomDrone(true);},[blueprintReady]);
   const [settings, setSettings] = useWorkspaceSettings(desktop);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -602,10 +604,10 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <Link href="/studio" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><CodeXml className="size-4" aria-hidden /> Studio</Link>
         <span aria-current="page" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl bg-surface-2 px-2.5 text-sm font-semibold"><Gamepad2 className="size-4" aria-hidden /> Simulator</span>
         <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><BookOpen className="size-4" aria-hidden /> คู่มือ</Link>
-        <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>เปิด .droneproj</Button><Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>เก็บโปรเจกต์</Button>
+        <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>เปิด .droneproj</Button>{!desktop&&<Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>เก็บโปรเจกต์</Button>}
         <input ref={projectFileInput} type="file" accept=".droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>100*1024*1024){setProjectMessage('ไฟล์ใหญ่เกิน 100 MB');return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage('เปิดโปรเจกต์พร้อมโมเดลแล้ว');}).catch(error=>setProjectMessage(String(error)));e.target.value='';}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
-        <Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">แต่งโดรน</Link>
-        <select aria-label="โดรนที่ใช้จำลอง" className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">โดรนบทเรียนเดิม</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select>
+        {!desktop&&<><Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">แต่งโดรน</Link>
+        <select aria-label="โดรนที่ใช้จำลอง" className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">โดรนบทเรียนเดิม</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select></>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ตั้งค่า</Button>
       </nav>
       <header className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">

@@ -1243,7 +1243,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         </div>
         <details className="border-t border-line pt-2 text-sm">
           <summary className="cursor-pointer font-semibold focus-visible:outline-2 focus-visible:outline-brand-blue">ไฟในสนาม</summary>
-          <p className="mt-1 text-xs text-muted-foreground">{lightsLocked ? 'ระดับยากบังคับเปิดไฟพื้นทั้ง 4 มุม · แสงสะท้อนรบกวน optical flow ใส่ฝาครอบบังแสงที่ลำ (หน้าแต่งโดรน) ช่วยได้' : 'ไฟด้านบนสาดทั่วสนาม · ไฟพื้นสาดเฉพาะแนว · ระดับยากแสงมีผลต่อ optical flow'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{lightsLocked ? 'ระดับยากบังคับเปิดไฟพื้นทั้ง 4 มุม · แสงสะท้อนรบกวน optical flow ใส่ฝาครอบบังแสงที่ลำ (แต่งโดรนบนเว็บ) ช่วยได้' : 'ไฟด้านบนสาดทั่วสนาม · ไฟพื้นสาดเฉพาะแนว · ระดับยากแสงมีผลต่อ optical flow'}</p>
           <FieldSet className="mt-3 gap-2"><FieldLegend variant="label">ไฟด้านบน 4 มุม</FieldLegend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ceilingLights.map((enabled, index) => <label key={index} className="flex items-center gap-2 squircle-xl border border-line bg-surface-2 px-2 py-1.5 text-xs"><input type="checkbox" checked={enabled} onChange={event => setCeilingLights(previous => previous.map((value, i) => i === index ? event.target.checked : value) as CeilingLights)} />{['ซ้ายบน', 'ขวาบน', 'ซ้ายล่าง', 'ขวาล่าง'][index]}</label>)}</div>
           </FieldSet>

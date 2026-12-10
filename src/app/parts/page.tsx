@@ -8,5 +8,5 @@ const description = 'หมุนโมเดลโดรน 3 มิติ ส�
 export const metadata: Metadata = { title, description, alternates: { canonical: '/parts' }, ...shareMetadata({ title, description, path: '/parts' }) };
 
 export default function PartsPage() {
-  return <main className="h-dvh overflow-hidden"><PartsWorkspace desktop={process.env.DRONE_STUDIO_LOCAL==='1'} /></main>;
+  return <main className="h-dvh overflow-hidden"><PartsWorkspace /></main>;
 }

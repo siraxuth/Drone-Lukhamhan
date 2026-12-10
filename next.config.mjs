@@ -15,7 +15,11 @@ const config = {
   // Docker (Dockerfile) ตั้ง BUILD_STANDALONE=1 เพื่อได้โฟลเดอร์รันเดี่ยว · บน Vercel ไม่ตั้ง ไม่มีผล
   output: process.env.BUILD_STANDALONE ? 'standalone' : undefined,
   // ใส่ CSS ลงใน HTML เลย ไม่ต้องรอโหลดไฟล์ .css ก่อนวาดหน้า (ตัด render-blocking 60 KB)
-  experimental: { inlineCss: true },
+  experimental: {
+    inlineCss: true,
+    // The desktop app starts one local server: load pages when they are opened, not all at launch.
+    ...(process.env.DRONE_STUDIO_DESKTOP_BUILD ? { preloadEntriesOnStart: false } : {}),
+  },
   // ไฟล์ที่อ่านด้วย fs ตอนรัน ต้องบอกให้ Vercel แพ็กไปกับฟังก์ชันด้วย
   outputFileTracingIncludes: {
     '/api/studio/firmware': ['./firmware/studio.avr.aes'],
@@ -67,6 +71,8 @@ const config = {
   },
   images: {
     formats: ['image/avif', 'image/webp'],
+    // The app serves its own files over loopback; resizing them there only needs a large native library.
+    unoptimized: Boolean(process.env.DRONE_STUDIO_DESKTOP_BUILD),
     // รูปทั้งหมดอยู่บน Cloudflare R2
     remotePatterns: process.env.R2_PUBLIC_URL
       ? [{ protocol: 'https', hostname: new URL(process.env.R2_PUBLIC_URL).hostname }]

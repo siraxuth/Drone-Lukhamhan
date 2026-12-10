@@ -32,7 +32,8 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
 }
 
 export function generateStaticParams() {
-  return source.generateParams();
+  // Prerendering every manual page added ~270 MB to the desktop installer; the app renders them on demand.
+  return process.env.DRONE_STUDIO_DESKTOP_BUILD ? [] : source.generateParams();
 }
 
 export async function generateMetadata(props: { params: Promise<{ slug?: string[] }> }): Promise<Metadata> {

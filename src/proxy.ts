@@ -9,12 +9,15 @@ export function proxy(request: NextRequest) {
   if (process.env.DRONE_STUDIO_LOCAL === '1') {
     const { pathname } = request.nextUrl;
     if (pathname === '/') return NextResponse.redirect(new URL('/studio', request.url));
-    const page = ['/studio', '/simulator', '/parts', '/docs', '/login'].some(path => pathname === path || pathname.startsWith(`${path}/`));
+    const page = ['/studio', '/simulator', '/docs', '/login'].some(path => pathname === path || pathname.startsWith(`${path}/`));
     const api = pathname.startsWith('/api/studio/') || pathname === '/api/search'
       || ['/api/simulator/phone', '/api/simulator/workspace', '/api/simulator/rescue'].includes(pathname);
     const asset = pathname.startsWith('/_next/') || pathname === '/studio-worker.js'
       || /\.(?:avif|webp|png|jpe?g|svg|glb|gltf|stl|wasm|mp4|woff2?|ico|webmanifest|json)$/.test(pathname);
-    if (!page && !api && !asset) return new NextResponse('Not Found', { status: 404 });
+    // Every other page belongs to the website: stay inside the app instead of showing a dead end.
+    if (!page && !api && !asset) return pathname.startsWith('/api/')
+      ? new NextResponse('Not Found', { status: 404 })
+      : NextResponse.redirect(new URL('/studio', request.url));
     return NextResponse.next();
   }
   if (request.nextUrl.pathname !== '/learn' && !request.nextUrl.pathname.startsWith('/learn/')) return NextResponse.next();

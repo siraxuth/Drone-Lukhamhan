@@ -6,7 +6,6 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
-import { ProjectSync } from '@/drone/ProjectSync';
 import { insertCppStatement } from '@/language/cpp-mutation';
 import { useBlueprint } from '@/drone/useBlueprint';
 import { blueprintMass } from '@/drone/blueprint';
@@ -36,6 +35,8 @@ import { maxSourceLength, missionName, parseProgram, previousStarter, printProgr
 import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
 import { servoPortNumber } from './servo-ports';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
+// Web only: cloud/project library. A dynamic import keeps it out of what the desktop app loads.
+const ProjectSync = dynamic(() => import('@/drone/ProjectSync').then(m => m.ProjectSync), { ssr: false });
 import { checkFlightOrder } from './flight-check';
 import { createStudioProject, downloadStudioProject, parseStudioProject, encodeStudioProject, decodeStudioProject, studioProjectExtension, studioProjectMime } from './project-file';
 
@@ -991,8 +992,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           {desktopMode && <Button size="sm" variant="outline" title={updateActionLabel} disabled={['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}><RefreshCw aria-hidden className={updateState.status === 'downloading' || updateState.status === 'checking' ? 'animate-spin' : ''} />{updateState.status === 'available' ? `อัปเดต ${updateState.version ?? ''}` : updateState.status === 'downloading' ? `${updateState.percentage ?? 0}%` : updateState.status === 'downloaded' ? 'ติดตั้งอัปเดต' : updateState.status === 'installing' ? 'กำลังติดตั้ง' : updateState.status === 'error' ? 'ลองอัปเดต' : 'อัปเดต'}</Button>}
           <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่า" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>
           <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
-          <details className="relative"><summary className="cursor-pointer squircle-xl border border-line px-2 py-1 text-xs">โปรเจกต์ / บัญชี</summary><div className="absolute right-0 top-9 z-50 w-[min(24rem,90vw)] shadow-xl">{blueprintReady&&<ProjectSync projectId={profileId} blueprint={blueprint} studio={projectSnapshot} onLoad={updateBlueprint} onLoadStudio={project=>void loadProjectText(JSON.stringify(project))}/>}</div></details>
-          <Link href="/parts?mode=custom" className="inline-flex min-h-8 items-center gap-1 squircle-xl border border-line px-2 text-xs">แต่งโดรน · {Math.round(blueprintMass(blueprint).massKg*1000)} g</Link>
+          {!desktopMode && <><details className="relative"><summary className="cursor-pointer squircle-xl border border-line px-2 py-1 text-xs">โปรเจกต์ / บัญชี</summary><div className="absolute right-0 top-9 z-50 w-[min(24rem,90vw)] shadow-xl">{blueprintReady&&<ProjectSync projectId={profileId} blueprint={blueprint} studio={projectSnapshot} onLoad={updateBlueprint} onLoadStudio={project=>void loadProjectText(JSON.stringify(project))}/>}</div></details>
+          <Link href="/parts?mode=custom" className="inline-flex min-h-8 items-center gap-1 squircle-xl border border-line px-2 text-xs">แต่งโดรน · {Math.round(blueprintMass(blueprint).massKg*1000)} g</Link></>}
           <Button size="sm" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} onClick={() => { setTab('config'); setToolOpen(true); }}>Config</Button>
           {!desktopMode && <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? 'อัปเดตแอป' : 'ดาวน์โหลดแอป'}</DropdownMenuTrigger>
@@ -1135,7 +1136,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           <section aria-label="จำลองก่อนบิน" className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">สนามจำลอง · Simulator</h2><p className="text-xs text-muted-foreground">{remoteSim ? 'บังคับด้วยรีโมต USB · โหมดโค้ดกดปุ่ม K บนรีโมตเพื่อรันภารกิจ' : 'กดปุ่ม KEY ด้านล่างเพื่อเลือกและรันภารกิจจากโค้ดหรือบล็อก พร้อม Config ล่าสุด'}</p></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>รีโมต USB</Button></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
-              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={{...flightConfig,blueprint}} scene={simScene}
+              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={desktopMode ? flightConfig : {...flightConfig,blueprint}} scene={simScene}
                 bigPlay={false} fullHeightField studioMode onStart={() => {}} onFinish={() => {}} playLabel="เริ่มจำลองภารกิจ" />
               {source.trim() && parsed.error && <p className="mt-1 px-2 py-1 text-xs text-muted-foreground">สนามจำลองยังรันโค้ด C++ ชุดนี้ไม่ได้</p>}
               {orderError && sourceKind === 'cpp' && <p className="mt-1 px-2 py-1 text-xs text-muted-foreground">{orderError}</p>}
