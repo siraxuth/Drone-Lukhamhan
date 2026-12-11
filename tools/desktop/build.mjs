@@ -12,6 +12,10 @@ const run = (args, env = process.env) => {
 run(['x', 'prisma', 'generate']);
 run(['x', 'fumadocs-mdx']);
 run(['tools/desktop/provision-arduino.mjs']);
+// The stock AVR core includes obsolete WiFi Shield ELF images. linuxdeploy
+// crashes while parsing those foreign, big-endian binaries; Nano builds never
+// use them. Keep the core, bootloaders, compiler and libraries intact.
+rmSync('.desktop-resources/arduino/data/packages/arduino/hardware/avr/1.8.8/firmwares/wifishield', { recursive: true, force: true });
 run(['tools/desktop/provision-adb.mjs']);
 run(['tools/desktop/provision-clangd.mjs']);
 // Never retain files traced by an older build in a new installer.
