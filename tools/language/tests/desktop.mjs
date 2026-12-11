@@ -23,10 +23,17 @@ const stop = async () => {
   const running = child;
   child = undefined;
   const exited = once(running, 'exit');
-  running.kill('SIGTERM');
-  const timer = setTimeout(() => running.kill('SIGKILL'), 3000);
+  const signal = name => {
+    try {
+      if (process.platform === 'win32') running.kill(name);
+      else process.kill(-running.pid, name);
+    } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  };
+  signal('SIGTERM');
+  const timer = setTimeout(() => signal('SIGKILL'), 3000);
   await exited;
   clearTimeout(timer);
+  signal('SIGKILL');
 };
 for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{void stop().finally(()=>rm(data,{recursive:true,force:true})).finally(()=>process.exit(143));});
 async function start() {
@@ -38,6 +45,7 @@ async function start() {
   origin = `http://127.0.0.1:${port}`;
   child = spawn(process.env.DRONE_TEST_NODE || process.execPath, ['--max-old-space-size=384', '--max-semi-space-size=8', join(root, 'server.js')], {
     cwd: root,
+    detached: process.platform !== 'win32',
     env: {
       ...process.env,
       NODE_ENV: 'production',

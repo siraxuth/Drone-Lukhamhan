@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--inside', action='store_true')
@@ -39,7 +40,14 @@ try:
     result = subprocess.run([node, 'tools/language/tests/desktop.mjs'], env=env)
 finally:
     for path in reversed(mounts):
-        subprocess.run(['umount', str(path)], check=True)
+        # clangd may still be reaping after the test server's process group exits.
+        for attempt in range(50):
+            unmount = subprocess.run(['umount', str(path)], capture_output=True)
+            if unmount.returncode == 0:
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError(unmount.stderr.decode())
     if temporary:
         temporary.cleanup()
 sys.exit(result.returncode)
