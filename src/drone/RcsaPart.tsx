@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { LANDING_DRONE_MODEL } from '@/lib/drone-assets';
+import { LANDING_DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { paintForTheme } from '@/scene/paint';
 import type { DroneModule } from './blueprint';
 import { rcsaSlot } from './rcsa-parts';
@@ -24,7 +24,7 @@ export function RcsaPart({ module, fallback, selected, xray, explode, spin, slot
   explode: number;
   spin?: () => boolean;
 }) {
-  const { scene } = useGLTF(LANDING_DRONE_MODEL.high);
+  const { scene } = useGLTF(LANDING_DRONE_MODEL.high, DRACO_DECODER_PATH);
   const props = useRef<THREE.Object3D[]>([]);
   const { root, materials, parts } = useMemo(() => {
     const root = new THREE.Group();
@@ -100,4 +100,4 @@ export function RcsaPart({ module, fallback, selected, xray, explode, spin, slot
     </group>
   );
 }
-useGLTF.preload(LANDING_DRONE_MODEL.high);
+useGLTF.preload(LANDING_DRONE_MODEL.high, DRACO_DECODER_PATH);

@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls, useGLTF, useProgress } from '@react-three/drei';
 import * as THREE from 'three';
-import { LANDING_DRONE_MODEL } from '@/lib/drone-assets';
+import { LANDING_DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { kindOf, labels, prerequisites, whiteArm, type Kind } from './mounts';
 import { partById, partFromNode, type PartId } from './data';
 import { GLBoundary, WebGLNotice, useWebGL } from './webgl';
@@ -128,7 +128,7 @@ function CameraPreset({
 }
 
 function IsolatedPart({ part }: { part: PartId }) {
-  const { scene } = useGLTF(LANDING_DRONE_MODEL.high);
+  const { scene } = useGLTF(LANDING_DRONE_MODEL.high, DRACO_DECODER_PATH);
   const isolated = useMemo(() => {
     const selected = new THREE.Group();
 
@@ -186,7 +186,7 @@ function IsolatedPart({ part }: { part: PartId }) {
 }
 
 function ReferenceBoard({sensor}: {sensor: 'imu'|'range'}) {
-  const {scene}=useGLTF('/models/reference-'+sensor+'.glb');
+  const {scene}=useGLTF('/models/reference-'+sensor+'.glb', DRACO_DECODER_PATH);
   const model=useMemo(()=>{
     const copy=scene.clone(true);
     const bounds=new THREE.Box3().setFromObject(copy);
@@ -226,7 +226,7 @@ export function PartDetailModel({ part, reference }: { part: PartId; reference?:
 }
 
 function useWorkshopModel() {
-  const { scene } = useGLTF(LANDING_DRONE_MODEL.high);
+  const { scene } = useGLTF(LANDING_DRONE_MODEL.high, DRACO_DECODER_PATH);
   return useMemo(() => {
     const root = new THREE.Group();
     const groups = new Map<string, THREE.Group>();

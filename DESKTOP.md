@@ -50,6 +50,8 @@ Linux portable archives from 1.16.0 and earlier contained a Debian-marked binary
 
 ## Local analysis and memory
 
+All drone GLBs use the bundled Draco decoder at `/rescue/decoders/draco/`, including preloads and Docs demos. Runtime models and accessory geometry are retained in the installer. The offline gate decodes every compressed primitive in the five bundled drone/accessory models and checks the decoder's local HTTP paths.
+
 Desktop starts its bundled clangd on loopback when Code is opened. It does not use the website's language gateway, OAuth, or a database. The local school-email profile works without an internet connection. The readiness banner is hidden; editor underlines, hover, completion, definitions and project-wide rename remain available.
 
 clangd keeps the active file open, stores precompiled headers on disk and uses one worker with a low-priority background project index. Unchanged file snapshots are not resent. After 30 seconds in the background or tray, analysis stops and releases its process; returning to the window reconnects automatically. Closing the workspace also disposes its cached Monaco tab models. In a Linux measurement of the same nine-file project, clangd RSS fell from approximately 96 MiB to 51 MiB; this measures clangd, not the entire app or its WebView/GPU memory.

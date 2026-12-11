@@ -10,7 +10,7 @@ import { paintForTheme, useDarkTheme } from './paint';
 import { poses, type Pose } from './poses';
 import type { Quality } from './quality';
 
-import { LANDING_DRONE_MODEL as MODEL } from '@/lib/drone-assets';
+import { LANDING_DRONE_MODEL as MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 
 type Seg = { name: string; center: number; top: number; height: number };
 
@@ -72,7 +72,7 @@ function makeArrow(color: string, clockwise: boolean) {
 }
 
 function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
-  const { scene } = useGLTF(url);
+  const { scene } = useGLTF(url, DRACO_DECODER_PATH);
   // โมเดลถูกดึงและสร้างเสร็จแล้ว (ส่วนนี้ mount หลังพ้น Suspense) → รอเฟรมเดียวให้ภาพขึ้นจอก่อนค่อยบอกว่าพร้อม
   useEffect(() => {
     const id = requestAnimationFrame(() => onReady?.());

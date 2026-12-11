@@ -58,8 +58,8 @@ cpSync('.next/static', `${standalone}/.next/static`, { recursive: true, force: t
 for (const path of [
   'release', 'src', 'video', 'reverse-engineering', 'assets', 'tools', 'vercel.json', 'components.json',
   'public/about', 'public/landing', 'public/learn', 'public/parts-previews',
-  'public/models/competitor.glb', 'public/models/drone-landing.glb', 'public/models/drone-landing-lite.glb',
-  'public/models/reference-imu.glb', 'public/models/reference-range.glb', 'public/models/accessories.glb',
+  'public/models/competitor.glb',
+  'public/models/reference-imu.glb', 'public/models/reference-range.glb',
   '.next/server/app/admin', '.next/server/app/learn', '.next/server/app/battle', '.next/server/app/works',
 ]) rmSync(`${standalone}/${path}`, { recursive: true, force: true });
 rmSync(`${standalone}/node_modules/@img`, { recursive: true, force: true });

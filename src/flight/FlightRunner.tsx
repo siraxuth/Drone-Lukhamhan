@@ -16,7 +16,7 @@ import { FieldPlan2D } from '@/field/FieldPlan2D';
 import { DRONE_SIZE, launchFrameBars } from '@/field/layout';
 import type { RuleEvent } from '@/rules/types';
 import { detectQuality } from '@/scene/quality';
-import { DRONE_MODEL } from '@/lib/drone-assets';
+import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { useGLTF, useTexture } from '@react-three/drei';
 import { CircleHelp, Footprints, Keyboard, Gamepad2, Braces, Layers, Lightbulb, Maximize2, Minimize2, Pause, Play, RotateCcw, Ruler, Video, Volume2, VolumeX } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -280,7 +280,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setSupports3d(q !== 'off');
     setMode(q === 'off' ? '2d' : '3d');
     if (q !== 'off') {
-      useGLTF.preload(q === 'high' ? DRONE_MODEL.high : DRONE_MODEL.low);
+      useGLTF.preload(q === 'high' ? DRONE_MODEL.high : DRONE_MODEL.low, DRACO_DECODER_PATH);
       useTexture.preload(q === 'high' ? '/field/mat-2048.webp' : '/field/mat-1024.webp');
     }
     try { setMuted(localStorage.getItem('flight-muted') === '1'); } catch { /* ไม่มี storage ก็ไม่เป็นไร */ }

@@ -7,7 +7,7 @@ import { DroneRuntimeContext, RuntimeDrone, PhysicalParticles } from '@/drone/Dr
 import { useContext } from 'react';
 import { PayloadRig } from './PayloadRig';
 import type { GatePositions, Payload } from '@/flight/payload';
-import { DRONE_MODEL } from '@/lib/drone-assets';
+import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls, RoundedBox, useGLTF, useTexture } from '@react-three/drei';
@@ -555,7 +555,7 @@ function Surroundings() {
 
 export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
   const runtime=useContext(DroneRuntimeContext);
-  const { scene } = useGLTF(low ? DRONE_MODEL.low : DRONE_MODEL.high);
+  const { scene } = useGLTF(low ? DRONE_MODEL.low : DRONE_MODEL.high, DRACO_DECODER_PATH);
   const model = useMemo(() => {
     const copy = scene.clone(true);
     copy.traverse((object) => {

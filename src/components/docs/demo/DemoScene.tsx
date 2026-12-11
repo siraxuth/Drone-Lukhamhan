@@ -1,6 +1,6 @@
 'use client';
 
-import { DRONE_MODEL } from '@/lib/drone-assets';
+import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -26,7 +26,7 @@ type Props = {
 };
 
 function Drone({ steps, states, clock, onStep, hasBall, dark }: Pick<Props, 'steps' | 'states' | 'clock' | 'onStep' | 'dark'> & { hasBall: boolean }) {
-  const { scene } = useGLTF(DRONE_MODEL.low);
+  const { scene } = useGLTF(DRONE_MODEL.low, DRACO_DECODER_PATH);
   const pos = useRef<THREE.Group>(null);
   const tilt = useRef<THREE.Group>(null);
   const ball = useRef<THREE.Mesh>(null);
@@ -209,4 +209,4 @@ export default function DemoScene(props: Props) {
   );
 }
 
-useGLTF.preload(DRONE_MODEL.low);
+useGLTF.preload(DRONE_MODEL.low, DRACO_DECODER_PATH);

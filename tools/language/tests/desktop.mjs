@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import WebSocket from 'ws';
+import { validateBundledModels } from '../../desktop/test-models.mjs';
 const root = resolve('.next/standalone');
 const data = await mkdtemp(join(tmpdir(), 'studio-desktop-probe-'));
 const key = randomBytes(32).toString('hex');
@@ -86,11 +87,12 @@ async function request(path, init = {}) {
   });
 }
 try {
+  await validateBundledModels(join(root, 'public'));
   await start();
   const studio = await request('/studio');
   if (!studio.ok || !(await studio.text()).includes('data-studio-shell'))
     throw new Error('Studio did not render its workspace shell');
-  for (const path of ['/simulator', '/docs', '/docs/code/first-flight', '/blockly/sprites.svg', '/blockly/handopen.cur', '/downloads/drone_sanam5/protocol.cpp']) {
+  for (const path of ['/simulator', '/docs', '/docs/code/first-flight', '/blockly/sprites.svg', '/blockly/handopen.cur', '/downloads/drone_sanam5/protocol.cpp', '/rescue/decoders/draco/draco_wasm_wrapper.js', '/rescue/decoders/draco/draco_decoder.wasm', '/models/drone-landing.glb', '/models/accessories.glb']) {
     const response = await request(path);
     if (!response.ok || !new URL(response.url).pathname.startsWith(path)) throw new Error('Local page/asset failed: ' + path + ' ' + response.status);
     await response.arrayBuffer();

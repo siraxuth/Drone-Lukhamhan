@@ -4,14 +4,14 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Grid, Line, OrbitControls, useGLTF } from '@react-three/drei';
 import { Suspense, useMemo, useRef } from 'react';
 import type { Group, Object3D } from 'three';
-import { DRONE_MODEL } from '@/lib/drone-assets';
+import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import type { Frame } from '@/flight/engine';
 
 const legHeight = 0.0702;
 const radians = Math.PI / 180;
 
 function Drone({ pose }: { pose: Frame }) {
-  const { scene } = useGLTF(DRONE_MODEL.low);
+  const { scene } = useGLTF(DRONE_MODEL.low, DRACO_DECODER_PATH);
   const model = useMemo(() => scene.clone(true), [scene]);
   const propellers = useMemo(() => [1, 2, 3, 4].flatMap(index => {
     const propeller = model.getObjectByName(`Prop_${index}`);

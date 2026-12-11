@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { getAsset } from './assets';
 import {
@@ -58,13 +60,12 @@ function ImportedMesh({
       const asset = module.asset && (await getAsset(module.asset));
       if (!asset) return;
       const bytes = asset.bytes.slice().buffer;
-      const root =
-        asset.type === 'glb'
-          ? (await new GLTFLoader().parseAsync(bytes, '')).scene
-          : new THREE.Mesh(
-              new STLLoader().parse(bytes),
-              new THREE.MeshStandardMaterial(),
-            );
+      let root: THREE.Object3D;
+      if (asset.type === 'glb') {
+        const decoder = new DRACOLoader().setDecoderPath(DRACO_DECODER_PATH).setWorkerLimit(1);
+        try { root = (await new GLTFLoader().setDRACOLoader(decoder).parseAsync(bytes, '')).scene; }
+        finally { decoder.dispose(); }
+      } else root = new THREE.Mesh(new STLLoader().parse(bytes), new THREE.MeshStandardMaterial());
       if (!active) {
         dispose(root);
         return;

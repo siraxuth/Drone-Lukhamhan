@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { ACCESSORY_MODEL } from '@/lib/drone-assets';
+import { ACCESSORY_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { modulePulseAngle, type DroneModule } from './blueprint';
 import { accessoryDims, accessoryScale, LED_PITCH, type AccessoryKind } from './accessories';
 
@@ -21,7 +21,7 @@ export function AccessoryPart({ module, selected, xray, pulse }: {
   pulse?: number;
 }) {
   const kind = module.kind as AccessoryKind;
-  const { scene } = useGLTF(ACCESSORY_MODEL);
+  const { scene } = useGLTF(ACCESSORY_MODEL, DRACO_DECODER_PATH);
   const count = kind === 'led' ? Math.max(1, Math.min(60, Math.round(module.ledCount))) : 1;
   const loaded = kind === 'cargo' ? module.loaded : 0;
   const ball = module.itemRadiusM;
@@ -123,7 +123,7 @@ export function AccessoryPart({ module, selected, xray, pulse }: {
 
 /** The kit's own 11-hole beam, stretched to reach a motor that is not on a stock arm. */
 export function KitBeam({ from, to }: { from: [number, number]; to: [number, number] }) {
-  const { scene } = useGLTF(ACCESSORY_MODEL);
+  const { scene } = useGLTF(ACCESSORY_MODEL, DRACO_DECODER_PATH);
   const beam = useMemo(() => {
     const source = scene.getObjectByName('Kit 11-hole beam');
     return source ? source.clone(true) : null;
