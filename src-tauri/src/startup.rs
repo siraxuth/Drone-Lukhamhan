@@ -1,10 +1,22 @@
 use std::{
     io::{Read, Write},
     net::TcpStream,
+    path::Path,
     process::{Child, Command},
     thread,
     time::{Duration, Instant},
 };
+
+pub fn server_command(node: &Path, webapp: &Path) -> Command {
+    let mut command = Command::new(dunce::simplified(node));
+    // Node's entry-point realpath handling rejects some Windows verbatim paths.
+    // Resolve the fixed entry relative to the explicitly selected working directory.
+    command
+        .arg("server.js")
+        .current_dir(dunce::simplified(webapp));
+    configure_server(&mut command);
+    command
+}
 
 pub fn configure_server(command: &mut Command) {
     // The packaged runtime must not inherit another application's Node preload paths.
@@ -62,6 +74,30 @@ pub fn wait_for_server(
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn server_entry_is_relative_to_its_selected_directory() {
+        let command = server_command(Path::new("node"), Path::new("Drone Studio/webapp"));
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["server.js"]);
+        assert_eq!(
+            command.get_current_dir(),
+            Some(Path::new("Drone Studio/webapp"))
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn node_does_not_receive_verbatim_drive_paths() {
+        let command = server_command(
+            Path::new(r"\\?\C:\Drone Studio\node\node.exe"),
+            Path::new(r"\\?\C:\Drone Studio\webapp"),
+        );
+        assert_eq!(command.get_program(), r"C:\Drone Studio\node\node.exe");
+        assert_eq!(
+            command.get_current_dir(),
+            Some(Path::new(r"C:\Drone Studio\webapp"))
+        );
+    }
 
     #[test]
     fn inherited_node_preloads_are_removed() {

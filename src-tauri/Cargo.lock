@@ -2063,6 +2063,7 @@ name = "lukhamhan-drone-studio"
 version = "1.16.1"
 dependencies = [
  "aes-gcm",
+ "dunce",
  "serde",
  "serde_json",
  "serialport",

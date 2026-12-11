@@ -46,6 +46,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          cache-on-failure: true
       - run: bun install --frozen-lockfile
       - name: Build complete desktop resources
         run: bun run desktop:build

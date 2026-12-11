@@ -129,7 +129,7 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
             &serde_json::json!({"status":"starting","version":env!("CARGO_PKG_VERSION")}),
         )?,
     )?;
-    let resources = app.path().resource_dir()?;
+    let resources = dunce::simplified(&app.path().resource_dir()?).to_owned();
     let entry = resources.join("webapp").join("server.js");
     if !entry.is_file() {
         return Err(format!("Local Studio server is missing: {}", entry.display()).into());
@@ -151,10 +151,8 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     }
     let log = std::fs::File::create(&log_path)?;
     let local_key = load_or_create_key(&data_dir.join("desktop-session.key"))?;
-    let mut command = Command::new(node);
+    let mut command = startup::server_command(&node, &resources.join("webapp"));
     command
-        .arg(entry)
-        .current_dir(resources.join("webapp"))
         .env("NODE_ENV", "production")
         .env("HOSTNAME", "127.0.0.1")
         .env("PORT", port.to_string())
@@ -179,7 +177,6 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     ] {
         command.env_remove(name);
     }
-    startup::configure_server(&mut command);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
