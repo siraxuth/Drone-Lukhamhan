@@ -7,7 +7,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { validateBundledModels } from '../../desktop/test-models.mjs';
-const root = resolve('.next/standalone');
+const root = resolve(process.env.DRONE_TEST_WEBAPP || '.next/standalone');
 const data = await mkdtemp(join(tmpdir(), 'studio-desktop-probe-'));
 const key = randomBytes(32).toString('hex');
 let child;
@@ -36,7 +36,7 @@ async function start() {
   const port = reserved.address().port;
   await new Promise((r) => reserved.close(r));
   origin = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, ['--max-old-space-size=384', '--max-semi-space-size=8', join(root, 'server.js')], {
+  child = spawn(process.env.DRONE_TEST_NODE || process.execPath, ['--max-old-space-size=384', '--max-semi-space-size=8', join(root, 'server.js')], {
     cwd: root,
     env: {
       ...process.env,
@@ -45,7 +45,7 @@ async function start() {
       PORT: String(port),
       DRONE_STUDIO_LOCAL: '1',
       DRONE_STUDIO_LOCAL_KEY: key,
-      DRONE_STUDIO_RESOURCES: resolve('.desktop-resources'),
+      DRONE_STUDIO_RESOURCES: resolve(process.env.DRONE_TEST_RESOURCES || '.desktop-resources'),
       DRONE_STUDIO_USER_DATA: data,
       BETTER_AUTH_URL: origin,
       NEXT_PUBLIC_SITE_URL: origin,

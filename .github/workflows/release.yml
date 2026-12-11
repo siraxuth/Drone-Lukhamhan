@@ -162,6 +162,12 @@ jobs:
       - name: Prepare update archive and platform installers
         shell: bash
         run: node tools/desktop/prepare-tauri-release-assets.mjs "${{ matrix.platform }}" "${{ matrix.target }}"
+      - name: Test packaged AppImage without internet
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          appimage=$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)
+          sudo -E unshare --net --mount python3 tools/desktop/test-offline-linux.py --inside --appimage "$appimage"
       - uses: actions/upload-artifact@v4
         with:
           name: tauri-release-${{ matrix.target }}

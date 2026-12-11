@@ -42,6 +42,10 @@ try {
   $session = Invoke-WebRequest "$origin/api/studio/local-session" -Method Post -ContentType 'application/json' -Body '{"email":"windows-smoke@lukhamhan.ac.th"}' -SessionVariable studioSession
   $studio = Invoke-WebRequest "$origin/studio" -WebSession $studioSession
   if ($studio.StatusCode -ne 200 -or -not $studio.Content.Contains('data-studio-shell')) { throw 'Installed Studio failed to render' }
+  foreach ($path in @('/simulator', '/docs', '/docs/code/first-flight')) {
+    $page = Invoke-WebRequest "$origin$path" -WebSession $studioSession
+    if ($page.StatusCode -ne 200) { throw "Installed page failed: $path" }
+  }
   $body = @{sourceKind='cpp';config=@{};source='void setup(){drone.beginDefault();drone.ledColor(PORT5,0,255,0);drone.servoRelease(PORT1,1520);} void loop(){drone.poll();}'} | ConvertTo-Json -Compress
   $compiled = Invoke-RestMethod "$origin/api/studio/firmware" -Method Post -ContentType 'application/json' -Body $body -WebSession $studioSession -TimeoutSec 90
   if (-not $compiled.hex.StartsWith(':')) { throw 'Installed Windows Arduino compiler did not return HEX' }

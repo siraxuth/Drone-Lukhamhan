@@ -1,18 +1,45 @@
-"""Run the packaged server with loopback only and a read-only installation."""
+"""Run the server or final AppImage with loopback only and a read-only installation."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--inside', action='store_true')
+parser.add_argument('--appimage', type=Path)
+args = parser.parse_args()
+if not args.inside:
+    os.execvp('unshare', ['unshare', '--user', '--map-root-user', '--net', '--mount', sys.executable, str(Path(__file__).resolve()), '--inside', *sys.argv[1:]])
 
 root = Path(__file__).resolve().parents[2]
-if "--inside" not in sys.argv:
-    os.execvp("unshare", ["unshare", "--user", "--map-root-user", "--net", "--mount", sys.executable, str(Path(__file__).resolve()), "--inside"])
-
+image = args.appimage.resolve() if args.appimage else None
 os.chdir(root)
-subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
-for path in [root / ".desktop-resources", root / ".next/standalone"]:
-    if not path.is_dir():
-        raise SystemExit("Build desktop resources before the offline test")
-    subprocess.run(["mount", "--bind", str(path), str(path)], check=True)
-    subprocess.run(["mount", "-o", "remount,bind,ro", str(path)], check=True)
-os.execvp("node", ["node", "tools/language/tests/desktop.mjs"])
+subprocess.run(['ip', 'link', 'set', 'lo', 'up'], check=True)
+temporary = tempfile.TemporaryDirectory(prefix='studio-appimage-') if image else None
+mounts = []
+env = os.environ.copy()
+node = 'node'
+try:
+    if image:
+        subprocess.run([str(image), '--appimage-extract'], cwd=temporary.name, stdout=subprocess.DEVNULL, check=True)
+        installed = Path(temporary.name) / 'squashfs-root/usr/lib/Lukhamhan Drone Studio'
+        node = str(installed / 'node/node')
+        env.update(DRONE_TEST_NODE=node, DRONE_TEST_WEBAPP=str(installed / 'webapp'), DRONE_TEST_RESOURCES=str(installed / 'drone-studio-resources'))
+        paths = [installed]
+    else:
+        paths = [root / '.desktop-resources', root / '.next/standalone']
+    for path in paths:
+        if not path.is_dir():
+            raise SystemExit(f'Installation missing: {path}')
+        subprocess.run(['mount', '--bind', str(path), str(path)], check=True)
+        mounts.append(path)
+        subprocess.run(['mount', '-o', 'remount,bind,ro', str(path)], check=True)
+    result = subprocess.run([node, 'tools/language/tests/desktop.mjs'], env=env)
+finally:
+    for path in reversed(mounts):
+        subprocess.run(['umount', str(path)], check=True)
+    if temporary:
+        temporary.cleanup()
+sys.exit(result.returncode)

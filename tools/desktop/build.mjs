@@ -1,4 +1,4 @@
-import { cpSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compactToolchains } from './compact-toolchains.mjs';
@@ -31,25 +31,9 @@ const standalone = '.next/standalone';
 for (const name of readdirSync(standalone)) {
   if (name === '.env' || name.startsWith('.env.')) rmSync(join(standalone, name), { force: true });
 }
-const prismaRuntimeDirectory = `${standalone}/.next/node_modules/@prisma`;
-try {
-  for (const name of readdirSync(prismaRuntimeDirectory)) {
-    if (!name.startsWith('client-')) continue;
-    const entry = join(prismaRuntimeDirectory, name);
-    if (!lstatSync(entry).isSymbolicLink()) continue;
-    const runtimeSource = realpathSync(entry);
-    try {
-      unlinkSync(entry);
-    } catch (error) {
-      if (process.platform !== 'win32') throw error;
-      const removal = spawnSync('node', ['-e', "require('node:fs').rmSync(process.argv[1], { recursive: true, force: true })", entry]);
-      if (removal.error || removal.status !== 0) throw removal.error ?? error;
-    }
-    cpSync(runtimeSource, entry, { recursive: true });
-  }
-} catch (error) {
-  if (error.code !== 'ENOENT') throw error;
-}
+// Node handles Windows directory junction removal; Bun's unlink differs here.
+const modules = spawnSync('node', ['tools/desktop/materialize-modules.mjs', `${standalone}/.next/node_modules`], { stdio: 'inherit' });
+if (modules.error || modules.status !== 0) throw modules.error ?? new Error('Could not materialize standalone module aliases');
 mkdirSync(`${standalone}/.next/static`, { recursive: true });
 cpSync('public', `${standalone}/public`, { recursive: true, force: true });
 cpSync('.next/static', `${standalone}/.next/static`, { recursive: true, force: true });
