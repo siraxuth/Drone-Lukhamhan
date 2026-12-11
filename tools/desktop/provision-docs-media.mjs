@@ -4,8 +4,13 @@ import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/pro
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { spawnSync } from 'node:child_process';
 
 const origin = 'https://cdn.dekgp.com/drone_lukhamhan/lessons/lettering/';
+// CI runners are blocked by the media CDN. Fetch the same pinned bytes from our
+// versioned GitHub build resource; refreshes still read the original media.
+const archiveURL = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/download/studio-assets-v1/drone-studio-docs-media-v1.tar.gz';
+const archiveHash = 'b57e14f6f31c3fabb69098faaaa9b4b70681ed909a7b86c938e149c0b741966c';
 const manifestPath = new URL('./docs-media.json', import.meta.url);
 const refresh = process.argv.includes('--refresh');
 const expected = refresh ? {} : JSON.parse(await readFile(manifestPath, 'utf8'));
@@ -26,12 +31,32 @@ const hashFile = async path => {
   for await (const bytes of createReadStream(path)) hash.update(bytes);
   return hash.digest('hex');
 };
+if (!refresh) {
+  let complete = true;
+  for (const name of assets) if (await hashFile(join(cache, name)).catch(() => '') !== expected[name]) complete = false;
+  if (!complete) {
+    const archive = '.desktop-cache/drone-studio-docs-media-v1.tar.gz';
+    if (await hashFile(archive).catch(() => '') !== archiveHash) {
+      const response = await fetch(archiveURL, { signal: AbortSignal.timeout(180_000) });
+      if (!response.ok || !response.body) throw new Error('Offline media archive: HTTP ' + response.status);
+      const temporary = archive + '.part';
+      try {
+        await pipeline(Readable.fromWeb(response.body), createWriteStream(temporary));
+        if (await hashFile(temporary) !== archiveHash) throw new Error('Offline media archive checksum mismatch');
+        await rename(temporary, archive);
+      } finally { await rm(temporary, { force: true }); }
+    }
+    const extracted = spawnSync('tar', ['-xzf', archive, '-C', cache], { stdio: 'inherit', windowsHide: true });
+    if (extracted.error || extracted.status !== 0) throw extracted.error ?? new Error('Could not extract offline lesson media');
+  }
+}
 const result = {};
 for (const name of [...assets].sort()) {
   if (!/^[a-z0-9-]+\.(webp|gif|mp4)$/.test(name)) throw new Error('Invalid lesson asset: ' + name);
   if (!refresh && !expected[name]) throw new Error('Refresh the offline media manifest for: ' + name);
   const path = join(cache, name);
   let hash = await hashFile(path).catch(() => '');
+  if (!refresh && hash !== expected[name]) throw new Error('Offline lesson media checksum mismatch: ' + name);
   if (!hash || refresh || hash !== expected[name]) {
     const response = await fetch(origin + name, { signal: AbortSignal.timeout(120_000) });
     if (!response.ok || !response.body) throw new Error(`Lesson asset ${name}: HTTP ${response.status}`);
