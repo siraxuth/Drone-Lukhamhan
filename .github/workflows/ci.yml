@@ -22,7 +22,7 @@ jobs:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
       - name: Drone workspace and C++ source mapping tests
-        run: bun test ./tools/drone/domain.test.js ./tools/language/tests/compile-client.test.js ./tools/language/tests/client-state.test.js ./tools/desktop/updater.test.js ./tools/desktop/local-toolchain.test.js
+        run: bun test ./tools/drone/domain.test.js ./tools/language/tests/compile-client.test.js ./tools/language/tests/client-state.test.js ./tools/desktop/updater.test.js ./tools/desktop/local-toolchain.test.js ./tools/desktop/arduino-project.test.js
       - name: Typecheck
         run: bun run typecheck
       - name: Build

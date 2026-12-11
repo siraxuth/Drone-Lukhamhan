@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
+import { arduinoArchiveFiles } from './arduino-project';
 
 export type DownloadFile = { name: string; content: string };
 
@@ -10,7 +11,11 @@ function tar(files: DownloadFile[]) {
     buffer.set(encoder.encode(text), offset);
   };
   for (const file of files) {
-    const name = file.name.replace(/^\/+|\.\.(?:\/|$)/g, '').slice(0, 100);
+    const fullName = file.name;
+    const split = fullName.lastIndexOf('/');
+    const name = encoder.encode(fullName).length <= 100 ? fullName : fullName.slice(split + 1);
+    const prefix = name === fullName ? '' : fullName.slice(0, split);
+    if (encoder.encode(name).length > 100 || encoder.encode(prefix).length > 155) throw new Error(`ชื่อไฟล์ยาวเกินขนาด TAR: ${fullName}`);
     const body = encoder.encode(file.content);
     const header = new Uint8Array(512);
     header.set(encoder.encode(name), 0);
@@ -23,6 +28,7 @@ function tar(files: DownloadFile[]) {
     header[156] = 48;
     header.set(encoder.encode('ustar\0'), 257);
     header.set(encoder.encode('00'), 263);
+    header.set(encoder.encode(prefix), 345);
     const checksum = header.reduce((sum, byte) => sum + byte, 0);
     header.set(encoder.encode(checksum.toString(8).padStart(6, '0') + '\0 '), 148);
     chunks.push(header, body);
@@ -46,23 +52,21 @@ function save(data: BlobPart, filename: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function downloadStudioBundle(files: DownloadFile[], format: 'ino' | 'zip' | 'tar.gz' | 'tar.xz') {
-  if (format === 'ino') {
-    const main = files.find(file => file.name === 'Main.ino');
-    if (!main) throw new Error('ไม่พบไฟล์ภารกิจ Main.ino');
-    save(main.content, 'Main.ino', 'text/plain;charset=utf-8');
-    return;
-  }
+export async function downloadStudioBundle(input: DownloadFile[], format: 'ino' | 'zip' | 'tar.gz' | 'tar.xz', title = 'DroneStudio') {
+  const { name, files } = arduinoArchiveFiles(input, title);
   const archiveFiles = files.map(file => ({ [file.name]: strToU8(file.content) }));
-  if (format === 'zip') {
-    save(zipSync(Object.assign({}, ...archiveFiles), { level: 6 }), 'drone-studio-project.zip', 'application/zip');
-    return;
+  // Arduino projects require every source file. The .ino menu exports the whole sketch as ZIP.
+  if (format === 'ino' || format === 'zip') {
+    const filename = `${name}${format === 'ino' ? '-arduino' : ''}.zip`;
+    save(zipSync(Object.assign({}, ...archiveFiles), { level: 6 }), filename, 'application/zip');
+    return filename;
   }
   const raw = tar(files);
   if (format === 'tar.gz') {
     const compressed = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-    save(compressed, 'drone-studio-project.tar.gz', 'application/gzip');
-    return;
+    const filename = `${name}.tar.gz`;
+    save(compressed, filename, 'application/gzip');
+    return filename;
   }
   // Import the CJS build directly: it embeds the WASM payload, while the published ESM
   // entry references a .wasm asset that is missing from the package archive.
@@ -72,5 +76,7 @@ export async function downloadStudioBundle(files: DownloadFile[], format: 'ino' 
   const xz = compress(raw, { format: 'xz', level: 6 });
   const xzBuffer = new ArrayBuffer(xz.byteLength);
   new Uint8Array(xzBuffer).set(xz);
-  save(xzBuffer, 'drone-studio-project.tar.xz', 'application/x-xz');
+  const filename = `${name}.tar.xz`;
+  save(xzBuffer, filename, 'application/x-xz');
+  return filename;
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { arduinoProjectSources } from './arduino-project';
+
 import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -343,7 +345,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       const draft = JSON.parse(localStorage.getItem(storage) ?? 'null');
       if (draft) {
         if (typeof draft.source === 'string') {
-          const restoredSource = draft.source === previousStarter ? starter : draft.source;
+          const restoredSource = [previousStarter, starter.replace(/^#include "DroneEasy\.hpp"\n\n/, '')].includes(draft.source) ? starter : draft.source;
           setSource(restoredSource);
           try {
             setBlockDraft(parseProgram(restoredSource));
@@ -784,18 +786,17 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   function downloadFiles(code: Record<string, string> = firmwareSource ?? {}) {
     return [
-      { name: 'Main.ino', content: source },
-      ...Object.entries(code).map(([name, content]) => ({ name, content })),
+      ...Object.entries(arduinoProjectSources(source, code, config)).map(([name, content]) => ({ name, content })),
       { name: 'studio-config.json', content: JSON.stringify({ config, model, servoTune }, null, 2) },
-      { name: 'README.txt', content: 'Drone Studio code bundle\n\nMain.ino is the editable mission sketch. Source files and studio-config.json are included for local review and compilation.\n' },
+      { name: 'README.txt', content: 'Drone Studio code bundle\n\nExtract the entire project folder, then open the .ino with the same name as that folder in Arduino IDE. All board source files and current config values are included. Select Arduino Nano, ATmega328P (Old Bootloader). Wire comes with Arduino AVR Boards. Keep all .cpp, .hpp and .ino files together.\n' },
     ];
   }
 
   async function download(format: 'ino' | 'zip' | 'tar.gz' | 'tar.xz') {
     try {
       const code = firmwareSource ?? await loadCodeSource();
-      await downloadStudioBundle(downloadFiles(code), format);
-      setNotice(`เตรียมดาวน์โหลด ${format === 'ino' ? 'Main.ino' : `ชุดโค้ด .${format}`} แล้ว`);
+      const filename = await downloadStudioBundle(downloadFiles(code), format, projectName);
+      setNotice(`ดาวน์โหลด ${filename} แล้ว · แตกทั้งโฟลเดอร์แล้วเปิดไฟล์ .ino ที่ชื่อเดียวกับโฟลเดอร์ใน Arduino IDE`);
     } catch (error) { setNotice(`ดาวน์โหลดไม่สำเร็จ: ${(error as Error).message}`); }
   }
 
@@ -964,7 +965,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel>ส่งออกโค้ด</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => void download('ino')}><FileCode2 aria-hidden /> Arduino <span className="ml-auto text-xs text-muted-foreground">.ino</span></DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void download('ino')}><FileCode2 aria-hidden /> โปรเจกต์ Arduino <span className="ml-auto text-xs text-muted-foreground">.ino + source · ZIP</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void download('zip')}><Package aria-hidden /> ZIP <span className="ml-auto text-xs text-muted-foreground">.zip</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void download('tar.gz')}><Archive aria-hidden /> TAR gzip <span className="ml-auto text-xs text-muted-foreground">.tar.gz</span></DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void download('tar.xz')}><FileArchive aria-hidden /> TAR xz <span className="ml-auto text-xs text-muted-foreground">.tar.xz</span></DropdownMenuItem>

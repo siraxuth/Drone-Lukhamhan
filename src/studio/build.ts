@@ -11,6 +11,7 @@ import { isCallStep, isIfStep, isRepeatStep, keyName, printStep, remoteBindings,
 import { type StudioConfig } from './catalog';
 import { firmwareFiles, openFirmware } from './firmware-bundle';
 import { prepareLocalToolchain } from './local-toolchain';
+import { applyArduinoConfig, arduinoSketchSource, sketchDefaults } from './arduino-project';
 
 const run = promisify(execFile);
 const commandOptions = { timeout: 75_000, maxBuffer: 256 * 1024, windowsHide: true };
@@ -118,26 +119,6 @@ ${remoteBindings(missions, routineName, portable ? '' : undefined)}
 
 type SketchProgram = Mission[] | { source: string };
 
-// These defaults are linked only when the sketch does not define its own entry points.
-const keyHandlers = Array.from({ length: 12 }, (_, index) => index + 1);
-const sketchDefaults = `#include "DroneEasy.hpp"
-void studioServoTuneService();
-${keyHandlers.map(key => `void key${key}() __attribute__((weak));\nvoid key${key}Double() __attribute__((weak));`).join('\n')}
-
-void setup() __attribute__((weak));
-void setup() {
-  drone.beginDefault();
-}
-
-void loop() __attribute__((weak));
-void loop() {
-  pArduino->service();
-  drone.ledService();
-${keyHandlers.map(key => `  if (key${key}Double) drone.onKeyTap(Arduino::KEY_${key}, key${key}, key${key}Double);
-  else if (key${key}) drone.onKey${key}(key${key});`).join('\n')}
-}
-`;
-
 export async function readStudioFirmwareFiles() {
   const bundlePath = process.env.STUDIO_FIRMWARE_BUNDLE
     || (process.env.DRONE_STUDIO_RESOURCES && join(process.env.DRONE_STUDIO_RESOURCES, 'firmware', 'studio.avr.aes'))
@@ -165,17 +146,7 @@ function applyFirmwareOverrides(base: Record<string, string>, overrides?: Record
 async function withFirmware<T>(config: StudioConfig, action: (workspace: {
   sketch: string; dir: string; publicHeader: string; cli: string; options: Awaited<ReturnType<typeof compiler>>['options']; servoSource: string;
 }) => Promise<T>, firmwareSource?: Record<string, string>, persistent = false, namespace = 'local'): Promise<T> {
-  const files = applyFirmwareOverrides(await readStudioFirmwareFiles(), firmwareSource);
-  for (const [key, value] of Object.entries(config)) {
-    const file = key.startsWith('SERVO_') ? 'Servo.ino' : 'config.hpp';
-    const declaration = new RegExp(`(\\b${key}\\s*=\\s*)[^;]+`);
-    if (!declaration.test(files[file])) {
-      // A saved copy of older firmware source has no low-altitude settings; build it as it is.
-      if (key.startsWith('SERVO_') || ['MIN_HEIGHT_CM', 'LOW_HEIGHT_CM', 'LOW_BRAKE_MS', 'LAND_APPROACH_CM', 'LAND_DESCEND_MS'].includes(key)) continue;
-      throw new Error('Missing firmware config field');
-    }
-    files[file] = files[file].replace(declaration, (_, prefix: string) => prefix + String(value));
-  }
+  const files = applyArduinoConfig(applyFirmwareOverrides(await readStudioFirmwareFiles(), firmwareSource), config);
   const cacheRoot = process.env.DRONE_STUDIO_USER_DATA
     ? join(process.env.DRONE_STUDIO_USER_DATA, 'studio-build-cache')
     : join(tmpdir(), 'drone-studio-build-cache');
@@ -184,10 +155,10 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
     : '';
   // Keep the build path stable as missions and config values change. Arduino's
   // dependency cache can then rebuild only changed translation units.
-  const buildKey = createHash('sha256').update(JSON.stringify({ fqbn, toolchainManifest, namespace, fileNames:Object.keys(files).sort() })).digest('hex').slice(0, 24);
+  const buildKey = createHash('sha256').update(JSON.stringify({ sketchLayout: 2, fqbn, toolchainManifest, namespace, fileNames:Object.keys(files).sort() })).digest('hex').slice(0, 24);
   const dir = persistent ? join(cacheRoot, buildKey) : await mkdtemp(join(tmpdir(), 'drone-studio-'));
   try {
-    const sketch = join(dir, 'Studio');
+    const sketch = join(dir, 'Main');
     await mkdir(sketch, { recursive: true });
     await Promise.all(Object.entries(files).map(async ([name,text])=>{const target=join(sketch,name);await mkdir(dirname(target),{recursive:true});await writeIfChanged(target,text);}));
     const publicHeader = files['DroneEasy.hpp'].replace('#include "protocol.hpp"', 'class Arduino;') +
@@ -210,20 +181,24 @@ export async function buildFirmwareResult(program: SketchProgram, config: Studio
     await mkdir(output, { recursive: true });
     const source = Array.isArray(program)
       ? firmwareSketch(program)
-      : `#include "DroneEasy.hpp"\nvoid studioServoTuneService();\n#line 1 "Main.ino"\n${program.source}\n`;
+      : arduinoSketchSource(program.source);
+    const addedLines = !Array.isArray(program) && source !== program.source ? 2 : 0;
+    // Map old headerless snippets in diagnostics only; #line here breaks Arduino prototypes.
+    const diagnostic = (line: string) => addedLines ? line.replace(/\bMain\.ino:(\d+):/g,
+      (_, number: string) => `Main.ino:${Math.max(1, Number(number) - addedLines)}:`) : line;
     await Promise.all([
-      writeIfChanged(join(sketch, 'Studio.ino'), source),
+      writeIfChanged(join(sketch, 'Main.ino'), source),
       writeIfChanged(join(sketch, 'StudioSketchDefaults.cpp'), sketchDefaults),
     ]);
     const startedAt = performance.now();
     try {
       const result = await run(cli, cliArgs(['compile', '--fqbn', fqbn, '--jobs', process.env.DRONE_STUDIO_LOCAL === '1' ? '2' : '0', '--build-path', join(dir, 'objects'), '--output-dir', output, sketch]), options);
-      const logs = [result.stdout, result.stderr].filter(Boolean).join('\n').split(/\r?\n/).filter(Boolean);
+      const logs = [result.stdout, result.stderr].filter(Boolean).join('\n').split(/\r?\n/).filter(Boolean).map(diagnostic);
       logs.unshift(`Compile time: ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);
-      return { hex: await readFile(join(output, 'Studio.ino.hex'), 'ascii'), logs };
+      return { hex: await readFile(join(output, 'Main.ino.hex'), 'ascii'), logs };
     } catch (cause) {
       const error = cause as Error & { stdout?: string; stderr?: string };
-      const logs = [error.stdout, error.stderr].filter(Boolean).join('\n').split(/\r?\n/).filter(Boolean);
+      const logs = [error.stdout, error.stderr].filter(Boolean).join('\n').split(/\r?\n/).filter(Boolean).map(diagnostic);
       logs.unshift(`Compile time: ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);
       throw Object.assign(new Error(error.message), { logs });
     }
@@ -243,7 +218,7 @@ export function exportArduino(missions: Mission[], config: StudioConfig) {
     // The export helper compiles Servo.ino into ServoRuntime.cpp for the precompiled
     // library; don't also let Arduino merge the original .ino into its placeholder sketch.
     await rm(join(sketch, 'Servo.ino'));
-    await writeFile(join(sketch, 'Studio.ino'), '#include "DroneEasy.hpp"\nvoid setup() {}\nvoid loop() {}\n');
+    await writeFile(join(sketch, 'Main.ino'), '#include "DroneEasy.hpp"\nvoid setup() {}\nvoid loop() {}\n');
     const compile = ['compile', '--fqbn', fqbn];
     const { stdout } = await run(cli, cliArgs([...compile, '--show-properties=expanded', sketch]), options);
     const tools = /^compiler\.path=(.+)$/m.exec(stdout)?.[1]?.trim();

@@ -120,7 +120,7 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       sourceKind: 'cpp', config: {},
-      source: '#include "Custom.hpp"\n#include <math.h>\nvoid setup(){drone.beginDefault();for(int i=0;i<3;i++){int r=127.5*(sin(i*.01)+1);drone.ledColor(PORT5,r,255,0);delay(10);}customServo();}\nvoid loop(){drone.poll();}',
+      source: '#include "Custom.hpp"\n#include <math.h>\nvoid setup(){drone.beginDefault();for(int i=0;i<3;i++){int r=127.5*(sin(i*.01)+1);drone.ledColor(PORT5,r,255,0);delay(10);}customServo();}\nvoid loop(){drone.onKeyTap(Arduino::KEY_1,key1,key1Double);drone.poll();} void key1(){drone.ledColor(PORT5,0,255,0);} void key1Double(){drone.ledClear(PORT5);}',
       firmwareSource: { 'Custom.hpp': '#pragma once\ninline void customServo(){drone.servoRelease(PORT1,1520);}\n' },
     }),
   });

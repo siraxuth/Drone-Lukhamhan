@@ -3,6 +3,7 @@ import { defaultConfig } from '../../../src/studio/catalog';
 import { resolve, join } from 'node:path';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { verifyArduinoProject } from './arduino-project';
 const desktop = process.argv.includes('--desktop');
 function assertOfflineLogs(logs: string[]) {
   if (desktop && logs.some(line => /Downloading|Error initializing instance|read-only file system/i.test(line))) {
@@ -20,6 +21,7 @@ if (desktop) {
   process.env.STUDIO_ARDUINO_CONFIG = resolve('.desktop-resources/arduino/arduino-cli.yaml');
 }
 try {
+  await verifyArduinoProject(resolve('.desktop-resources'));
   const result=await buildFirmwareResult({source:'#include "Custom.hpp"\n#include <math.h>\nvoid setup(){drone.beginDefault();customColor();for(int i=0;i<3;i++){float r=127.5*(sin(i*.01)+1);drone.ledColor(PORT5,(int)r,255,0);delay(10);}}\nvoid loop(){drone.poll();}\n'},defaultConfig,{'Custom.hpp':'#pragma once\nvoid customColor();\n','src/Custom.cpp':'#include "../DroneEasy.hpp"\n#include "../Custom.hpp"\nvoid customColor(){drone.ledColor(PORT5,0,255,0);}\n'},'workspace-integration-test');
   if(!result.hex.startsWith(':'))throw new Error('Arduino build did not produce Intel HEX');
   assertOfflineLogs(result.logs);

@@ -21,7 +21,9 @@ export const previousStarter = `void key1() {
   drone.bw(100);
   drone.autoLand();
 }`;
-export const starter = `void setup() {
+export const starter = `#include "DroneEasy.hpp"
+
+void setup() {
   drone.beginDefault();
 }
 
@@ -111,7 +113,7 @@ const commandAliases: Record<string, string> = {
 
 export function parseProgram(source: string): Mission[] {
   if (source.length > maxSourceLength) throw new Error('โปรแกรมยาวเกินกำหนด');
-  // Studio supplies these headers when it builds the sketch; accept them in pasted examples.
+  // The flight parser ignores the Arduino sketch header while keeping original line numbers.
   const editorSource = source.replace(/^[\t ]*#include[\t ]*[<"](?:DroneEasy\.hpp|StudioDrone\.h)[>"][\t ]*\r?$/gm, line => ' '.repeat(line.length));
   const token = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|->|\+\+|--|\+=|>=|<=|==|!=|[A-Za-z_]\w*|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fF]?|[{}().;,:<>=]/y;
   const tokens: { value: string; offset: number }[] = [];
@@ -421,7 +423,7 @@ export function printProgram(missions: Mission[]) {
   const body = activeMissions.map(mission =>
     `void ${missionName(mission)}() {\n${mission.steps.map(step => `  ${printStep(step)}\n`).join('')}}`).join('\n\n');
   const loop = `void loop() {\n${remoteBindings(activeMissions, missionName)}\n  drone.poll();\n}`;
-  return [helpers, body, setup, loop].filter(Boolean).join('\n\n');
+  return ['#include "DroneEasy.hpp"', helpers, body, setup, loop].filter(Boolean).join('\n\n');
 }
 
 export function readConfig(value: unknown): StudioConfig {
