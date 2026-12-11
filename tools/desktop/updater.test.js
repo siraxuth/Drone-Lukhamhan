@@ -67,3 +67,21 @@ test('Linux packaging retains all signatures and ships a portable AppImage', () 
     expect(archive.stdout).toContain('run.sh');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Windows release packaging ignores installers from a cached older version', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-windows-package-'));
+  try {
+    const bundle = join(dir, 'src-tauri/target/release/bundle/nsis');
+    mkdirSync(bundle, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '1.16.1' }));
+    for (const version of ['1.16.0','1.16.1']) {
+      writeFileSync(join(bundle, `Studio_${version}_x64-setup.exe`), version);
+      writeFileSync(join(bundle, `Studio_${version}_x64-setup.exe.sig`), `signed-${version}`);
+    }
+    const output = join(dir, 'assets');
+    const result = spawnSync(process.execPath, [resolve('tools/desktop/prepare-tauri-release-assets.mjs'), 'windows', 'windows-x86_64', output], { cwd: dir, encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(output, 'drone-studio-tauri-windows-x86_64.exe'), 'utf8')).toBe('1.16.1');
+    expect(readFileSync(join(output, 'drone-studio-tauri-windows-x86_64.exe.sig'), 'utf8')).toBe('signed-1.16.1');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

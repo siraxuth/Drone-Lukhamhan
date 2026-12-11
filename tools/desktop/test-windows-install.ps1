@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Installer)
+param([Parameter(Mandatory=$true)][string]$Installer, [string]$ExpectedVersion = "")
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'Drone Studio Install Test'
 $logs = Join-Path $env:RUNNER_TEMP 'drone-studio-windows-logs'
@@ -55,6 +55,7 @@ try {
     $state = $null
     try { $state = Get-Content (Join-Path $appData 'startup.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
     if ($state.status -eq 'error') { throw $state.message }
+    if ($ExpectedVersion -and $state.status -eq 'ready' -and $state.version -ne $ExpectedVersion) { throw "Installed app version $($state.version) differs from $ExpectedVersion" }
     $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($desktop.Id)"
     $nodeIds = @($children | Where-Object { $_.Name -eq 'node.exe' } | ForEach-Object { $_.ProcessId })
     if ($nodeIds.Count -gt 0) {

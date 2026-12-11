@@ -27,6 +27,8 @@ jobs:
       - run: bun test ./tools/desktop/updater.test.js
       - name: Prepare offline resources
         run: bun run desktop:build
+      - name: Remove previous installer artifacts
+        run: node -e "require('node:fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
       - name: Build all Linux formats
         run: bunx tauri build --bundles deb,rpm,appimage --config src-tauri/tauri.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' --verbose
         env:
