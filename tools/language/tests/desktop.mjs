@@ -82,6 +82,28 @@ async function request(path, init = {}) {
 }
 try {
   await start();
+  const studio = await request('/studio');
+  if (!studio.ok || !(await studio.text()).includes('data-studio-shell'))
+    throw new Error('Studio did not render its workspace shell');
+  const compile = await request('/api/studio/firmware', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sourceKind: 'cpp', config: {},
+      source: '#include "Custom.hpp"\n#include <math.h>\nvoid setup(){drone.beginDefault();for(int i=0;i<3;i++){int r=127.5*(sin(i*.01)+1);drone.ledColor(PORT5,r,255,0);delay(10);}customServo();}\nvoid loop(){drone.poll();}',
+      firmwareSource: { 'Custom.hpp': '#pragma once\ninline void customServo(){drone.servoRelease(PORT1,1520);}\n' },
+    }),
+  });
+  const compiled = await compile.json();
+  if (!compile.ok || !compiled.hex?.startsWith(':') || !compiled.logs?.some(line => line.includes('Sketch uses')))
+    throw new Error('Desktop compiler failed: ' + JSON.stringify(compiled));
+  const invalid = await request('/api/studio/firmware', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sourceKind: 'cpp', config: {}, source: 'void setup(){this_is_not_valid_cpp;} void loop(){}' }),
+  });
+  const rejected = await invalid.json();
+  if (invalid.ok || !rejected.logs?.some(line => line.includes('this_is_not_valid_cpp')) || rejected.hex)
+    throw new Error('Desktop compiler did not report actual C++ diagnostics');
+  console.log('Desktop compile-only API passed: bundled Arduino CLI, multi-file C++, LED/math/servo, real compiler diagnostics; no serial port used.');
   const bytes = Buffer.alloc(134);
   bytes.writeUInt32LE(1, 80);
   const hash = createHash('sha256').update(bytes).digest('hex');

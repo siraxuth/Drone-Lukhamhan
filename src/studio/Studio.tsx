@@ -32,6 +32,7 @@ import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port }
 import { servoPortNumber } from './servo-ports';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
 import { checkFlightOrder } from './flight-check';
+import { compileStudioJob, StudioCompileError } from './compile';
 import { createStudioProject, downloadStudioProject, parseStudioProject, decodeStudioProject, encodeStudioProject, studioProjectExtension, studioProjectMime } from './project-file';
 
 const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 text-base text-foreground';
@@ -271,7 +272,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [desktopSettings, setDesktopSettings] = useWorkspaceSettings(desktopMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState<'' | 'flash'>('');
+  const operationActive = useRef(false);
+  const [busy, setBusy] = useState<'' | 'compile' | 'flash'>('');
   const [firmwareOpen, setFirmwareOpen] = useState(false);
   const [remoteSim, setRemoteSim] = useState(false);
   // The remote view stays as the user left it, so a plugged-in remote connects without choosing again.
@@ -455,7 +457,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }, []).filter(item => item.steps.length > 0), [parsed.missions]);
   const previewCode = useMemo(() => parsed.error || orderError || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error, orderError]);
   const sourceKind = mode === 'blocks' ? 'blocks' : 'cpp';
-  const job = JSON.stringify({ firmwareRevision: 'studio-cpp-v1', sourceKind, source, config, ...(firmwareSource ? { firmwareSource } : {}) });
+  const job = JSON.stringify({ firmwareRevision: 'studio-cpp-v1', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) });
+  const latestJob = useRef(job);
+  latestJob.current = job;
   const currentHex = artifact?.job === job ? artifact.hex : null;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
   const unsupportedPreview = [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))];
@@ -670,7 +674,39 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   useEffect(() => { void loadCodeSource(); }, [storage]);
 
+  async function compileJob(compileInput: string) {
+    setNotice('กำลังคอมไพล์สำหรับ Arduino Nano (ATmega328P)…');
+    setTerminalLogs(['กำลังคอมไพล์ด้วย Arduino CLI…']);
+    const record = await compileStudioJob(compileInput);
+    setTerminalLogs(record.logs);
+    setArtifact(record);
+    try { localStorage.setItem(`${storage}:hex`, JSON.stringify(record)); }
+    catch { /* The compiled artifact remains usable in this tab. */ }
+    return record;
+  }
+
+  async function compileOnly() {
+    if (operationActive.current || busy || !ready || sourceLoading || configError || !source.trim()) return;
+    operationActive.current = true;
+    setBusy('compile');
+    const snapshot = job;
+    try {
+      await compileJob(snapshot);
+      setNotice(latestJob.current === snapshot
+        ? 'คอมไพล์สำเร็จ · พร้อมอัปโหลดเมื่อเลือกพอร์ต'
+        : 'คอมไพล์โค้ดก่อนแก้ไขสำเร็จ · โค้ดเปลี่ยนแล้ว กรุณาคอมไพล์อีกครั้ง');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setNotice(message);
+      setTerminalLogs([...(error instanceof StudioCompileError ? error.logs : []), `คอมไพล์: error: ${message}`]);
+    } finally {
+      operationActive.current = false;
+      setBusy('');
+    }
+  }
+
   async function upload(servoTuningOnly = false): Promise<boolean> {
+    if (operationActive.current || busy) return false;
     if (liveServoSession) { setNotice('ตัดการเชื่อมต่อจูนเซอร์โวก่อน แล้วจึงอัปโหลดผ่านพอร์ตเดียวกัน'); return false; }
     const serial = serialApi();
     if (!serial || !selectedPort) { setNotice('เลือกพอร์ต USB ของ Arduino Nano ก่อนอัปโหลด'); return false; }
@@ -678,27 +714,17 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       ? JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v2', servoTuningOnly: true, config, ...(firmwareSource ? { firmwareSource } : {}) })
       : job;
     const matchingArtifact = artifact?.job === uploadJob ? artifact : null;
+    operationActive.current = true;
+    let uploading = false;
     setBusy('flash'); setProgress(0); setTerminalLogs([]); setNotice(''); lastLogProgress.current = 0;
     try {
       let hex = matchingArtifact?.hex ?? null;
       if (!hex) {
-        setNotice('กำลังคอมไพล์สำหรับ Arduino Nano (ATmega328P)…');
-        setTerminalLogs(['Sketch uses Drone Studio · Arduino Nano · ATmega328P', 'กำลังส่งโค้ดให้ Arduino CLI…']);
-        const response = await fetch('/api/studio/firmware', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: uploadJob });
-        const result = await response.json();
-        const compilerLogs: string[] = Array.isArray(result.logs) ? result.logs : [];
-        setTerminalLogs([...compilerLogs, ...(response.ok ? ['คอมไพล์สำเร็จ · Arduino Nano · ATmega328P'] : [])]);
-        if (!response.ok) throw new Error(result.error || 'คอมไพล์ไม่สำเร็จ');
-        if (typeof result.hex !== 'string') throw new Error('เซิร์ฟเวอร์ไม่ส่งไฟล์โค้ดบนบอร์ดกลับมา');
-        const compiledHex: string = result.hex;
-        hex = compiledHex;
-        readHex(compiledHex);
-        const record: Artifact = { job: uploadJob, hex: compiledHex, logs: [...compilerLogs, 'คอมไพล์สำเร็จ · Arduino Nano · ATmega328P'] };
-        setArtifact(record);
-        try { localStorage.setItem(`${storage}:hex`, JSON.stringify(record)); } catch { /* Compiled firmware remains ready in this tab. */ }
+        hex = (await compileJob(uploadJob)).hex;
       } else setTerminalLogs(matchingArtifact?.logs ?? ['ใช้โค้ดบนบอร์ดที่คอมไพล์ไว้สำหรับโค้ดและ Config ชุดนี้']);
       setTerminalLogs(previous => [...previous, '', `กำลังเชื่อมต่อกับ ${portLabel(selectedPort)}…`, 'กำลังรีเซ็ต Nano และตรวจ Bootloader…']);
       if (typeof hex !== 'string') throw new Error('ไม่พบโค้ดบนบอร์ดสำหรับอัปโหลด');
+      uploading = true;
       const uploadStarted = performance.now();
       await flashNanoAuto(selectedPort, readHex(hex), percent => {
         setProgress(percent);
@@ -724,11 +750,14 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       setTerminalLogs(previous => [...previous, 'avrdude done.  Thank you.']);
       return true;
     } catch (error) {
-      const message = (error as Error).message;
+      const message = error instanceof Error ? error.message : String(error);
       setNotice(message);
-      setTerminalLogs(previous => [...previous, `avrdude: error: ${message}`]);
+      setTerminalLogs(previous => [
+        ...(error instanceof StudioCompileError ? error.logs : previous),
+        `${uploading ? 'avrdude' : 'คอมไพล์'}: error: ${message}`,
+      ]);
       return false;
-    } finally { setBusy(''); }
+    } finally { operationActive.current = false; setBusy(''); }
   }
 
   const invalid = Boolean(configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
@@ -871,6 +900,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     receive();
     return stop;
   }, [ready, busy, liveServoSession]);
+
+  const renderTerminal = () => <>
+    {terminalLogs.length > 0 && <pre role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" aria-busy={!!busy} className="max-h-64 overflow-auto squircle-xl border border-line bg-surface-2 p-3 font-mono text-xs leading-5 text-foreground">{terminalLogs.join('\n')}</pre>}
+    {notice && <p role="status" className="border-t border-line pt-2 text-sm">{notice}</p>}
+  </>;
 
   const renderCodeWorkspace = () => <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div role="tablist" aria-label="ไฟล์ใน Code" className="flex min-h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface-2 p-2">
@@ -1077,6 +1111,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 if (source.trim() && source !== starter && !window.confirm('โหลดตัวอย่างแทนโค้ดปัจจุบันหรือไม่?')) return;
                 setStudioCodeFile('Main.ino'); setMode('cpp'); edit(starter);
               }}><BookOpen aria-hidden /> ตัวอย่างโค้ด</Button>
+              <Button type="button" variant="outline" size="sm" disabled={!ready || sourceLoading || !!busy || !!configError || !source.trim()} onClick={() => void compileOnly()}>
+                <Check aria-hidden /> {busy === 'compile' ? 'กำลังคอมไพล์…' : 'คอมไพล์'}
+              </Button>
               <Button variant="outline" size="sm" aria-pressed={simShown} onClick={() => setSimShown(shown => !shown)}>{simShown ? 'ซ่อนสนาม' : 'แสดงสนาม'}</Button>
               <div className="flex gap-1 squircle-xl bg-surface-2 p-1">
                 <Button variant={mode === 'blocks' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'blocks'} onClick={() => {
@@ -1103,6 +1140,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               edit(nextSource);
             }} /></div>
           )}
+          {!simShown && (terminalLogs.length > 0 || notice) && <div className="grid shrink-0 gap-2 border-t border-line p-3">{renderTerminal()}</div>}
           <div className="grid shrink-0 gap-1 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">
             {sourceKind === 'blocks' && <p>ปุ่ม K13 ยกเลิกโปรแกรม · K14 ตัดมอเตอร์</p>}
             {blockNotice && <p role="status">โค้ดชุดนี้ยังเปิดเป็นบล็อกไม่ได้ แก้และคอมไพล์ต่อในแท็บ Code ได้</p>}
@@ -1134,9 +1172,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </div>
             <p className="text-xs text-muted-foreground">เลือกพอร์ตไว้ก่อน แล้วกดครั้งเดียว ระบบคอมไพล์สำหรับ ATmega328P และลอง Bootloader 57600/115200 ให้อัตโนมัติ · ต้องใช้ Chrome หรือ Edge</p>
             <Button disabled={!ready || !usbSupported || !selectedPort || invalid || programEmpty || !!busy || !!liveServoSession} onClick={() => void upload()}>
-              <Cable aria-hidden /> {busy === 'flash' ? `กำลังคอมไพล์ / อัปโหลด ${progress ? `· ${progress}%` : ''}` : 'คอมไพล์และอัปโหลด'}
+              <Cable aria-hidden /> {busy === 'flash' ? `กำลังคอมไพล์ / อัปโหลด ${progress ? `· ${progress}%` : ''}` : currentHex ? 'อัปโหลด' : 'คอมไพล์และอัปโหลด'}
             </Button>
-            <Button type="button" variant="outline" disabled={!usbSupported || !!liveServoSession} onClick={() => setFirmwareOpen(true)}>รีโมต / เฟิร์มแวร์</Button>
+            <Button type="button" variant="outline" disabled={!usbSupported || !!busy || !!liveServoSession} onClick={() => setFirmwareOpen(true)}>รีโมต / เฟิร์มแวร์</Button>
             <Dialog open={firmwareOpen} onOpenChange={open => { if (!busy) setFirmwareOpen(open); }}>
               <DialogContent className="max-h-[85dvh] overflow-y-auto">
                 <DialogHeader><DialogTitle>รีโมตและเฟิร์มแวร์</DialogTitle><DialogDescription>รีโมตกับ Nano ใช้ชิป USB เดียวกัน ตรวจว่าเลือกพอร์ตถูกอุปกรณ์</DialogDescription></DialogHeader>
@@ -1147,12 +1185,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                   </select>
                   <Button type="button" variant="outline" onClick={choosePort} disabled={!!busy}><RefreshCw aria-hidden /> ค้นหาพอร์ต</Button>
                 </div>
-                <FirmwarePanel port={selectedPort} busy={busy === 'flash'} onBusy={value => { setProgress(0); setBusy(value ? 'flash' : ''); }} />
+                <FirmwarePanel port={selectedPort} busy={!!busy} onBusy={value => { setProgress(0); setBusy(value ? 'flash' : ''); }} />
               </DialogContent>
             </Dialog>
             {busy === 'flash' && <progress aria-label="ความคืบหน้าการอัปโหลด" value={progress} max={100} className="w-full" />}
-            {terminalLogs.length > 0 && <pre role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" className="max-h-64 overflow-auto squircle-xl border border-line bg-neutral-950 p-3 font-mono text-xs leading-5 text-emerald-300">{terminalLogs.join('\n')}</pre>}
-            {notice && <p role="status" className="border-t border-line pt-2 text-sm">{notice}</p>}
+            {renderTerminal()}
           </section>
           </div>
         </aside>
