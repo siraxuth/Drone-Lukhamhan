@@ -48,15 +48,29 @@ try {
   Write-Host 'Installed Windows server and bundled Arduino compile passed.'
   Stop-Process -Id $server.Id -Force; $server=$null
   $desktop = Start-Process -FilePath $app -PassThru -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput (Join-Path $logs 'app.stdout.log') -RedirectStandardError (Join-Path $logs 'app.stderr.log')
-  Start-Sleep -Seconds 15
-  if ($desktop.HasExited) { throw "Installed desktop exited during startup: $($desktop.ExitCode)" }
-  $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($desktop.Id)"
-  if (-not ($children | Where-Object { $_.Name -eq 'node.exe' })) { throw 'Desktop has no running local Node server' }
+  $nativeReady = $false
+  for ($i=0; $i -lt 120; $i++) {
+    if ($desktop.HasExited) { throw "Installed desktop exited during startup: $($desktop.ExitCode)" }
+    $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($desktop.Id)"
+    $nodeIds = @($children | Where-Object { $_.Name -eq 'node.exe' } | ForEach-Object { $_.ProcessId })
+    if ($nodeIds.Count -gt 0) {
+      $ports = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $nodeIds -and $_.LocalAddress -eq '127.0.0.1' }
+      foreach ($connection in $ports) {
+        try {
+          $page = Invoke-WebRequest "http://127.0.0.1:$($connection.LocalPort)/login" -TimeoutSec 2
+          if ($page.StatusCode -eq 200) { $nativeReady=$true; break }
+        } catch { }
+      }
+    }
+    if ($nativeReady) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not $nativeReady) { throw 'Desktop has no ready local Node server' }
   Write-Host 'Installed Windows desktop stayed running with its own local server.'
 } catch {
   Get-ChildItem $logs -Filter '*.log' | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }
   $appData = Join-Path $env:APPDATA 'org.lukhamhan.drone-studio.rust'
-  Get-ChildItem $appData -Filter '*startup*' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+  Get-ChildItem $appData -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'startup|local-server' } | ForEach-Object { Get-Content $_.FullName -Tail 60 }
   throw
 } finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }

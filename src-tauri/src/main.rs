@@ -1,13 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod fc;
+mod startup;
 
 use serde::Serialize;
 use serialport::{DataBits, Parity, SerialPort, StopBits, UsbPortInfo};
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
@@ -15,7 +16,7 @@ use std::{
         Arc, Mutex,
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tauri::{
     image::Image,
@@ -24,6 +25,7 @@ use tauri::{
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use uuid::Uuid;
 
 struct DesktopState {
@@ -115,10 +117,18 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     if cfg!(debug_assertions) {
         let origin = std::env::var("DRONE_STUDIO_RUST_DEV_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:3100".to_string());
-        wait_for_server(&origin)?;
+        startup::wait_for_server(&origin, None, Duration::from_secs(30))?;
         return Ok((origin, None));
     }
 
+    let data_dir = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&data_dir)?;
+    std::fs::write(
+        data_dir.join("startup.json"),
+        serde_json::to_vec(
+            &serde_json::json!({"status":"starting","version":env!("CARGO_PKG_VERSION")}),
+        )?,
+    )?;
     let resources = app.path().resource_dir()?;
     let entry = resources.join("webapp").join("server.js");
     if !entry.is_file() {
@@ -135,8 +145,11 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     drop(listener);
     let origin = format!("http://127.0.0.1:{port}");
 
-    let data_dir = app.path().app_data_dir()?;
-    std::fs::create_dir_all(&data_dir)?;
+    let log_path = data_dir.join("local-server.log");
+    if log_path.is_file() {
+        let _ = std::fs::copy(&log_path, data_dir.join("local-server.previous.log"));
+    }
+    let log = std::fs::File::create(&log_path)?;
     let local_key = load_or_create_key(&data_dir.join("desktop-session.key"))?;
     let mut command = Command::new(node);
     command
@@ -156,8 +169,8 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
         )
         .env("DRONE_STUDIO_USER_DATA", &data_dir)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(Stdio::from(log.try_clone()?))
+        .stderr(Stdio::from(log));
     for name in [
         "DATABASE_URL",
         "GOOGLE_CLIENT_ID",
@@ -166,13 +179,35 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     ] {
         command.env_remove(name);
     }
+    startup::configure_server(&mut command);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
-    let child = command.spawn()?;
-    wait_for_server(&origin)?;
+    let mut child = command.spawn()?;
+    if let Err(error) = startup::wait_for_server(&origin, Some(&mut child), Duration::from_secs(45))
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+        let tail = log
+            .lines()
+            .rev()
+            .take(15)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n");
+        return Err(format!("{error}\n{}\n{tail}", log_path.display()).into());
+    }
+    std::fs::write(
+        data_dir.join("startup.json"),
+        serde_json::to_vec(
+            &serde_json::json!({"status":"ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}),
+        )?,
+    )?;
     Ok((origin, Some(child)))
 }
 
@@ -186,18 +221,6 @@ fn load_or_create_key(path: &PathBuf) -> Result<String, Box<dyn std::error::Erro
     let key = Uuid::new_v4().simple().to_string() + &Uuid::new_v4().simple().to_string();
     std::fs::write(path, &key)?;
     Ok(key)
-}
-
-fn wait_for_server(origin: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let address = origin.trim_start_matches("http://");
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while Instant::now() < deadline {
-        if TcpStream::connect(address).is_ok() {
-            return Ok(());
-        }
-        thread::sleep(Duration::from_millis(80));
-    }
-    Err("Timed out waiting for the local Drone Studio server".into())
 }
 
 fn navigate(app: &AppHandle, route: &str) {
@@ -805,89 +828,110 @@ async fn fc_low_alt(
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let (origin, server) = server_origin(app).map_err(|error| error.to_string())?;
-            let app_data = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&app_data)?;
-            let web_storage = std::fs::read(app_data.join("studio-storage.json"))
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<HashMap<String, String>>(&bytes).ok())
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|(key, value)| {
-                    key.starts_with("drone-studio:") && key.len() <= 180 && value.len() <= 2_000_000
-                })
-                .collect();
-            let resources = app.path().resource_dir()?;
-            app.manage(DesktopState {
-                origin: origin.clone(),
-                server: Mutex::new(server),
-                ports: Mutex::new(HashMap::new()),
-                projects: ProjectState::new(app_data),
-                web_storage: Mutex::new(web_storage),
-                fc: fc::FcManager::new(
-                    resources.join("drone-studio-resources").join("fc"),
-                    app.path().app_data_dir()?.join("fc-backups"),
-                ),
-            });
-            let icon = Image::from_bytes(include_bytes!("../../src/app/icon.png"))?;
-            let tray_menu = create_tray_menu(app.handle(), &app.state::<DesktopState>().projects)?;
-            TrayIconBuilder::with_id("main-tray")
-                .icon(icon)
-                .tooltip("Lukhamhan Drone Studio")
-                .menu(&tray_menu)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "studio" | "tray-studio" => navigate(app, "/studio"),
-                    "simulator" | "tray-simulator" => navigate(app, "/simulator"),
-                    "docs" | "tray-docs" => navigate(app, "/docs"),
-                    "parts" | "tray-parts" => navigate(app, "/parts?mode=custom"),
-                    "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.show();
-                            let _ = window.set_focus();
+            let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+                let (origin, server) = server_origin(app).map_err(|error| error.to_string())?;
+                let app_data = app.path().app_data_dir()?;
+                std::fs::create_dir_all(&app_data)?;
+                let web_storage = std::fs::read(app_data.join("studio-storage.json"))
+                    .ok()
+                    .and_then(|bytes| {
+                        serde_json::from_slice::<HashMap<String, String>>(&bytes).ok()
+                    })
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(key, value)| {
+                        key.starts_with("drone-studio:")
+                            && key.len() <= 180
+                            && value.len() <= 2_000_000
+                    })
+                    .collect();
+                let resources = app.path().resource_dir()?;
+                app.manage(DesktopState {
+                    origin: origin.clone(),
+                    server: Mutex::new(server),
+                    ports: Mutex::new(HashMap::new()),
+                    projects: ProjectState::new(app_data),
+                    web_storage: Mutex::new(web_storage),
+                    fc: fc::FcManager::new(
+                        resources.join("drone-studio-resources").join("fc"),
+                        app.path().app_data_dir()?.join("fc-backups"),
+                    ),
+                });
+                let icon = Image::from_bytes(include_bytes!("../../src/app/icon.png"))?;
+                let tray_menu =
+                    create_tray_menu(app.handle(), &app.state::<DesktopState>().projects)?;
+                TrayIconBuilder::with_id("main-tray")
+                    .icon(icon)
+                    .tooltip("Lukhamhan Drone Studio")
+                    .menu(&tray_menu)
+                    .on_menu_event(|app, event| match event.id().as_ref() {
+                        "studio" | "tray-studio" => navigate(app, "/studio"),
+                        "simulator" | "tray-simulator" => navigate(app, "/simulator"),
+                        "docs" | "tray-docs" => navigate(app, "/docs"),
+                        "parts" | "tray-parts" => navigate(app, "/parts?mode=custom"),
+                        "show" => {
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
                         }
-                    }
-                    "check-updates" => {
-                        let _ = app.emit("studio:menu:check-updates", ());
-                    }
-                    id if id.starts_with("recent-") => {
-                        if let Ok(index) = id.trim_start_matches("recent-").parse::<usize>() {
-                            if let Some(state) = app.try_state::<DesktopState>() {
-                                if let Ok(paths) = state.projects.recent_paths() {
-                                    if let Some(path) = paths.get(index) {
-                                        let _ = app.emit(
-                                            "studio:project:open-recent",
-                                            path.to_string_lossy().to_string(),
-                                        );
+                        "check-updates" => {
+                            let _ = app.emit("studio:menu:check-updates", ());
+                        }
+                        id if id.starts_with("recent-") => {
+                            if let Ok(index) = id.trim_start_matches("recent-").parse::<usize>() {
+                                if let Some(state) = app.try_state::<DesktopState>() {
+                                    if let Ok(paths) = state.projects.recent_paths() {
+                                        if let Some(path) = paths.get(index) {
+                                            let _ = app.emit(
+                                                "studio:project:open-recent",
+                                                path.to_string_lossy().to_string(),
+                                            );
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .build(app)?;
+                        "quit" => app.exit(0),
+                        _ => {}
+                    })
+                    .build(app)?;
 
-            let window = WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::External(format!("{origin}/studio").parse()?),
-            )
-            .title("Lukhamhan Drone Studio")
-            .inner_size(1500.0, 960.0)
-            .min_inner_size(900.0, 650.0)
-            .on_navigation({
-                let expected_origin = origin.clone();
-                move |url| url.origin().ascii_serialization() == expected_origin
-            })
-            .build()?;
-            let close_window = window.clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = close_window.hide();
+                let window = WebviewWindowBuilder::new(
+                    app,
+                    "main",
+                    WebviewUrl::External(format!("{origin}/studio").parse()?),
+                )
+                .title("Lukhamhan Drone Studio")
+                .inner_size(1500.0, 960.0)
+                .min_inner_size(900.0, 650.0)
+                .on_navigation({
+                    let expected_origin = origin.clone();
+                    move |url| url.origin().ascii_serialization() == expected_origin
+                })
+                .build()?;
+                let close_window = window.clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = close_window.hide();
+                    }
+                });
+                Ok(())
+            })();
+            if let Err(error) = result {
+                let message = format!("เปิด Drone Studio ไม่สำเร็จ\n\n{error}");
+                if let Ok(directory) = app.path().app_data_dir() {
+                    let _ = std::fs::create_dir_all(&directory);
+                    let _ = std::fs::write(directory.join("startup-error.log"), &message);
                 }
-            });
+                let handle = app.handle().clone();
+                app.dialog()
+                    .message(message)
+                    .title("Lukhamhan Drone Studio")
+                    .kind(MessageDialogKind::Error)
+                    .show(move |_| handle.exit(1));
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
