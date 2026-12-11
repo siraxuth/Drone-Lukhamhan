@@ -6,7 +6,7 @@ on:
     inputs:
       tag:
         description: Published release to test
-        default: v1.16.0
+        default: v1.16.1
         required: true
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag || 'v1.16.0' }}
+          RELEASE_TAG: ${{ inputs.tag || 'v1.16.1' }}
         run: gh release download "$env:RELEASE_TAG" --pattern Lukhamhan-Drone-Studio-Windows-x64.exe --dir installer
       - name: Install, start and compile with the packaged Windows app
         shell: pwsh

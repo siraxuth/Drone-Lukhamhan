@@ -368,6 +368,8 @@ impl FcManager {
             .unwrap_or_else(|| "adb".into());
         let mut command = Command::new(executable);
         command.args(args).stdin(Stdio::null()).kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000);
         let output = timeout(Duration::from_secs(seconds), command.output())
             .await
             .map_err(|_| format!("adb {} หมดเวลา", args.first().copied().unwrap_or("command")))?
