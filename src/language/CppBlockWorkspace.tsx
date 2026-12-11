@@ -143,6 +143,7 @@ export function CppBlockWorkspace({
             };
         }
         const w = (workspace.current = Blockly.inject(host.current, {
+          media: '/blockly/',
           renderer: 'zelos',
           toolbox: {
             kind: 'flyoutToolbox',

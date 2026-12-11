@@ -1,4 +1,3 @@
-import { db } from './db';
 import { clean } from './rich';
 import { scenarioSeeds } from './scenario-seeds';
 import { expandedMissions } from './mission-expansion';
@@ -33,7 +32,9 @@ export async function getScenarios(): Promise<ScenarioView[]> {
     id: s.slug, slug: s.slug, title: s.title, briefHtml: learnerBrief(s.brief), starter: bindStarterToKey(withoutInlineReload(s.starter)),
     level: s.level, order: s.order, config: { ...s.config, requiresPayload: s.config.requiresPayload ?? /\bdrop\s*\(/.test(s.solution) },
   }));
+  if (process.env.DRONE_STUDIO_LOCAL === '1') return authored.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'th'));
   try {
+    const { db } = await import('./db');
     const rows = await db.challenge.findMany({ orderBy: [{ order: 'asc' }, { createdAt: 'asc' }] });
     const merged = new Map(authored.map((s) => [s.slug, s]));
     for (const c of rows) {

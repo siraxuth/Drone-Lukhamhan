@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '@/lib/db';
-import { getSession } from '@/lib/auth';
+import { getSession } from '@/lib/session';
 import { isAllowedEmail } from '@/lib/school';
 import { cloudCors, deviceToken } from '@/lib/studio-cloud-auth';
 export const runtime = 'nodejs';

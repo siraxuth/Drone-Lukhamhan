@@ -13,6 +13,7 @@ export function proxy(request: NextRequest) {
     const api = pathname.startsWith('/api/studio/') || pathname === '/api/search'
       || ['/api/simulator/phone', '/api/simulator/workspace', '/api/simulator/rescue'].includes(pathname);
     const asset = pathname.startsWith('/_next/') || pathname === '/studio-worker.js'
+      || pathname.startsWith('/blockly/') || pathname.startsWith('/downloads/') || pathname.startsWith('/desktop-docs/')
       || /\.(?:avif|webp|png|jpe?g|svg|glb|gltf|stl|wasm|mp4|woff2?|ico|webmanifest|json)$/.test(pathname);
     // Every other page belongs to the website: stay inside the app instead of showing a dead end.
     if (!page && !api && !asset) return pathname.startsWith('/api/')

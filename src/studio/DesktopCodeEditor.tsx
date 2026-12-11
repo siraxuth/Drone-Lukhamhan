@@ -34,6 +34,7 @@ declare global {
 }
 
 type Props = {
+  desktop?: boolean;
   workspace?: WorkspaceLanguageProps;
   value: string;
   onChange(value: string): void;
@@ -100,7 +101,7 @@ function matchesBrowserShortcut(event: KeyboardEvent, shortcut: string) {
   return key === event.key.toLowerCase() || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash') || (key === ',' && event.code === 'Comma');
 }
 
-export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace }: Props) {
+export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace, desktop = false }: Props) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorationIds = useRef<string[]>([]);
   const semanticReady=useRef(false);
@@ -299,6 +300,10 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   useEffect(() => () => {
     registrations.current.forEach(registration => registration.dispose());
     if (window.__droneStudioMonaco === handleRef.current) delete window.__droneStudioMonaco;
+    // Monaco keeps tab models for undo; release this workspace when its editor closes.
+    if (workspace) for (const model of monaco.editor.getModels()) {
+      if (model.uri.toString().startsWith('file:///workspace/')) model.dispose();
+    }
   }, []);
 
   const theme = monacoTheme(settings);
@@ -358,6 +363,6 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         guides: { bracketPairs: true, indentation: true },
       }}
     /></div>
-    {workspace && mounted && <WorkspaceLanguage onReady={ready=>{semanticReady.current=ready;}} monaco={monaco} editor={editorRef.current} {...workspace} />}
+    {workspace && mounted && <WorkspaceLanguage desktop={desktop} onReady={ready=>{semanticReady.current=ready;}} monaco={monaco} editor={editorRef.current} {...workspace} />}
   </div>;
 }

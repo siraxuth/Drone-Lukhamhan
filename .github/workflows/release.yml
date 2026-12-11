@@ -113,6 +113,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Build local web app and offline resources
         run: bun run desktop:build
+      - name: Test Linux without internet and with a read-only installation
+        if: matrix.platform == 'linux'
+        run: sudo -E unshare --net --mount python3 tools/desktop/test-offline-linux.py --inside
       - name: Remove previous Tauri bundles from the Rust cache
         shell: bash
         run: rm -rf src-tauri/target/release/bundle

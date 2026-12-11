@@ -12,6 +12,8 @@ pub fn server_command(node: &Path, webapp: &Path) -> Command {
     // Node's entry-point realpath handling rejects some Windows verbatim paths.
     // Resolve the fixed entry relative to the explicitly selected working directory.
     command
+        .arg("--max-old-space-size=384")
+        .arg("--max-semi-space-size=8")
         .arg("server.js")
         .current_dir(dunce::simplified(webapp));
     configure_server(&mut command);
@@ -21,6 +23,7 @@ pub fn server_command(node: &Path, webapp: &Path) -> Command {
 pub fn configure_server(command: &mut Command) {
     // The packaged runtime must not inherit another application's Node preload paths.
     command.env_remove("NODE_OPTIONS").env_remove("NODE_PATH");
+    command.env("NEXT_TELEMETRY_DISABLED", "1");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -78,7 +81,7 @@ mod tests {
     #[test]
     fn server_entry_is_relative_to_its_selected_directory() {
         let command = server_command(Path::new("node"), Path::new("Drone Studio/webapp"));
-        assert_eq!(command.get_args().collect::<Vec<_>>(), ["server.js"]);
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["--max-old-space-size=384", "--max-semi-space-size=8", "server.js"]);
         assert_eq!(
             command.get_current_dir(),
             Some(Path::new("Drone Studio/webapp"))

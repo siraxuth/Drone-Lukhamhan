@@ -28,7 +28,7 @@ The native tray can reopen Studio, Simulator, Docs, or one of the ten most recen
 
 ## Editor and settings
 
-Only the desktop Studio code tab uses Monaco Editor; the website editor remains unchanged. Monaco is packaged with the app, so C++ syntax highlighting, local command suggestions, Ctrl+D, Alt-click multi-cursor, and configurable shortcuts work offline. `drone.` and `pArduino->` suggestions are filtered by their receiver, and bare `delay` suggestions do not match unrelated identifiers such as `digitaldelay`.
+Studio uses the same Monaco code editor on desktop and the website. Monaco, its worker and Blockly media are packaged locally, so C++ syntax highlighting, command suggestions, Ctrl+D, Alt-click multi-cursor, and configurable shortcuts work offline. `drone.` and `pArduino->` suggestions are filtered by their receiver, and bare `delay` suggestions do not match unrelated identifiers such as `digitaldelay`.
 
 Open **Settings** from the top bar to choose Dark, Light, or up to twelve custom themes; adjust editor size, wrapping, minimap, indentation, automatic update checks, and keybindings. Settings are saved on this computer. The File/Edit/View menus and update banner live in the desktop app bar.
 
@@ -47,3 +47,17 @@ The Servo tab supports PORT1–PORT6 and live serial tuning. The values can be i
 The local Node server starts without a console window on Windows. The app waits for the local login page before opening its webview, and displays a native error message when setup fails. `local-server.log`, `local-server.previous.log`, `startup.json`, and `startup-error.log` are kept in the app data directory listed above. Logs contain local diagnostics; the application does not upload them automatically. The Windows release gate installs the actual NSIS package into a path containing spaces, starts it from another working directory, checks the local server, and compiles an Arduino sketch without opening a USB port.
 
 Linux portable archives from 1.16.0 and earlier contained a Debian-marked binary. On distributions without `dpkg`, replace that old portable installation once with the 1.16.1 AppImage or its portable archive. Subsequent in-app updates use the signed AppImage payload.
+
+## Local analysis and memory
+
+Desktop starts its bundled clangd on loopback when Code is opened. It does not use the website's language gateway, OAuth, or a database. The local school-email profile works without an internet connection. The readiness banner is hidden; editor underlines, hover, completion, definitions and project-wide rename remain available.
+
+clangd keeps the active file open, stores precompiled headers on disk and uses one worker with a low-priority background project index. Unchanged file snapshots are not resent. After 30 seconds in the background or tray, analysis stops and releases its process; returning to the window reconnects automatically. Closing the workspace also disposes its cached Monaco tab models. In a Linux measurement of the same nine-file project, clangd RSS fell from approximately 96 MiB to 51 MiB; this measures clangd, not the entire app or its WebView/GPU memory.
+
+The local Node server uses a 384 MiB old-generation heap limit and does not retain Next's default page cache in memory. Desktop Docs render on demand without writing generated pages into the read-only installer. The servo model renders when its inputs or camera change rather than continuously when idle.
+
+Lesson images, video posters and clips are bundled under `public/desktop-docs`; their SHA-256 hashes are pinned in `tools/desktop/docs-media.json`. Updating those lessons requires `bun tools/desktop/provision-docs-media.mjs --refresh` during development. Installation and playback do not contact the CDN. Links to third-party websites and downloading application updates still use the internet.
+
+Packaging keeps Nano/ATmega328P compiler libraries, Arduino core/headers, IRremote, clangd and its builtin headers. Unused AVR multilibs and host sanitizer runtimes are excluded. On first compile, the app expands bundled indexes into writable `arduino-runtime/data` in the app data directory and links the installed packages there (a managed copy is used only on filesystems without directory links). It never needs to download a library index or install another SDK to compile a bundled Nano project.
+
+After `bun run desktop:build`, run `python3 tools/desktop/test-offline-linux.py` on Linux. The test creates isolated network/mount namespaces, enables loopback only and makes the app/resources read-only. It checks local sign-in, Studio, Simulator, Docs, Blockly media, Nano compilation, compiler errors, clangd, and project persistence. No serial port is opened. The release workflow runs this gate in addition to installing and starting the real Windows package.

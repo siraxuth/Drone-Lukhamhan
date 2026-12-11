@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import {
   LanguageClient,
   registerLanguageFeatures,
-  type LanguageProblem,
   type ProjectFiles,
 } from './client';
 export type WorkspaceLanguageProps = {
@@ -31,13 +30,15 @@ export function WorkspaceLanguage({
   onFilesChange,
   onOpenFile,
   onReady,
+  desktop = false,
 }: {
   onReady?: (ready: boolean) => void;
+  desktop?: boolean;
   monaco: typeof Monaco;
   editor: Monaco.editor.IStandaloneCodeEditor | null;
 } & WorkspaceLanguageProps) {
-  const [status, setStatus] = useState('');
-  const [problems, setProblems] = useState<LanguageProblem[]>([]);
+  const [actionError, setActionError] = useState('');
+  const [awake, setAwake] = useState(true);
   const [restart, setRestart] = useState(0);
   const [preview, setPreview] = useState<Array<{
     uri: string;
@@ -57,7 +58,27 @@ export function WorkspaceLanguage({
   const client = useRef<LanguageClient | null>(null);
   const pendingRename = useRef<((accept: boolean) => void) | null>(null);
   useEffect(() => {
-    if (!editor) return;
+    if (!desktop) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wake = () => { clearTimeout(timer); setAwake(true); };
+    const rest = () => { clearTimeout(timer); timer = setTimeout(() => setAwake(false), 30_000); };
+    const visibility = () => document.hidden ? rest() : wake();
+    const nativeActivity = (event: Event) => (event as CustomEvent<boolean>).detail ? wake() : rest();
+    window.addEventListener('focus', wake);
+    window.addEventListener('blur', rest);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('drone-studio-window-active', nativeActivity);
+    if (document.hidden || !document.hasFocus()) rest();
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('blur', rest);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('drone-studio-window-active', nativeActivity);
+    };
+  }, [desktop]);
+  useEffect(() => {
+    if (!editor || !awake) return;
     let disposed = false;
     const service = new LanguageClient();
     client.current = service;
@@ -74,15 +95,14 @@ export function WorkspaceLanguage({
         1000 * 2 ** attempts.current++,
       );
     };
-    service.onStatus = (value) => {
-      if (!disposed) {
-        setStatus(value);
-        onReady?.(value.startsWith('clangd พร้อม'));
-      }
+    service.onReady = (ready) => {
+      if (disposed) return;
+      if (ready) attempts.current = 0;
+      onReady?.(ready);
     };
+    service.onStatus = (value) => { if (!disposed) console.debug('[C++]', value); };
     service.onProblems = (items) => {
       if (disposed) return;
-      setProblems(items);
       for (const model of monaco.editor.getModels()) {
         monaco.editor.setModelMarkers(
           model,
@@ -124,17 +144,21 @@ export function WorkspaceLanguage({
             model.getValue() !== current.current.files[name]
           )
             model.setValue(current.current.files[name]);
-          service.sync(model);
         }
+        const active = editor.getModel();
+        if (active) service.activate(active);
         change = editor.onDidChangeModelContent(() => {
           clearTimeout(debounce);
           debounce = setTimeout(() => {
             const model = editor.getModel();
-            if (model) service.sync(model);
+            if (model) service.activate(model);
           }, 180);
         });
         disposeFeatures = registerLanguageFeatures(monaco, service, {
-          revision: () => JSON.stringify(current.current.files),
+          revision: () => {
+            service.updateFiles(current.current.files);
+            return JSON.stringify(current.current.files);
+          },
           open: async (uri, range) => {
             if (
               !uri.startsWith('file:///workspace/') ||
@@ -168,10 +192,11 @@ export function WorkspaceLanguage({
               revision !== undefined &&
               revision !== JSON.stringify(current.current.files)
             ) {
-              setStatus('โค้ดเปลี่ยนระหว่างวิเคราะห์ · ลอง Rename / Quick Fix ใหม่');
+              setActionError('โค้ดเปลี่ยนระหว่างวิเคราะห์ · ลอง Rename / Quick Fix ใหม่');
               return false;
             }
             renameSnapshot.current = JSON.stringify(current.current.files);
+            setActionError('');
             setPreview(edits);
             return new Promise((resolve) => {
               pendingRename.current = resolve;
@@ -182,7 +207,7 @@ export function WorkspaceLanguage({
       .catch((error) => {
         onReady?.(false);
         service.close();
-        if (!disposed) setStatus(String(error.message));
+        if (!disposed) console.debug('[C++]', error.message);
       });
     return () => {
       disposed = true;
@@ -196,12 +221,13 @@ export function WorkspaceLanguage({
       for (const model of monaco.editor.getModels())
         monaco.editor.setModelMarkers(model, 'clangd', []);
     };
-  }, [editor, monaco, restart, configKey]);
+  }, [editor, monaco, restart, configKey, awake]);
   useEffect(() => {
     const model = editor?.getModel();
     if (model) {
       editor?.updateOptions({ readOnly: false });
-      client.current?.sync(model);
+      client.current?.updateFiles(current.current.files);
+      client.current?.activate(model);
     }
   }, [filename, editor]);
   useEffect(() => {
@@ -214,15 +240,16 @@ export function WorkspaceLanguage({
         if (!(name in files)) continue;
         if (model !== editor?.getModel() && model.getValue() !== files[name])
           model.setValue(files[name]);
-        client.current?.sync(model);
       }
+      const active = editor?.getModel();
+      if (active) client.current?.activate(active);
     }, 500);
     return () => clearTimeout(timer);
   }, [files, editor, monaco]);
   const applyRename = () => {
     if (!preview) return;
     if (renameSnapshot.current !== JSON.stringify(files)) {
-      setStatus('โค้ดเปลี่ยนหลังเปิดตัวอย่าง · ขอ Rename ใหม่เพื่อใช้ตำแหน่งล่าสุด');
+      setActionError('โค้ดเปลี่ยนหลังเปิดตัวอย่าง · ขอ Rename ใหม่เพื่อใช้ตำแหน่งล่าสุด');
       pendingRename.current?.(false);
       setPreview(null);
       return;
@@ -234,7 +261,7 @@ export function WorkspaceLanguage({
         edit.uri.replace('file:///workspace/', ''),
       );
       if (!(name in next)) {
-        setStatus('Rename มีการแก้ไฟล์ภายนอกโปรเจกต์ · ยกเลิก');
+        setActionError('Rename มีการแก้ไฟล์ภายนอกโปรเจกต์ · ยกเลิก');
         pendingRename.current?.(false);
         setPreview(null);
         return;
@@ -263,7 +290,7 @@ export function WorkspaceLanguage({
   };
   return (
     <>
-      {/* clangd works silently in the background: no status, no error list. Underlines in the editor stay. */}
+      {actionError && <p role="alert" className="px-3 py-2 text-xs text-destructive">{actionError}</p>}
       <Dialog
         open={!!header}
         onOpenChange={(open) => {

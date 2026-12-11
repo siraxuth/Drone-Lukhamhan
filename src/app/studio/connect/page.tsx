@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth';
+import { getSession } from '@/lib/session';
 import { redirect } from 'next/navigation';
 import { DeviceApproval } from '@/drone/DeviceApproval';
 export default async function Page({

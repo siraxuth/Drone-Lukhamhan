@@ -924,7 +924,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       caret={editorCaret} onScope={scope => openSearch(scope)} onReveal={showMatch}
       onReplace={replaceInFiles} onMarks={setMarks} onClose={closeSearch} />}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
-      <DesktopCodeEditor value={visibleCode}
+      <DesktopCodeEditor desktop={desktopMode} value={visibleCode}
         onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)}
         commands={codeSuggestions} settings={desktopSettings} reveal={reveal} marks={search ? marks : undefined}
         workspace={{

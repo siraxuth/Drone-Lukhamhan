@@ -6,8 +6,7 @@ import { getScenarios } from '@/lib/scenario-data';
 import { JsonLd } from '@/components/JsonLd';
 import { simulatorSchema } from '@/lib/schema';
 import { shareMetadata } from '@/lib/og';
-import { getSession } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { getSession } from '@/lib/session';
 import { readWorkspace } from '@/flight/workspace';
 import { readLocalSimulatorWorkspace } from '@/lib/local-simulator-workspace';
 
@@ -22,7 +21,7 @@ export default async function Page() {
   const desktop = process.env.DRONE_STUDIO_LOCAL === '1';
   const saved = !session ? null : desktop
     ? { data: await readLocalSimulatorWorkspace(session.user.id) }
-    : await db.simulatorWorkspace.findUnique({ where: { userId: session.user.id }, select: { data: true } });
+    : await (await import('@/lib/db')).db.simulatorWorkspace.findUnique({ where: { userId: session.user.id }, select: { data: true } });
   const workspace = readWorkspace(saved?.data);
   return (
     <>

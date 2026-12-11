@@ -35,7 +35,7 @@ async function start() {
   const port = reserved.address().port;
   await new Promise((r) => reserved.close(r));
   origin = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, [join(root, 'server.js')], {
+  child = spawn(process.execPath, ['--max-old-space-size=384', '--max-semi-space-size=8', join(root, 'server.js')], {
     cwd: root,
     env: {
       ...process.env,
@@ -49,6 +49,11 @@ async function start() {
       BETTER_AUTH_URL: origin,
       NEXT_PUBLIC_SITE_URL: origin,
       BETTER_AUTH_SECRET: key,
+      NEXT_TELEMETRY_DISABLED: '1',
+      DATABASE_URL: 'postgresql://offline:offline@no-database.invalid/offline',
+      STUDIO_ARDUINO_CLI: 'not-a-system-compiler',
+      STUDIO_ARDUINO_CONFIG: 'not-a-system-config',
+      NEXT_PUBLIC_STUDIO_LSP_URL: 'wss://no-gateway.invalid',
     },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
@@ -85,6 +90,22 @@ try {
   const studio = await request('/studio');
   if (!studio.ok || !(await studio.text()).includes('data-studio-shell'))
     throw new Error('Studio did not render its workspace shell');
+  for (const path of ['/simulator', '/docs', '/docs/code/first-flight', '/blockly/sprites.svg', '/blockly/handopen.cur', '/downloads/drone_sanam5/protocol.cpp']) {
+    const response = await request(path);
+    if (!response.ok || !new URL(response.url).pathname.startsWith(path)) throw new Error('Local page/asset failed: ' + path + ' ' + response.status);
+    await response.arrayBuffer();
+  }
+  const lesson = await request('/docs/dronelightshow/install-blender');
+  if (!lesson.ok || !(await lesson.text()).includes('/desktop-docs/lettering/blender-download.webp')) throw new Error('Docs used remote lesson media');
+  for (const path of ['/desktop-docs/lettering/blender-download.webp', '/desktop-docs/lettering/collections-startup.mp4']) {
+    const asset = await request(path, { method: 'HEAD' });
+    if (!asset.ok || Number(asset.headers.get('content-length')) <= 0) throw new Error('Offline lesson media is missing: ' + path);
+  }
+  const simulatorSaved = await request('/api/simulator/workspace', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug: 'offline-probe', drafts: { 'offline-probe': '// offline-simulator-durable-proof' }, style: 'any', editorMode: 'blocks', blockPrograms: {} }),
+  });
+  if (!simulatorSaved.ok) throw new Error('Simulator did not save without a database');
   const compile = await request('/api/studio/firmware', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -96,6 +117,8 @@ try {
   const compiled = await compile.json();
   if (!compile.ok || !compiled.hex?.startsWith(':') || !compiled.logs?.some(line => line.includes('Sketch uses')))
     throw new Error('Desktop compiler failed: ' + JSON.stringify(compiled));
+  if (compiled.logs.some(line => /Downloading|Error initializing instance|read-only file system/i.test(line)))
+    throw new Error('Compiler tried to repair or download its offline toolchain: ' + compiled.logs.join('\n'));
   const invalid = await request('/api/studio/firmware', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sourceKind: 'cpp', config: {}, source: 'void setup(){this_is_not_valid_cpp;} void loop(){}' }),
@@ -140,6 +163,7 @@ try {
   });
   const payload = await session.json();
   if (!session.ok) throw new Error('Language session failed: ' + payload.error);
+  if (new URL(payload.url).hostname !== '127.0.0.1') throw new Error('Desktop language service used a remote gateway');
   const ws = new WebSocket(payload.url);
   await new Promise((resolve, reject) => {
     const timer = setTimeout(
@@ -201,14 +225,22 @@ try {
   const projects = await (await request('/api/studio/local-workspace')).json();
   if (!projects.some((p) => p.id === project.id))
     throw new Error('Project did not survive port change');
+  const restoredSimulator = await request('/simulator');
+  if (!restoredSimulator.ok || !(await restoredSimulator.text()).includes('offline-simulator-durable-proof'))
+    throw new Error('Simulator draft did not survive local server restart');
   const denied = await fetch(origin + '/api/studio/local-workspace', {
     headers: { Cookie: cookie, Origin: 'https://other.example' },
   });
   if (denied.status !== 404)
     throw new Error('Cross-origin desktop access was not denied');
+  if (/read-only file system|EROFS|Failed to update prerender cache/i.test(errorLog))
+    throw new Error('Desktop wrote to its read-only installation: ' + errorLog);
   console.log(
     'Packaged desktop API passed: local session, model/project persistence across port changes, clangd startup and origin isolation.',
   );
+} catch (error) {
+  console.error(errorLog.slice(-6000));
+  throw error;
 } finally {
   await stop();
   await rm(data, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth';
+import { getSession } from '@/lib/session';
 import { isAllowedEmail } from '@/lib/school';
 import {
   languageTicket,
@@ -13,7 +13,7 @@ const state = globalThis as typeof globalThis & {
   studioLanguage?: Promise<{ port: number; secret: string }>;
 };
 export async function POST(request: Request) {
-  if (process.env.STUDIO_LANGUAGE_ENABLED === '0')
+  if (process.env.DRONE_STUDIO_LOCAL !== '1' && process.env.STUDIO_LANGUAGE_ENABLED === '0')
     return Response.json(
       { error: 'ปิดบริการวิเคราะห์ C++ ชั่วคราว · ยังแก้ไขและคอมไพล์ได้' },
       { status: 503 },
@@ -48,21 +48,17 @@ export async function POST(request: Request) {
         const secret = randomBytes(32).toString('hex');
         const local = await startLanguageService({
           secret,
+          desktop: true,
+          maxSessions: 2,
           toolchain: join(
             /* turbopackIgnore: true */ process.env.DRONE_STUDIO_RESOURCES ||
               '.desktop-resources',
             'arduino',
           ),
-          clangd:
-            process.env.STUDIO_CLANGD ||
-            (process.env.DRONE_STUDIO_RESOURCES
-              ? join(
-                  process.env.DRONE_STUDIO_RESOURCES,
-                  'language',
-                  'bin',
-                  process.platform === 'win32' ? 'clangd.exe' : 'clangd',
-                )
-              : 'clangd'),
+          clangd: join(
+            /* turbopackIgnore: true */ process.env.DRONE_STUDIO_RESOURCES || '.desktop-resources',
+            'language', 'bin', process.platform === 'win32' ? 'clangd.exe' : 'clangd',
+          ),
         });
         return { port: local.port, secret };
       })().catch((error) => {

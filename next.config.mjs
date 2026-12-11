@@ -1,4 +1,5 @@
 import { networkInterfaces } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { createMDX } from 'fumadocs-mdx/next';
 
 const withMDX = createMDX();
@@ -14,6 +15,10 @@ const config = {
       address.netmask !== '255.255.255.255').map(address => address.address)).concat('127.0.0.1'),
   // Docker (Dockerfile) ตั้ง BUILD_STANDALONE=1 เพื่อได้โฟลเดอร์รันเดี่ยว · บน Vercel ไม่ตั้ง ไม่มีผล
   output: process.env.BUILD_STANDALONE ? 'standalone' : undefined,
+  ...(process.env.DRONE_STUDIO_DESKTOP_BUILD ? {
+    cacheMaxMemorySize: 0,
+    cacheHandler: fileURLToPath(new URL('./desktop/cache-handler.cjs', import.meta.url)),
+  } : {}),
   // ใส่ CSS ลงใน HTML เลย ไม่ต้องรอโหลดไฟล์ .css ก่อนวาดหน้า (ตัด render-blocking 60 KB)
   experimental: {
     inlineCss: true,

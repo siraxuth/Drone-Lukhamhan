@@ -10,29 +10,35 @@ import { strToU8, zipSync } from 'fflate';
 import { isCallStep, isIfStep, isRepeatStep, keyName, printStep, remoteBindings, type Mission, type Step } from './program';
 import { type StudioConfig } from './catalog';
 import { firmwareFiles, openFirmware } from './firmware-bundle';
+import { prepareLocalToolchain } from './local-toolchain';
 
 const run = promisify(execFile);
 const commandOptions = { timeout: 75_000, maxBuffer: 256 * 1024, windowsHide: true };
 
 /** The desktop installer ships its own arduino-cli and AVR core. Without these paths the
  * app compiled with whatever the machine had, so upload failed on a clean computer. */
-function bundledToolchain() {
-  if (!process.env.DRONE_STUDIO_RESOURCES) return null;
+async function compiler() {
+  const local = process.env.DRONE_STUDIO_LOCAL === '1';
+  if (!local && process.env.STUDIO_ARDUINO_CLI) return { cli: process.env.STUDIO_ARDUINO_CLI, options: commandOptions };
+  if (!process.env.DRONE_STUDIO_RESOURCES) {
+    if (local) throw new Error('ไม่พบเครื่องมือ Arduino ที่ติดตั้งมากับแอป');
+    return { cli: 'arduino-cli', options: commandOptions };
+  }
   const root = join(process.env.DRONE_STUDIO_RESOURCES, 'arduino');
   const cli = join(root, 'bin', process.platform === 'win32' ? 'arduino-cli.exe' : 'arduino-cli');
-  if (!existsSync(cli)) return null;
-  return { cli, env: {
+  if (!existsSync(cli)) throw new Error('ไม่พบ Arduino CLI ที่ติดตั้งมากับแอป');
+  const userData = process.env.DRONE_STUDIO_USER_DATA || tmpdir();
+  const data = await prepareLocalToolchain(process.env.DRONE_STUDIO_RESOURCES, userData);
+  return { cli, options: { ...commandOptions, env: {
     ...process.env,
-    ARDUINO_DIRECTORIES_DATA: join(root, 'data'),
+    ARDUINO_DIRECTORIES_DATA: data,
     ARDUINO_DIRECTORIES_USER: join(root, 'user'),
     // the install folder may be read only
-    ARDUINO_DIRECTORIES_DOWNLOADS: join(process.env.DRONE_STUDIO_USER_DATA || tmpdir(), 'arduino-downloads'),
-  } };
+    ARDUINO_DIRECTORIES_DOWNLOADS: join(userData, 'arduino-downloads'),
+  } } };
 }
-const compilerCli = () => process.env.STUDIO_ARDUINO_CLI || bundledToolchain()?.cli || 'arduino-cli';
-const compilerOptions = () => process.env.STUDIO_ARDUINO_CLI ? commandOptions : { ...commandOptions, env: bundledToolchain()?.env ?? process.env };
 export const fqbn = 'arduino:avr:nano:cpu=atmega328old';
-const cliArgs = (args: string[]) => process.env.STUDIO_ARDUINO_CONFIG
+const cliArgs = (args: string[]) => process.env.DRONE_STUDIO_LOCAL !== '1' && process.env.STUDIO_ARDUINO_CONFIG
   ? ['--config-file', process.env.STUDIO_ARDUINO_CONFIG, ...args]
   : args;
 
@@ -157,7 +163,7 @@ function applyFirmwareOverrides(base: Record<string, string>, overrides?: Record
 }
 
 async function withFirmware<T>(config: StudioConfig, action: (workspace: {
-  sketch: string; dir: string; publicHeader: string; cli: string; servoSource: string;
+  sketch: string; dir: string; publicHeader: string; cli: string; options: Awaited<ReturnType<typeof compiler>>['options']; servoSource: string;
 }) => Promise<T>, firmwareSource?: Record<string, string>, persistent = false, namespace = 'local'): Promise<T> {
   const files = applyFirmwareOverrides(await readStudioFirmwareFiles(), firmwareSource);
   for (const [key, value] of Object.entries(config)) {
@@ -186,7 +192,8 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
     await Promise.all(Object.entries(files).map(async ([name,text])=>{const target=join(sketch,name);await mkdir(dirname(target),{recursive:true});await writeIfChanged(target,text);}));
     const publicHeader = files['DroneEasy.hpp'].replace('#include "protocol.hpp"', 'class Arduino;') +
       '\nvoid studioService();\nbool studioCancelled();\nvoid studioServoTuneService();\n';
-    return await action({ dir, sketch, publicHeader, cli: compilerCli(), servoSource: files['Servo.ino'] });
+    const { cli, options } = await compiler();
+    return await action({ dir, sketch, publicHeader, cli, options, servoSource: files['Servo.ino'] });
   } finally {
     if (persistent) {
       const now = new Date();
@@ -198,7 +205,7 @@ async function withFirmware<T>(config: StudioConfig, action: (workspace: {
 }
 
 export async function buildFirmwareResult(program: SketchProgram, config: StudioConfig, firmwareSource?: Record<string, string>, cacheNamespace = 'local'): Promise<{ hex: string; logs: string[] }> {
-  return withFirmware(config, async ({ dir, sketch, cli }) => {
+  return withFirmware(config, async ({ dir, sketch, cli, options }) => {
     const output = join(dir, 'output');
     await mkdir(output, { recursive: true });
     const source = Array.isArray(program)
@@ -210,7 +217,7 @@ export async function buildFirmwareResult(program: SketchProgram, config: Studio
     ]);
     const startedAt = performance.now();
     try {
-      const result = await run(cli, cliArgs(['compile', '--fqbn', fqbn, '--jobs', '0', '--build-path', join(dir, 'objects'), '--output-dir', output, sketch]), compilerOptions());
+      const result = await run(cli, cliArgs(['compile', '--fqbn', fqbn, '--jobs', process.env.DRONE_STUDIO_LOCAL === '1' ? '2' : '0', '--build-path', join(dir, 'objects'), '--output-dir', output, sketch]), options);
       const logs = [result.stdout, result.stderr].filter(Boolean).join('\n').split(/\r?\n/).filter(Boolean);
       logs.unshift(`Compile time: ${((performance.now() - startedAt) / 1000).toFixed(2)} s`);
       return { hex: await readFile(join(output, 'Studio.ino.hex'), 'ascii'), logs };
@@ -228,7 +235,7 @@ export async function buildFirmware(missions: Mission[], config: StudioConfig) {
 }
 
 export function exportArduino(missions: Mission[], config: StudioConfig) {
-  return withFirmware(config, async ({ dir, sketch, cli, publicHeader, servoSource }) => {
+  return withFirmware(config, async ({ dir, sketch, cli, options, publicHeader, servoSource }) => {
     const buildPath = join(dir, 'objects');
     const archive = join(dir, 'libDroneStudioRuntime.a');
     await writeFile(join(sketch, 'StudioRuntime.cpp'), bridge);
@@ -238,10 +245,10 @@ export function exportArduino(missions: Mission[], config: StudioConfig) {
     await rm(join(sketch, 'Servo.ino'));
     await writeFile(join(sketch, 'Studio.ino'), '#include "DroneEasy.hpp"\nvoid setup() {}\nvoid loop() {}\n');
     const compile = ['compile', '--fqbn', fqbn];
-    const { stdout } = await run(cli, cliArgs([...compile, '--show-properties=expanded', sketch]), compilerOptions());
+    const { stdout } = await run(cli, cliArgs([...compile, '--show-properties=expanded', sketch]), options);
     const tools = /^compiler\.path=(.+)$/m.exec(stdout)?.[1]?.trim();
     if (!tools) throw new Error('Arduino AVR compiler path was not resolved');
-    await run(cli, cliArgs([...compile, '--build-path', buildPath, '--build-property=compiler.cpp.extra_flags=-fno-lto -g0', sketch]), compilerOptions());
+    await run(cli, cliArgs([...compile, '--build-path', buildPath, '--build-property=compiler.cpp.extra_flags=-fno-lto -g0', sketch]), options);
     const objects = ['DroneEasy', 'protocol', 'ledStrip', 'StudioRuntime', 'ServoRuntime'].map(file => join(buildPath, 'sketch', `${file}.cpp.o`));
     await run(join(tools, 'avr-ar'), ['rcs', archive, ...objects], commandOptions);
     const library = zipSync({

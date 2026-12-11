@@ -1,6 +1,6 @@
 {
   "name": "drone-lukhamhan",
-  "version": "1.16.1",
+  "version": "1.16.2",
   "description": "Drone Studio for Lukhamhan Drone Club",
   "private": true,
   "browserslist": [
@@ -11,8 +11,8 @@
     "ios_saf >= 16.4"
   ],
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build",
+    "dev": "bun tools/prepare-local-assets.mjs && next dev",
+    "build": "bun tools/prepare-local-assets.mjs && prisma generate && next build",
     "start": "next start",
     "validate:content": "bun tools/rescue/validate-content.ts",
     "typecheck": "prisma generate && fumadocs-mdx && tsc --noEmit",

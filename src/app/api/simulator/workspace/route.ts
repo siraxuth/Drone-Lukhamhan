@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { getSession } from '@/lib/session';
 import { readWorkspace } from '@/flight/workspace';
 import { writeLocalSimulatorWorkspace } from '@/lib/local-simulator-workspace';
 
@@ -17,6 +16,7 @@ export async function PUT(request: Request) {
     await writeLocalSimulatorWorkspace(session.user.id, data);
     return NextResponse.json({ ok: true });
   }
+  const { db } = await import('@/lib/db');
   await db.simulatorWorkspace.upsert({
     where: { userId: session.user.id },
     create: { userId: session.user.id, data },

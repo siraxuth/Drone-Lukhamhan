@@ -184,7 +184,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.8fr)]">
       <div className="relative h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label="โมเดล SG90 และก้านเซอร์โวสามมิติ">
-        <Canvas camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL</div>}>
+        <Canvas frameloop="demand" camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL</div>}>
           <color attach="background" args={['#edf3f8']} />
           <hemisphereLight args={['#ffffff', '#68778b', 2.1]} />
           <directionalLight position={[0.12, 0.18, 0.1]} intensity={2.3} castShadow />

@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth';
+import { getSession } from '@/lib/session';
 import { isAllowedEmail } from '@/lib/school';
 import { readStudioFirmwareFiles } from '@/studio/build';
 

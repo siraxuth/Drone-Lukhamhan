@@ -218,6 +218,7 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
         if (disposed || !hostRef.current) return;
         defineBlocks(Blockly);
         workspace = Blockly.inject(hostRef.current, {
+          media: '/blockly/',
           toolbox: TOOLBOX,
           renderer: 'zelos',
           theme: createTheme(Blockly, hostRef.current),

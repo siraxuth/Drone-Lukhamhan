@@ -170,7 +170,7 @@ export async function prepareLanguageFiles(root, files, toolchain) {
     join(root, 'StudioAutoDeclarations.hpp'),
     '#pragma once\n#include <Arduino.h>\n' + declarations.join('\n'),
   );
-  await writeFile(
+  await writeChanged(
     join(root, 'compile_commands.json'),
     JSON.stringify(commands),
   );
@@ -184,6 +184,7 @@ export async function startLanguageService({
   clangd = process.env.STUDIO_CLANGD || 'clangd',
   sandbox = false,
   maxSessions = 4,
+  desktop = false,
 }) {
   const http = createServer((req, res) => {
     res.writeHead(req.url === '/health' ? 200 : 404);
@@ -225,11 +226,12 @@ export async function startLanguageService({
       if (socket.readyState === 1)
         socket.send(JSON.stringify({ kind, message }));
     };
-    let idle = setTimeout(() => socket.close(1000, 'idle'), 300000);
+    let idle;
     const touch = () => {
       clearTimeout(idle);
-      idle = setTimeout(() => socket.close(1000, 'idle'), 300000);
+      if (!desktop) idle = setTimeout(() => socket.close(1000, 'idle'), 300000);
     };
+    touch();
     socket.on('message', (data) => {
       touch();
       chain = chain
@@ -252,13 +254,20 @@ export async function startLanguageService({
             const args = [
               '--enable-config=0',
               '--background-index',
-              '-j=2',
+              desktop ? '-j=1' : '-j=2',
+              ...(desktop ? ['--pch-storage=disk', '--background-index-priority=low', ...(globalThis.process.platform === 'linux' ? ['--malloc-trim'] : [])] : []),
               '--header-insertion=never',
               '--log=error',
               `--query-driver=${join(prepared.gcc, globalThis.process.platform === 'win32' ? 'bin/avr-g++.exe' : 'bin/avr-g++')}`,
               `--compile-commands-dir=${root}`,
             ];
-            const env = { PATH: processEnvPath(), HOME: root, TMPDIR: root };
+            const env = {
+              PATH: processEnvPath(), HOME: root, TMPDIR: root,
+              ...(globalThis.process.platform === 'win32' ? {
+                SystemRoot: globalThis.process.env.SystemRoot,
+                TEMP: root, TMP: root,
+              } : {}),
+            };
             if (sandbox) {
               const languageRoot = isAbsolute(clangd)
                 ? resolve(dirname(clangd), '..')

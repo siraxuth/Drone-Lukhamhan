@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getSession } from '@/lib/auth';
+import { getSession } from '@/lib/session';
 import { ALLOWED_DOMAIN, devPasswordLogin, googleConfigured } from '@/lib/school';
 import { LoginForm } from './LoginForm';
 

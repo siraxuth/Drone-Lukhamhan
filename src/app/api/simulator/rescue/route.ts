@@ -1,5 +1,4 @@
-import { getSession } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { getSession } from '@/lib/session';
 import { mergeCareer, careerEvent, type CareerEvent } from '@/rescue/career';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -32,6 +31,7 @@ export async function POST(request: Request) {
     await writeFile(path, JSON.stringify({ events: result.events, declined: result.declined }), { mode: 0o600 });
     return Response.json({ events: result.events, rejected: result.rejected });
   }
+  const { db } = await import('@/lib/db');
   const result = await db.$transaction(async (tx) => {
     await tx.$executeRaw`INSERT INTO "RescueCareer" ("userId") VALUES (${userId}) ON CONFLICT DO NOTHING`;
     const [row] = await tx.$queryRaw<

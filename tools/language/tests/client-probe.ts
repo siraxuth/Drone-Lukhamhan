@@ -3,6 +3,7 @@ import { LanguageClient } from '../../../src/language/client';
 import { resolve } from 'node:path';
 const server = await startLanguageService({
   secret: 'client-probe-only',
+  desktop: true,
   toolchain: resolve('.desktop-resources/arduino'),
   clangd: resolve('.desktop-resources/language/bin/clangd'),
 });
@@ -32,16 +33,19 @@ try {
   text =
     'struct After { int fresh; };\nAfter drone;\nvoid setup(){ drone.fresh=2; }\nvoid loop(){}\n';
   // No debounce or timer flush: a completion request must see the current editor buffer immediately.
-  const result = await client.request(
-    'textDocument/completion',
-    client.documentParams(model as any, { lineNumber: 3, column: 21 }),
-  );
+  const result = await client.completion(model as any, { lineNumber: 3, column: 21 });
   const items = Array.isArray(result) ? result : (result?.items ?? []);
   if (
     !items.some((item: any) => item.label.includes('fresh')) ||
     items.some((item: any) => item.label.includes('stale'))
   )
     throw new Error('Completion used stale editor contents');
+  const other = { uri: { toString: () => 'file:///workspace/Other.cpp' }, getValue: () => 'int unrelated;' };
+  client.activate(other as any);
+  client.activate(model as any);
+  const reopened = await client.completion(model as any, { lineNumber: 3, column: 21 });
+  const reopenedItems = Array.isArray(reopened) ? reopened : reopened?.items ?? [];
+  if (!reopenedItems.some((item: any) => item.label.includes('fresh'))) throw new Error('Reopened tab completion used index guesses');
   console.log(
     'Live editor protocol passed: completion sees changed C++ before the debounce timer.',
   );

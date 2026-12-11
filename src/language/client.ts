@@ -33,12 +33,14 @@ export class LanguageClient {
   >();
   private version = new Map<string, number>();
   private texts = new Map<string, string>();
+  private unparsed = new Set<string>();
   private stopped = false;
   private initialized = false;
   private runtimeFiles: ProjectFiles = {};
   private files: ProjectFiles = {};
   onProblems?: (diagnostics: LanguageProblem[]) => void;
   onStatus?: (value: string) => void;
+  onReady?: (ready: boolean) => void;
   onDisconnect?: () => void;
   problems = new Map<string, LanguageProblem[]>();
   async connect(files: ProjectFiles, config?: Record<string, number>) {
@@ -52,6 +54,7 @@ export class LanguageClient {
     });
     const session = await response.json();
     if (!response.ok) throw new Error(session.error);
+    if (this.stopped) return;
     this.runtimeFiles = session.runtimeFiles ?? {};
     this.files = files;
     const socket = (this.socket = new WebSocket(session.url));
@@ -124,6 +127,7 @@ export class LanguageClient {
       }
     };
     socket.onclose = () => {
+      this.onReady?.(false);
       for (const p of this.pending.values()) {
         clearTimeout(p.timer);
         p.reject(new Error('clangd ตัดการเชื่อมต่อ'));
@@ -162,7 +166,7 @@ export class LanguageClient {
     });
     this.notify('initialized', {});
     this.initialized = true;
-    this.onStatus?.('clangd พร้อม · Arduino Nano / AVR');
+    this.onReady?.(true);
   }
   async waitForIndex() {
     const deadline = Date.now() + 15000;
@@ -200,7 +204,8 @@ export class LanguageClient {
     this.texts.set(uri, text);
     const version = (this.version.get(uri) ?? 0) + 1;
     this.version.set(uri, version);
-    if (version === 1)
+    if (version === 1) {
+      this.unparsed.add(uri);
       this.notify('textDocument/didOpen', {
         textDocument: {
           uri,
@@ -209,11 +214,34 @@ export class LanguageClient {
           text,
         },
       });
-    else
+    } else
       this.notify('textDocument/didChange', {
         textDocument: { uri, version },
         contentChanges: [{ text }],
       });
+  }
+  activate(model: M.editor.ITextModel) {
+    // Keep one live AST; closed files remain available through the project index.
+    for (const uri of this.version.keys()) {
+      if (uri === model.uri.toString()) continue;
+      this.notify('textDocument/didClose', { textDocument: { uri } });
+      this.version.delete(uri);
+      this.texts.delete(uri);
+      this.unparsed.delete(uri);
+    }
+    this.sync(model);
+  }
+  async completion(model: M.editor.ITextModel, position: Pick<M.Position, 'lineNumber' | 'column'>) {
+    const params = this.documentParams(model, position);
+    const uri = model.uri.toString();
+    if (this.unparsed.has(uri)) {
+      const version = this.version.get(uri);
+      // On reopening a tab, clangd can initially return unrelated index guesses.
+      // A hover request waits for that file's AST without retaining every tab's AST.
+      await this.request('textDocument/hover', params);
+      if (this.version.get(uri) === version) this.unparsed.delete(uri);
+    }
+    return this.request('textDocument/completion', params);
   }
   documentParams(
     model: M.editor.ITextModel,
@@ -233,6 +261,7 @@ export class LanguageClient {
           this.notify('textDocument/didClose', { textDocument: { uri } });
           this.version.delete(uri);
           this.texts.delete(uri);
+          this.unparsed.delete(uri);
           this.problems.delete(uri);
         }
       const changes = [
@@ -246,6 +275,8 @@ export class LanguageClient {
           .filter((name) => !(name in files))
           .map((name) => ({ uri: `file:///workspace/${name}`, type: 3 })),
       ];
+      if (!changes.length) return;
+      this.indexGrace = Date.now() + 400;
       this.files = files;
       this.onProblems?.([...this.problems.values()].flat());
       this.socket.send(
@@ -261,9 +292,11 @@ export class LanguageClient {
   close() {
     this.stopped = true;
     this.initialized = false;
+    this.onReady?.(false);
     this.socket?.close();
     this.version.clear();
     this.texts.clear();
+    this.unparsed.clear();
   }
 }
 export function registerLanguageFeatures(
@@ -321,15 +354,15 @@ export function registerLanguageFeatures(
   disposables.push(
     monaco.languages.registerCompletionItemProvider('cpp', {
       triggerCharacters: ['.', '>', ':'],
-      async provideCompletionItems(model, p) {
+      async provideCompletionItems(model, p, _context, token) {
         if (!scope(model)) return { suggestions: [] };
-        const result = await client.request(
-          'textDocument/completion',
-          params(model, p),
-        );
+        const version = model.getVersionId();
+        const result = await client.completion(model, p);
+        if (token.isCancellationRequested || model.isDisposed() || version !== model.getVersionId()) return { suggestions: [], incomplete: true };
         const items = Array.isArray(result) ? result : (result?.items ?? []);
         const word = model.getWordUntilPosition(p);
         return {
+          incomplete: !!result?.isIncomplete,
           suggestions: items.map((c: any) => ({
             label: c.label,
             kind: completionKind(c.kind ?? 3),

@@ -911,7 +911,11 @@ fn main() {
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
+                        let _ = close_window.emit("studio:window-active", false);
                         let _ = close_window.hide();
+                    }
+                    if let WindowEvent::Focused(focused) = event {
+                        let _ = close_window.emit("studio:window-active", *focused);
                     }
                 });
                 std::fs::write(app.path().app_data_dir()?.join("startup.json"), serde_json::to_vec(&serde_json::json!({"status":"ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}))?)?;

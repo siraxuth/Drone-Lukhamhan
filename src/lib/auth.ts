@@ -2,9 +2,9 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { APIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
-import { headers } from 'next/headers';
 import { db } from './db';
-import { getLocalStudioSession } from './local-studio-session';
+import { getSession } from './session';
+export { getSession } from './session';
 import { ALLOWED_DOMAIN, devPasswordLogin, googleConfigured, isAdminEmail, isAllowedEmail } from './school';
 
 export const auth = betterAuth({
@@ -70,13 +70,6 @@ export const auth = betterAuth({
   },
   plugins: [nextCookies()],
 });
-
-export async function getSession() {
-  if (process.env.DRONE_STUDIO_LOCAL === '1') {
-    return await getLocalStudioSession() as Awaited<ReturnType<typeof auth.api.getSession>>;
-  }
-  return auth.api.getSession({ headers: await headers() });
-}
 
 /** ใช้ใน server component / action ของ /admin */
 export async function requireRole(...roles: Array<'ADMIN' | 'TEACHER' | 'MEMBER'>) {

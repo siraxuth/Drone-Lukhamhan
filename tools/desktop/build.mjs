@@ -1,6 +1,7 @@
 import { cpSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { compactToolchains } from './compact-toolchains.mjs';
 
 const bun = process.env.BUN_EXECUTABLE || (process.platform === 'win32' ? 'bun.exe' : 'bun');
 const run = (args, env = process.env) => {
@@ -10,6 +11,8 @@ const run = (args, env = process.env) => {
 };
 
 run(['x', 'prisma', 'generate']);
+run(['tools/prepare-local-assets.mjs']);
+run(['tools/desktop/provision-docs-media.mjs']);
 run(['x', 'fumadocs-mdx']);
 run(['tools/desktop/provision-arduino.mjs']);
 // The stock AVR core includes obsolete WiFi Shield ELF images. linuxdeploy
@@ -18,11 +21,16 @@ run(['tools/desktop/provision-arduino.mjs']);
 rmSync('.desktop-resources/arduino/data/packages/arduino/hardware/avr/1.8.8/firmwares/wifishield', { recursive: true, force: true });
 run(['tools/desktop/provision-adb.mjs']);
 run(['tools/desktop/provision-clangd.mjs']);
+const compact = compactToolchains('.desktop-resources');
+console.log(`Offline tools: ${(compact.before / 1048576).toFixed(1)} → ${(compact.after / 1048576).toFixed(1)} MiB (Nano compiler and clangd headers retained).`);
 // Never retain files traced by an older build in a new installer.
 rmSync('.next/standalone', { recursive: true, force: true });
 run(['x', 'next', 'build'], { ...process.env, BUILD_STANDALONE: '1', DRONE_STUDIO_DESKTOP_BUILD: '1' });
 
 const standalone = '.next/standalone';
+for (const name of readdirSync(standalone)) {
+  if (name === '.env' || name.startsWith('.env.')) rmSync(join(standalone, name), { force: true });
+}
 const prismaRuntimeDirectory = `${standalone}/.next/node_modules/@prisma`;
 try {
   for (const name of readdirSync(prismaRuntimeDirectory)) {

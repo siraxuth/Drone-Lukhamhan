@@ -3,6 +3,8 @@ import WebSocket from 'ws';
 import { resolve } from 'node:path';
 const server = await startLanguageService({
   secret: 'test-only-key',
+  desktop: process.env.TEST_DESKTOP === '1',
+  ...(process.env.TEST_DESKTOP === '1' ? { clangd: resolve('.desktop-resources/language/bin/clangd') } : {}),
   toolchain: resolve('.desktop-resources/arduino'),
   sandbox: process.env.TEST_SANDBOX === '1',
 });
@@ -109,6 +111,7 @@ try {
   });
   if (!JSON.stringify(hover).includes('Mission'))
     throw new Error('Hover did not resolve project type');
+  socket.send(JSON.stringify({ jsonrpc: '2.0', method: 'textDocument/didClose', params: { textDocument: { uri: 'file:///workspace/Main.ino' } } }));
   socket.send(
     JSON.stringify({
       jsonrpc: '2.0',
@@ -129,8 +132,8 @@ try {
   });
   await new Promise((r) => setTimeout(r, 1000));
   const rename = await request('textDocument/rename', {
-    textDocument: { uri: 'file:///workspace/Main.ino' },
-    position: { line: 2, character: 23 },
+    textDocument: { uri: 'file:///workspace/Mission.hpp' },
+    position: { line: 1, character: 29 },
     newName: 'launch',
   });
   if (
@@ -138,6 +141,13 @@ try {
     !JSON.stringify(rename).includes('Main.ino')
   )
     throw new Error('Cross-file rename failed');
+  socket.send(JSON.stringify({ jsonrpc: '2.0', method: 'textDocument/didOpen', params: { textDocument: {
+    uri: 'file:///workspace/Main.ino', languageId: 'cpp', version: 2,
+    text: '#include "Mission.hpp"\nMission mission;\nvoid setup() { mission.fly(); }\nvoid loop() {}\n',
+  } } }));
+  await request('textDocument/hover', {
+    textDocument: { uri: 'file:///workspace/Main.ino' }, position: { line: 2, character: 23 },
+  });
   const completion = await request('textDocument/completion', {
     textDocument: { uri: 'file:///workspace/Main.ino' },
     position: { line: 2, character: 23 },

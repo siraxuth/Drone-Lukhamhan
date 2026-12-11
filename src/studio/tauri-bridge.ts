@@ -82,6 +82,10 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     }
   };
 
+  subscribe<boolean>('studio:window-active', active => {
+    window.dispatchEvent(new CustomEvent('drone-studio-window-active', { detail: active }));
+  });
+
   appWindow.droneStudioDesktop = {
     isDesktop: true,
     openAccountLink:code=>core.invoke('open_account_link',{code}),

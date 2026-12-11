@@ -490,6 +490,7 @@ export function StudioBlockEditor({ missions, onChange, config, onConfigChange, 
       defineBlocks(Blockly, language);
       defineRuleBlocks(Blockly, language);
       workspace = Blockly.inject(host.current, {
+        media: '/blockly/',
         toolbox: toolboxXml(language), renderer: 'zelos', theme: studioTheme(Blockly, host.current),
         grid: { spacing: 24, length: 3, colour: '#d7dce0', snap: true },
         zoom: { controls: true, wheel: true, startScale: 1, maxScale: 1.5, minScale: 0.45, scaleSpeed: 1.1 },
