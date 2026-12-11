@@ -4,14 +4,9 @@ import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Down
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
-import { insertCppStatement } from '@/language/cpp-mutation';
-import { useBlueprint } from '@/drone/useBlueprint';
-import { blueprintMass } from '@/drone/blueprint';
-import { packWorkspace, unpackWorkspace } from '@/drone/archive';
-import { validProjectFilename, validateProjectFiles } from '@/language/files';
 import { useWorkspaceSettings } from './useWorkspaceSettings';
+import { insertCppStatement } from '@/language/cpp-mutation';
 import './tauri-bridge';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -23,8 +18,8 @@ import { currentSeason } from '@/rules';
 import { buildScenarioConfig } from '@/flight/config';
 import type { SceneSpec } from '@/field/SceneObjects';
 import { FirmwarePanel } from './FirmwarePanel';
-import { SerialMonitor } from './SerialMonitor';
-import { CppBlockWorkspace } from '@/language/CppBlockWorkspace';
+import { useBlueprint } from '@/drone/useBlueprint';
+import { validProjectFilename } from '@/language/files';
 import { StudioBlockEditor, type StudioLanguage } from './StudioBlockEditor';
 import { defaultServoTuneSettings, readServoTuneSettings, ServoTuner, type ServoTuneSettings } from './ServoTuner';
 import type { ServoTuningSession } from './serial';
@@ -36,10 +31,8 @@ import { maxSourceLength, missionName, parseProgram, previousStarter, printProgr
 import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
 import { servoPortNumber } from './servo-ports';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
-// Web only: cloud/project library. A dynamic import keeps it out of what the desktop app loads.
-const ProjectSync = dynamic(() => import('@/drone/ProjectSync').then(m => m.ProjectSync), { ssr: false });
 import { checkFlightOrder } from './flight-check';
-import { createStudioProject, downloadStudioProject, parseStudioProject, encodeStudioProject, decodeStudioProject, studioProjectExtension, studioProjectMime } from './project-file';
+import { createStudioProject, downloadStudioProject, parseStudioProject, decodeStudioProject, encodeStudioProject, studioProjectExtension, studioProjectMime } from './project-file';
 
 const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 text-base text-foreground';
 const panel = 'min-w-0 squircle-panel border border-line bg-surface';
@@ -247,15 +240,10 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
 }
 
 function StudioWorkspace({ user, profileId, projectTitle, profileControls, desktop: desktopMode }: { user: string; profileId: string; projectTitle: string; profileControls: React.ReactNode; desktop: boolean }) {
-  const router = useRouter();
-  const {blueprint, update: updateBlueprint, ready:blueprintReady} = useBlueprint();
-  const [fileDialog,setFileDialog] = useState<'create'|'rename'|'delete'|null>(null);
-  const [fileName,setFileName] = useState('');
-  const [showBlockCode,setShowBlockCode] = useState(true);
-  const [blockOffset,setBlockOffset] = useState<number|undefined>();
-  const blockSelection=useRef<{start:number;end:number}|null>(null);
   const [source, setSource] = useState(starter);
-  const latestSource=useRef(source);latestSource.current=source;
+  const latestSource = useRef(source);
+  latestSource.current = source;
+  const { blueprint, update: updateBlueprint } = useBlueprint();
   const [config, setConfig] = useState<StudioConfig>(defaultConfig);
   // On a small window the simulator would leave the editor only a sliver, so it starts hidden.
   const [simShown, setSimShown] = useState(true);
@@ -282,7 +270,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [updateState, setUpdateState] = useState<DesktopUpdateState>({ status: 'idle' });
   const [desktopSettings, setDesktopSettings] = useWorkspaceSettings(desktopMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [recentProjects, setRecentProjects] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'' | 'flash'>('');
   const [firmwareOpen, setFirmwareOpen] = useState(false);
@@ -339,10 +326,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               : updateState.status === 'error' ? 'ลองตรวจสอบอัปเดตอีกครั้ง' : 'ตรวจสอบอัปเดต';
 
   useEffect(() => {
-    if(!blueprintReady)return;
     try { setBlockLanguage((localStorage.getItem('drone-studio:block-language') ?? localStorage.getItem('drone-studio-block-language')) === 'en' ? 'en' : 'th'); }
     catch { /* Keep Thai if browser storage is unavailable. */ }
-  }, [blueprintReady]);
+  }, []);
 
   const changeBlockLanguage = (language: StudioLanguage) => {
     setBlockLanguage(language);
@@ -468,7 +454,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     return selected;
   }, []).filter(item => item.steps.length > 0), [parsed.missions]);
   const previewCode = useMemo(() => parsed.error || orderError || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error, orderError]);
-  const sourceKind = source.trim() ? 'cpp' : 'blocks';
+  const sourceKind = mode === 'blocks' ? 'blocks' : 'cpp';
   const job = JSON.stringify({ firmwareRevision: 'studio-cpp-v1', sourceKind, source, config, ...(firmwareSource ? { firmwareSource } : {}) });
   const currentHex = artifact?.job === job ? artifact.hex : null;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
@@ -638,21 +624,26 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }
 
   function insert(step: Step) {
-    if(mode!=='cpp'&&mode!=='blocks')return;
-    const snippet=printStep(step);
-    const handle=desktopEditorHandle();
-    const current=handle?.value()??visibleCode;
-    let start=handle?.selection().start??current.length;
-    let end=handle?.selection().end??start;
-    let text=snippet;
-    if(mode==='blocks'){
-      const selection=blockSelection.current;
-      if(selection){const selected=current.slice(selection.start,selection.end);start=selection.end;end=start;if(selected.trimEnd().endsWith('}'))start=end=current.lastIndexOf('}',selection.end-1);text='\n  '+snippet+'\n';}
-      else {start=end=current.length;text='\nvoid customMission() {\n  '+snippet+'\n}\n';}
-    }
-    const next=current.slice(0,start)+text+current.slice(end);
-    if(studioCodeFile==='Main.ino')edit(next);else editFirmwareFile(studioCodeFile,next);
-    showMatch(studioCodeFile,start,start+text.length,true);setToolOpen(false);
+    if (mode === 'blocks') {
+      if (parsed.error) return;
+      updateSteps([...mission.steps, step]);
+      setStudioCodeFile('Main.ino');
+      setMode('cpp');
+    } else if (mode === 'cpp') {
+      const handle = desktopEditorHandle();
+      if (!handle) return;
+      const snippet = printStep(step);
+      const selection = handle?.selection();
+      const start = selection?.start ?? 0;
+      const selectedEnd = selection?.end ?? start;
+      const current = handle.value();
+      const next = current.slice(0, start) + snippet + current.slice(selectedEnd);
+      if (studioCodeFile === 'Main.ino') edit(next);
+      else editFirmwareFile(studioCodeFile, next);
+      const caretOffset = start + snippet.length;
+      showMatch(studioCodeFile, caretOffset, caretOffset, true);
+    } else return;
+    setToolOpen(false);
   }
 
   async function choosePort() {
@@ -740,10 +731,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     } finally { setBusy(''); }
   }
 
-  const invalid = Boolean(configError);
+  const invalid = Boolean(configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
   const programEmpty = sourceKind === 'cpp' ? !source.trim()
     : !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
-  const projectSnapshot=useMemo(()=>{if(!firmwareSource)return undefined;try{return createStudioProject({name:projectName,workspace:{source,blockDraft,config,model,servoTune,mode,firmwareSource,blueprint}});}catch{return undefined;}},[projectName,source,blockDraft,config,model,servoTune,mode,firmwareSource,blueprint]);
   const studioFiles = ['Main.ino', ...Object.keys(firmwareSource ?? {})];
   const visibleCode = studioCodeFile === 'Main.ino' ? source : firmwareSource?.[studioCodeFile] ?? '';
   const symbolIndex = useMemo(() => indexFiles({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
@@ -792,6 +782,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       if (bridge?.saveProjectBinary) {
         const filename = await bridge.saveProjectBinary(project.name, await encodeStudioProject(project));
         if (filename) setNotice(`บันทึก ${filename} แล้ว`);
+      } else if (bridge?.saveProject) {
+        const filename = await bridge.saveProject(project.name, JSON.stringify(project, null, 2));
+        if (filename) setNotice(`บันทึก ${filename} แล้ว`);
       } else {
         await downloadStudioProject(project);
         setNotice(`บันทึก ${projectName}${studioProjectExtension} แล้ว · เปิดต่อได้ทั้งบนเว็บและแอป`);
@@ -804,6 +797,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   async function loadProjectText(text: string) {
     try {
       const project = parseStudioProject(text);
+      if (project.workspace.blueprint) updateBlueprint(project.workspace.blueprint);
       await loadCodeSource();
       for (const retired of ['FcAttitudeFrame.hpp', 'GroundRangeGuard.hpp']) delete project.workspace.firmwareSource[retired];
       setFirmwareSource(project.workspace.firmwareSource);
@@ -816,7 +810,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       setBlockDraft(project.workspace.blockDraft);
       setConfig(project.workspace.config);
       setModel(project.workspace.model);
-      if(project.workspace.blueprint)updateBlueprint(project.workspace.blueprint);
       setServoTune(project.workspace.servoTune);
       if (project.workspace.mode === 'blocks') {
         try { parseProgram(project.workspace.source); setMode('blocks'); }
@@ -834,10 +827,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   async function openProjectFile(file: File) {
     try {
-      if (file.size > 100*1024*1024) throw new Error('ไฟล์ใหญ่เกิน 100 MB');
-      const decoded=await decodeStudioProject(new Uint8Array(await file.arrayBuffer()));
+      if (file.size > 100 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 100 MB');
+      const decoded = await decodeStudioProject(new Uint8Array(await file.arrayBuffer()));
       updateBlueprint(decoded.blueprint);
-      if(decoded.project)await loadProjectText(JSON.stringify(decoded.project));else setNotice('โหลดโดรนที่แต่งไว้แล้ว · โค้ดภารกิจปัจจุบันยังอยู่');
+      if (decoded.project) await loadProjectText(JSON.stringify(decoded.project));
+      else setNotice('โหลดโดรนที่แต่งไว้แล้ว · โค้ดภารกิจปัจจุบันยังอยู่');
     } catch (error) {
       setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -850,19 +844,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     } else projectFileInput.current?.click();
   }
 
-  async function loadRecentProjects() {
-    const bridge = window.droneStudioDesktop;
-    if (!bridge?.getRecentProjects) return;
-    try { setRecentProjects(await bridge.getRecentProjects()); }
-    catch (error) { setNotice(`อ่านโปรเจกต์ล่าสุดไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`); }
-  }
-
-  function openRecentProject(path: string) {
-    const bridge = window.droneStudioDesktop;
-    if (!bridge?.openRecentProject) return;
-    void bridge.openRecentProject(path).catch(error => setNotice(`เปิดโปรเจกต์ล่าสุดไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`));
-  }
-
   const receiveNativeProject = useEffectEvent(async () => {
     const bridge = window.droneStudioDesktop;
     if (!ready || busy || liveServoSession || openingNativeProject.current || !bridge?.getPendingProject || !bridge.completeProjectOpen) return;
@@ -870,8 +851,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     try {
       const pending = await bridge.getPendingProject();
       if (pending) {
-        let accepted=false;
-        if(pending.bytes){const decoded=await decodeStudioProject(pending.bytes);updateBlueprint(decoded.blueprint);accepted=decoded.project?await loadProjectText(JSON.stringify(decoded.project)):true;}else accepted=await loadProjectText(pending.text);
+        const decoded=pending.bytes?await decodeStudioProject(new Uint8Array(pending.bytes)):null;
+        if(decoded)updateBlueprint(decoded.blueprint);
+        const accepted=decoded?decoded.project?await loadProjectText(JSON.stringify(decoded.project)):true:await loadProjectText(pending.text);
         await bridge.completeProjectOpen(pending.id, accepted);
       }
     } catch (error) {
@@ -895,11 +877,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       {studioFiles.map(file => <Button key={file} role="tab" aria-selected={studioCodeFile === file} className="shrink-0" size="sm" variant={studioCodeFile === file ? 'default' : 'ghost'} onClick={() => setStudioCodeFile(file)}>
         {file === 'Main.ino' ? <FileCode2 aria-hidden /> : <CodeXml aria-hidden />}{file}
       </Button>)}
-      <Button size="sm" variant="outline" onClick={()=>{setFileName('');setFileDialog('create');}}><Plus aria-hidden/>ไฟล์ใหม่</Button>
-      <Button size="sm" variant="ghost" disabled={studioCodeFile==='Main.ino'||!!firmwareOriginal?.[studioCodeFile]} onClick={()=>{setFileName(studioCodeFile);setFileDialog('rename');}}>เปลี่ยนชื่อ</Button>
-      <Button size="sm" variant="ghost" disabled={studioCodeFile==='Main.ino'||!!firmwareOriginal?.[studioCodeFile]} onClick={()=>setFileDialog('delete')}>ลบไฟล์</Button>
       {sourceLoading && <span role="status" className="px-2 text-xs text-muted-foreground">กำลังโหลดไฟล์ C++…</span>}
-      <Button type="button" size="sm" variant="outline" onClick={()=>{setBlockOffset(desktopEditorHandle()?.caret());setMode('blocks');setShowBlockCode(true);}}>แสดงบล็อก</Button>
       <Button type="button" size="sm" variant="outline" className="ml-auto shrink-0" title="ค้นหาในไฟล์ Ctrl+F · ทุกไฟล์ Ctrl+Shift+F" onClick={() => openSearch('file')}>ค้นหา</Button>
       {sourceError && <span role="status" className="px-2 text-xs text-destructive">ไฟล์ C++ โหลดไม่ได้: {sourceError}</span>}
     </div>
@@ -914,19 +892,25 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
       <DesktopCodeEditor value={visibleCode}
         onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)}
-        commands={codeSuggestions} settings={desktopSettings} workspace={{config,files:{...firmwareSource,'Main.ino':source},filename:studioCodeFile,onOpenFile:setStudioCodeFile,onFilesChange:files=>{const {'Main.ino':main,...rest}=files;if(main!==undefined)edit(main);setFirmwareSource(rest);try{localStorage.setItem(`${storage}:firmware-source`,JSON.stringify(rest));}catch{setNotice('บันทึกไฟล์เพิ่มเติมไม่ได้ · ส่งออกโปรเจกต์เพื่อเก็บงาน');}}}} reveal={reveal} marks={search ? marks : undefined}
-        describe={offset => {
-          const info = describeSymbol(symbolIndex, studioCodeFile, visibleCode, offset, config);
-          const command = info?.name.startsWith('DroneEasy::') ? commands.get(info.name.slice(11)) : undefined;
-          return info && command ? { ...info, doc: [command.description, info.doc].filter(Boolean).join('\n') } : info;
-        }} />
-      <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>
+        commands={codeSuggestions} settings={desktopSettings} reveal={reveal} marks={search ? marks : undefined}
+        workspace={{
+          config, files: { ...firmwareSource, 'Main.ino': source }, filename: studioCodeFile,
+          onOpenFile: setStudioCodeFile,
+          onFilesChange: files => {
+            const { 'Main.ino': main, ...rest } = files;
+            if (main !== undefined) edit(main);
+            setFirmwareSource(rest);
+            try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(rest)); }
+            catch { setNotice('บันทึกซอร์สไม่สำเร็จ'); }
+          },
+        }}
+        describe={offset=>describeSymbol(symbolIndex,studioCodeFile,visibleCode,offset,config)} />
+      {desktopMode && <p className="shrink-0 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">บันทึกอัตโนมัติ · คำแนะนำทำงานในเครื่อง · Alt+คลิก เพิ่ม cursor · Alt+Shift+↑/↓ คัดลอกบรรทัด · Ctrl+D เลือกคำถัดไป</p>}
     </div>
   </div>;
 
   return (
     <main data-studio-shell className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-canvas">
-      <Dialog open={!!fileDialog} onOpenChange={open=>{if(!open)setFileDialog(null);}}><DialogContent><DialogHeader><DialogTitle>{fileDialog==='create'?'เพิ่มไฟล์ในโปรเจกต์':fileDialog==='rename'?'เปลี่ยนชื่อไฟล์':'ลบไฟล์จากโปรเจกต์'}</DialogTitle><DialogDescription>ไฟล์ .cpp ในโฟลเดอร์ย่อยให้ใช้ src/ ตามรูปแบบ Arduino · รองรับ .hpp และ .h ด้วย</DialogDescription></DialogHeader>{fileDialog==='delete'?<p>{studioCodeFile}</p>:<input autoFocus aria-label="ชื่อไฟล์หรือพาธ" className={input} value={fileName} onChange={e=>setFileName(e.target.value)} placeholder="src/MyMechanism.cpp"/>}<Button onClick={()=>{try{const files={...firmwareSource};if(fileDialog==='delete'){delete files[studioCodeFile];setStudioCodeFile('Main.ino');}else{if(!validProjectFilename(fileName)||fileName==='Main.ino'||fileName in files)throw new Error('ชื่อไฟล์ไม่ถูกต้องหรือซ้ำ');if(fileName.endsWith('.cpp')&&fileName.includes('/')&&!fileName.startsWith('src/'))throw new Error('Arduino คอมไพล์ .cpp ในโฟลเดอร์ย่อย src/');files[fileName]=fileDialog==='rename'?(files[studioCodeFile]??''):(fileName.endsWith('.hpp')||fileName.endsWith('.h')?'#pragma once\n':'#include "DroneEasy.hpp"\n');if(fileDialog==='rename')delete files[studioCodeFile];setStudioCodeFile(fileName);}validateProjectFiles({...files,'Main.ino':source});setFirmwareSource(files);localStorage.setItem(`${storage}:firmware-source`,JSON.stringify(files));setArtifact(null);setFileDialog(null);}catch(error){setNotice(String(error));}}}>{fileDialog==='delete'?'ลบไฟล์':'บันทึก'}</Button></DialogContent></Dialog>
       <input ref={projectFileInput} className="sr-only" type="file" accept={`${studioProjectExtension},${studioProjectMime},application/json,.json`} aria-label="เปิดไฟล์โปรเจกต์ Drone Studio" onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
@@ -935,7 +919,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {desktopMode && <div className="mr-1 flex items-center gap-2 border-r border-line pr-3"><img src="/icon.png" alt="" className="size-6 rounded-md" /><span className="hidden font-semibold sm:inline">Drone Studio</span></div>}
-          <DropdownMenu onOpenChange={open => { if (open && desktopMode) void loadRecentProjects(); }}>
+          <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="sm" variant={desktopMode ? 'ghost' : 'outline'} disabled={!!busy} />}>{!desktopMode && <FolderOpen aria-hidden />}{desktopMode ? 'File' : 'ไฟล์'}</DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-56">
               <DropdownMenuGroup>
@@ -943,16 +927,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 <DropdownMenuItem disabled={!!liveServoSession} onClick={chooseProjectFile}><FolderOpen aria-hidden /> เปิดโปรเจกต์…</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกโปรเจกต์เป็นไฟล์…</DropdownMenuItem>
               </DropdownMenuGroup>
-              {desktopMode && <>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>โปรเจกต์ล่าสุด</DropdownMenuLabel>
-                  {recentProjects.length ? recentProjects.slice(0, 8).map(path => {
-                    const name = path.split(/[\\/]/).at(-1) || path;
-                    return <DropdownMenuItem key={path} title={path} disabled={!!busy || !!liveServoSession} onClick={() => openRecentProject(path)}><FileCode2 aria-hidden /> <span className="max-w-64 truncate">{name}</span></DropdownMenuItem>;
-                  }) : <DropdownMenuItem disabled>ยังไม่มีไฟล์ที่เปิดล่าสุด</DropdownMenuItem>}
-                </DropdownMenuGroup>
-              </>}
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel>ส่งออกโค้ด</DropdownMenuLabel>
@@ -963,18 +937,18 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <>
+          {desktopMode && <>
             <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>Edit</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-52">
               <DropdownMenuItem onClick={() => desktopEditorHandle()?.undo()}><Undo2 aria-hidden /> Undo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Z</span></DropdownMenuItem>
               <DropdownMenuItem onClick={() => desktopEditorHandle()?.redo()}><Redo2 aria-hidden /> Redo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Y</span></DropdownMenuItem>
               <DropdownMenuSeparator /><DropdownMenuItem onClick={() => openSearch('file')}><Search aria-hidden /> ค้นหาในไฟล์ <span className="ml-auto text-xs text-muted-foreground">{desktopSettings.shortcuts.find}</span></DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
             <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>View</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-56">
-              <DropdownMenuGroup><DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => router.push('/studio')}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/simulator')}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => router.push('/docs')}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
-              <DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem></DropdownMenuGroup>
+              <DropdownMenuGroup><DropdownMenuLabel>ไปยังหน้า</DropdownMenuLabel><DropdownMenuItem onClick={() => { window.location.assign('/studio'); }}><CodeXml aria-hidden /> Studio</DropdownMenuItem><DropdownMenuItem onClick={() => { window.location.assign('/simulator'); }}><Gamepad2 aria-hidden /> Simulator</DropdownMenuItem><DropdownMenuItem onClick={() => { window.location.assign('/docs'); }}><BookOpen aria-hidden /> คู่มือ</DropdownMenuItem>
+              <DropdownMenuSeparator /><DropdownMenuItem disabled={['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}><RefreshCw aria-hidden /> ตรวจสอบอัปเดต</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuLabel>ธีม</DropdownMenuLabel><DropdownMenuItem onClick={() => setDesktopSettings(previous => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}><Palette aria-hidden /> สลับ Light / Dark</DropdownMenuItem><DropdownMenuItem onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ธีมและการตั้งค่า…</DropdownMenuItem></DropdownMenuGroup>
             </DropdownMenuContent></DropdownMenu>
             <div className="ml-2 hidden max-w-56 items-center gap-2 rounded-t-lg border border-b-0 border-line bg-surface px-3 py-2 text-xs sm:flex"><FileCode2 className="size-4 text-primary" aria-hidden /><span className="max-w-36 truncate">{projectName || projectTitle || 'Untitled'}</span><span className="text-muted-foreground">· autosaved</span></div>
-          </>
+          </>}
           {!desktopMode && <>
             <Button size="sm" variant="ghost" onClick={() => {
               if (window.history.length > 1) window.history.back(); else window.location.assign('/');
@@ -990,11 +964,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {desktopMode && <Button size="sm" variant="outline" title={updateActionLabel} disabled={['checking', 'downloading', 'installing'].includes(updateState.status)} onClick={() => void updateDesktopApp()}><RefreshCw aria-hidden className={updateState.status === 'downloading' || updateState.status === 'checking' ? 'animate-spin' : ''} />{updateState.status === 'available' ? `อัปเดต ${updateState.version ?? ''}` : updateState.status === 'downloading' ? `${updateState.percentage ?? 0}%` : updateState.status === 'downloaded' ? 'ติดตั้งอัปเดต' : updateState.status === 'installing' ? 'กำลังติดตั้ง' : updateState.status === 'error' ? 'ลองอัปเดต' : 'อัปเดต'}</Button>}
-          <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่า" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>
+          {desktopMode && <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่าแอป" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>}
           <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
-          {!desktopMode && <><details className="relative"><summary className="cursor-pointer squircle-xl border border-line px-2 py-1 text-xs">โปรเจกต์ / บัญชี</summary><div className="absolute right-0 top-9 z-50 w-[min(24rem,90vw)] shadow-xl">{blueprintReady&&<ProjectSync projectId={profileId} blueprint={blueprint} studio={projectSnapshot} onLoad={updateBlueprint} onLoadStudio={project=>void loadProjectText(JSON.stringify(project))}/>}</div></details>
-          <Link href="/parts?mode=custom" className="inline-flex min-h-8 items-center gap-1 squircle-xl border border-line px-2 text-xs">แต่งโดรน · {Math.round(blueprintMass(blueprint).massKg*1000)} g</Link></>}
           <Button size="sm" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} onClick={() => { setTab('config'); setToolOpen(true); }}>Config</Button>
           {!desktopMode && <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? 'อัปเดตแอป' : 'ดาวน์โหลดแอป'}</DropdownMenuTrigger>
@@ -1020,7 +991,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         <div className="flex items-center gap-2">{['available', 'downloaded'].includes(updateState.status) && <Button size="sm" onClick={() => void updateDesktopApp()}>{updateState.status === 'available' ? 'อัปเดตตอนนี้' : 'ติดตั้งและเปิดใหม่'}</Button>}{updateState.status === 'available' && <Button size="icon-sm" variant="ghost" aria-label="ซ่อนการแจ้งเตือนอัปเดต" onClick={() => { localStorage.setItem('drone-studio:update-dismissed', updateState.version ?? ''); setUpdateState({ status: 'current', version: updateState.version }); }}><X aria-hidden /></Button>}</div>
       </div>}
       {desktopMode && updateState.status === 'error' && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm"><span>ตรวจอัปเดตไม่ได้ · {updateState.message ?? 'ลองใหม่เมื่อต่ออินเทอร์เน็ต'}</span><Button size="sm" variant="outline" onClick={() => void updateDesktopApp()}>ลองอีกครั้ง</Button></div>}
-      <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} desktopMode={desktopMode} />
+      {desktopMode && <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} />}
       {!simShown && notice && <p role="status" className="shrink-0 border-b border-line bg-surface px-4 py-1.5 text-xs">{notice}</p>}
 
       <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>
@@ -1109,7 +1080,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <Button variant="outline" size="sm" aria-pressed={simShown} onClick={() => setSimShown(shown => !shown)}>{simShown ? 'ซ่อนสนาม' : 'แสดงสนาม'}</Button>
               <div className="flex gap-1 squircle-xl bg-surface-2 p-1">
                 <Button variant={mode === 'blocks' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'blocks'} onClick={() => {
-                  setBlockNotice(false); setMode('blocks');
+                  if (parsed.error) { setBlockNotice(true); return; }
+                  setBlockNotice(false); setBlockDraft(parsed.missions); setMode('blocks');
                 }}><Layers3 aria-hidden /> บล็อก</Button>
                 <Button variant={mode === 'cpp' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}><Braces aria-hidden /> Code</Button>
                 <Button variant={mode === 'servo' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}><SlidersHorizontal aria-hidden /> Servo</Button>
@@ -1120,10 +1092,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-3 py-1.5 [@media(max-height:820px)]:hidden">
             <span className="text-xs font-semibold text-muted-foreground">{mode === 'blocks' ? 'บล็อกกับ C++ ซิงก์กันอัตโนมัติ · มี setup(), ฟังก์ชัน คำสั่งบิน LED, เซอร์โว if / else และ for · KEY แยกกดครั้งเดียว/สองครั้ง' : 'ทุกปุ่มแสดงพร้อมกัน · ช่อง 1 กดครั้งเดียว · ช่อง 2 กดสองครั้ง'} · บันทึกอัตโนมัติในเครื่อง</span>
           </div>
-          {mode === 'servo' ? <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"><ServoTuner settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
+          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden"><div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-1"><select aria-label="ไฟล์ของบล็อก" className="min-h-8 border border-line bg-canvas text-xs" value={studioCodeFile} onChange={e=>setStudioCodeFile(e.target.value)}>{studioFiles.map(name=><option key={name}>{name}</option>)}</select><label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={showBlockCode} onChange={e=>setShowBlockCode(e.target.checked)}/>แสดงโค้ดคู่กับบล็อก</label></div><div className={`grid min-h-0 flex-1 ${showBlockCode?'grid-cols-1 grid-rows-2 xl:grid-cols-2 xl:grid-rows-1':'grid-cols-1'}`}><CppBlockWorkspace language={blockLanguage} onLanguageChange={changeBlockLanguage} filename={studioCodeFile} source={visibleCode} onChange={value=>studioCodeFile==='Main.ino'?edit(value):editFirmwareFile(studioCodeFile,value)} onSelect={(start,end)=>{blockSelection.current={start,end};showMatch(studioCodeFile,start,end,false);}} selectedOffset={blockOffset}/>{showBlockCode&&renderCodeWorkspace()}</div></div>
+            <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor config={config} onConfigChange={(name, value) => setConfig(current => ({ ...current, [name]: value }))} missions={blockDraft} language={blockLanguage} onLanguageChange={changeBlockLanguage} onChange={next => {
+              setBlockDraft(next);
+              try { localStorage.setItem(`${storage}:blocks`, JSON.stringify(next)); } catch { /* React state keeps the current workspace until storage is available. */ }
+              const nextSource = printProgram(next);
+              blockGeneratedSource.current = nextSource;
+              edit(nextSource);
+            }} /></div>
           )}
           <div className="grid shrink-0 gap-1 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">
             {sourceKind === 'blocks' && <p>ปุ่ม K13 ยกเลิกโปรแกรม · K14 ตัดมอเตอร์</p>}
@@ -1175,7 +1153,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             {busy === 'flash' && <progress aria-label="ความคืบหน้าการอัปโหลด" value={progress} max={100} className="w-full" />}
             {terminalLogs.length > 0 && <pre role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" className="max-h-64 overflow-auto squircle-xl border border-line bg-neutral-950 p-3 font-mono text-xs leading-5 text-emerald-300">{terminalLogs.join('\n')}</pre>}
             {notice && <p role="status" className="border-t border-line pt-2 text-sm">{notice}</p>}
-            <SerialMonitor port={selectedPort} paused={!!busy || !!liveServoSession || firmwareOpen} />
           </section>
           </div>
         </aside>

@@ -7,3 +7,25 @@ const result=await buildFirmwareResult({source:'#include "Custom.hpp"\n#include 
 if(!result.hex.startsWith(':'))throw new Error('Arduino build did not produce Intel HEX');
 console.log(result.logs.filter(line=>/Compile time|Sketch uses|Global variables/.test(line)).join('\n'));
 console.log('Multi-file C++ compiled for the real Nano toolchain; no upload was performed.');
+
+// The restored 1.14 Blockly editor still generates missions through printProgram.
+// Exercise the same parser/build path as the blocks upload API, not only raw C++.
+const { parseProgram, printProgram } = await import('../../../src/studio/program');
+const blockSource = printProgram([
+  { key: 1, doubleTap: false, setupSteps: [{ name: 'beginDefault', args: [] }, { name: 'beep', args: [3] }], steps: [
+    { name: 'ledColor', args: [5, 0, 255, 0] },
+    { name: 'servoRelease', args: [1, 1520] },
+    { name: 'calibration', args: [] },
+    { name: 'wait', args: [3000] },
+    { name: 'takeOff', args: [] },
+    { name: 'wait', args: [3000] },
+    { name: 'setHeight', args: [30] },
+    { name: 'posHold', args: [] },
+    { name: 'autoLand', args: [] },
+  ] },
+  { key: 1, doubleTap: true, steps: [{ name: 'ledColor', args: [5, 255, 0, 0] }] },
+]);
+const blocks = await buildFirmwareResult(parseProgram(blockSource), defaultConfig, undefined, 'legacy-blocks-integration-test');
+if (!blocks.hex.startsWith(':')) throw new Error('Blockly build did not produce Intel HEX');
+console.log(blocks.logs.filter(line => /Compile time|Sketch uses|Global variables/.test(line)).join('\n'));
+console.log('Legacy Blockly missions compiled for the real Nano toolchain; no upload was performed.');

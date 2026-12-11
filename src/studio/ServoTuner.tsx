@@ -176,7 +176,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
     setLiveStatus('ยกเลิกการเชื่อมต่อเซอร์โวจริงแล้ว');
   };
 
-  return <div className="h-full min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain p-4 [scrollbar-gutter:stable] [scrollbar-width:thin]">
+  return <div className="h-full flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-4 [scrollbar-gutter:stable] [scrollbar-width:thin]">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div><h3 className="text-lg font-bold">Servo tuning · โหมดจูนเซอร์โว</h3><p className="text-sm text-muted-foreground">ปรับพัลส์และดูมุมก้านบนโมเดล SG90 จากไฟล์ CAD ของคุณ</p></div>
       <span className="squircle-xl border border-line bg-surface-2 px-3 py-1 text-xs font-semibold">ตัวอย่าง 3D · STL</span>
@@ -210,7 +210,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
         </div>
       </div>
 
-      <div className="grid min-w-0 content-start gap-3 squircle-3xl border border-line bg-surface p-4">
+      <div className="grid min-h-0 max-h-[min(76dvh,34rem)] content-start gap-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] squircle-3xl border border-line bg-surface p-4">
         <label className="grid gap-1.5 text-sm font-semibold">เลือกก้านเซอร์โว
           <select className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
         </label>
