@@ -45,6 +45,7 @@ try {
   $body = @{sourceKind='cpp';config=@{};source='void setup(){drone.beginDefault();drone.ledColor(PORT5,0,255,0);drone.servoRelease(PORT1,1520);} void loop(){drone.poll();}'} | ConvertTo-Json -Compress
   $compiled = Invoke-RestMethod "$origin/api/studio/firmware" -Method Post -ContentType 'application/json' -Body $body -WebSession $studioSession -TimeoutSec 90
   if (-not $compiled.hex.StartsWith(':')) { throw 'Installed Windows Arduino compiler did not return HEX' }
+  if (($compiled.logs -join "`n") -match 'Downloading|Error initializing instance|read-only file system') { throw 'Installed compiler tried downloading or failed to initialize offline tools' }
   Write-Host 'Installed Windows server and bundled Arduino compile passed.'
   Stop-Process -Id $server.Id -Force; $server=$null
   $desktop = Start-Process -FilePath $app -PassThru -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput (Join-Path $logs 'app.stdout.log') -RedirectStandardError (Join-Path $logs 'app.stderr.log')

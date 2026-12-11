@@ -116,6 +116,13 @@ jobs:
       - name: Test Linux without internet and with a read-only installation
         if: matrix.platform == 'linux'
         run: sudo -E unshare --net --mount python3 tools/desktop/test-offline-linux.py --inside
+      - name: Verify Windows offline compiler before packaging
+        if: matrix.platform == 'windows'
+        run: |
+          bun test ./tools/desktop/local-toolchain.test.js
+          bun tools/language/tests/compile.ts --desktop
+        env:
+          ARDUINO_NETWORK_PROXY: http://127.0.0.1:9
       - name: Remove previous Tauri bundles from the Rust cache
         shell: bash
         run: rm -rf src-tauri/target/release/bundle
@@ -150,6 +157,8 @@ jobs:
           $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Where-Object { $_.Name.Contains("_${version}_") })
           if ($installers.Count -ne 1) { throw "Expected one Windows installer for $version" }
           tools/desktop/test-windows-install.ps1 -Installer $installers[0].FullName -ExpectedVersion $version
+        env:
+          ARDUINO_NETWORK_PROXY: http://127.0.0.1:9
       - name: Prepare update archive and platform installers
         shell: bash
         run: node tools/desktop/prepare-tauri-release-assets.mjs "${{ matrix.platform }}" "${{ matrix.target }}"
