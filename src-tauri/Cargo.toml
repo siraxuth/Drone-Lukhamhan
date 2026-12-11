@@ -1,6 +1,6 @@
 [package]
 name = "lukhamhan-drone-studio"
-version = "1.16.5"
+version = "1.16.6"
 description = "Lightweight Rust desktop shell for Lukhamhan Drone Studio"
 authors = ["Lukhamhan Drone Club"]
 edition = "2021"

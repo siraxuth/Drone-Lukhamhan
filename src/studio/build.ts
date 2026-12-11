@@ -12,6 +12,7 @@ import { type StudioConfig } from './catalog';
 import { firmwareFiles, openFirmware } from './firmware-bundle';
 import { prepareLocalToolchain } from './local-toolchain';
 import { applyArduinoConfig, arduinoSketchSource, sketchDefaults } from './arduino-project';
+import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
 const run = promisify(execFile);
 const commandOptions = { timeout: 75_000, maxBuffer: 256 * 1024, windowsHide: true };
@@ -123,7 +124,7 @@ export async function readStudioFirmwareFiles() {
   const bundlePath = process.env.STUDIO_FIRMWARE_BUNDLE
     || (process.env.DRONE_STUDIO_RESOURCES && join(process.env.DRONE_STUDIO_RESOURCES, 'firmware', 'studio.avr.aes'))
     || join(process.cwd(), 'firmware', 'studio.avr.aes');
-  return openFirmware(await readFile(/* turbopackIgnore: true */ bundlePath));
+  return upgradeLegacyServoSources(openFirmware(await readFile(/* turbopackIgnore: true */ bundlePath)));
 }
 
 function applyFirmwareOverrides(base: Record<string, string>, overrides?: Record<string, string>) {
@@ -140,7 +141,7 @@ function applyFirmwareOverrides(base: Record<string, string>, overrides?: Record
     if (needs && !source.includes(needs)) throw new Error(`${name} เป็นไฟล์รุ่นเก่าที่บันทึกไว้ · เปิดแท็บนี้แล้วกด “คืนไฟล์นี้” (คัดลอกส่วนที่แก้เองออกก่อน)`);
     files[name] = source;
   }
-  return files;
+  return upgradeLegacyServoSources(files);
 }
 
 async function withFirmware<T>(config: StudioConfig, action: (workspace: {

@@ -31,7 +31,16 @@ export async function verifyArduinoProject(resources: string) {
   try {
     const data = await prepareLocalToolchain(resources, temporary);
     const code = await readStudioFirmwareFiles();
-    const files = arduinoProjectSources(starter, code, { ...defaultConfig, MIN_HEIGHT_CM: 30, SERVO_MOVE_STEPS: 17 });
+    // Reproduce the old project cache: commands ACK, but neither polling hook drives PWM.
+    const legacy = {
+      ...code,
+      'protocol.cpp': code['protocol.cpp'].replace('  studioServoTuneService();\n', ''),
+      'DroneEasy.cpp': code['DroneEasy.cpp'].replace('void DroneEasy::poll() const { pArduino->service(); serviceStudioLedStrip(); }', 'void DroneEasy::poll() const { serviceStudioLedStrip(); }'),
+    };
+    const liveTune = await buildFirmwareResult({ source: servoExampleCode({ ...defaultServoTuneSettings, port: 'PORT4' }) }, defaultConfig, legacy, 'legacy-servo-polling-regression');
+    if (!liveTune.hex.startsWith(':')) throw new Error('Legacy saved servo project did not compile');
+    const files = arduinoProjectSources(starter, legacy, { ...defaultConfig, MIN_HEIGHT_CM: 30, SERVO_MOVE_STEPS: 17 });
+    if (!files['protocol.cpp'].includes('  studioServoTuneService();') || !files['DroneEasy.cpp'].includes('void DroneEasy::poll() const { pArduino->service();')) throw new Error('Export omitted live PWM polling');
     let blob: Blob | undefined;
     const oldDocument = globalThis.document;
     const oldCreate = URL.createObjectURL;
@@ -63,7 +72,7 @@ export async function verifyArduinoProject(resources: string) {
     });
     if (/Downloading|Error initializing instance/.test(result.stdout + result.stderr)) throw new Error('Export needed missing dependencies');
     if (!(await readFile(join(temporary, 'output/Actual_Arduino.ino.hex'), 'utf8')).startsWith(':')) throw new Error('Plain Arduino export did not compile');
-    console.log('Actual starter, callbacks after loop(), source diagnostics and downloaded full Arduino project passed. No upload performed.');
+    console.log('Actual starter, legacy servo polling repair, source diagnostics and downloaded full Arduino project passed. No upload performed.');
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }

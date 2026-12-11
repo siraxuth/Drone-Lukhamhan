@@ -1,6 +1,7 @@
 'use client';
 
 import { arduinoProjectSources } from './arduino-project';
+import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
 import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -459,7 +460,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }, []).filter(item => item.steps.length > 0), [parsed.missions]);
   const previewCode = useMemo(() => parsed.error || orderError || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error, orderError]);
   const sourceKind = mode === 'blocks' ? 'blocks' : 'cpp';
-  const job = JSON.stringify({ firmwareRevision: 'studio-cpp-v1', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) });
+  const job = JSON.stringify({ firmwareRevision: 'studio-cpp-servo-poll-v2', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) });
   const latestJob = useRef(job);
   latestJob.current = job;
   const currentHex = artifact?.job === job ? artifact.hex : null;
@@ -510,12 +511,29 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       } catch { /* Ignore a damaged local source draft. */ }
       const editable = { ...original };
       for (const [name,text] of Object.entries(saved)) if (validProjectFilename(name) && typeof text === 'string') editable[name] = text;
-      setFirmwareSource(editable);
-      return editable;
+      const upgraded = upgradeSavedBoardFiles(editable);
+      setFirmwareSource(upgraded);
+      return upgraded;
     } catch (error) {
       setSourceError((error as Error).message);
       return {};
     }
+  }
+
+  function upgradeSavedBoardFiles(files: Record<string, string>) {
+    const upgraded = upgradeLegacyServoSources(files);
+    if (upgraded === files) return files;
+    try {
+      const backup = `${storage}:firmware-source:before-servo-polling-fix`;
+      if (!localStorage.getItem(backup)) localStorage.setItem(backup, JSON.stringify(files));
+      localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(upgraded));
+      localStorage.removeItem(`${storage}:hex`);
+      setNotice('ซ่อมส่วนเรียกจูนเซอร์โวในไฟล์โปรเจกต์รุ่นเก่าแล้ว · อัปโหลดอีกครั้งเพื่อใช้กับบอร์ด');
+    } catch {
+      setNotice('ซ่อมส่วนจูนเซอร์โวแล้ว แต่บันทึกลงเครื่องไม่สำเร็จ · บันทึกเป็นไฟล์โปรเจกต์เพื่อเก็บตัวแก้');
+    }
+    setArtifact(null);
+    return upgraded;
   }
 
   function editFirmwareFile(name: string, value: string) {
@@ -713,7 +731,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     const serial = serialApi();
     if (!serial || !selectedPort) { setNotice('เลือกพอร์ต USB ของ Arduino Nano ก่อนอัปโหลด'); return false; }
     const uploadJob = servoTuningOnly
-      ? JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v2', servoTuningOnly: true, config, ...(firmwareSource ? { firmwareSource } : {}) })
+      ? JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v3', servoTuningOnly: true, config, ...(firmwareSource ? { firmwareSource } : {}) })
       : job;
     const matchingArtifact = artifact?.job === uploadJob ? artifact : null;
     operationActive.current = true;
@@ -830,8 +848,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       if (project.workspace.blueprint) updateBlueprint(project.workspace.blueprint);
       await loadCodeSource();
       for (const retired of ['FcAttitudeFrame.hpp', 'GroundRangeGuard.hpp']) delete project.workspace.firmwareSource[retired];
-      setFirmwareSource(project.workspace.firmwareSource);
-      try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(project.workspace.firmwareSource)); }
+      const boardFiles = upgradeSavedBoardFiles(project.workspace.firmwareSource);
+      setFirmwareSource(boardFiles);
+      try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(boardFiles)); }
       catch { /* Imported sources remain active for this session and can still be saved as a project file. */ }
       setProjectName(project.name);
       setSource(project.workspace.source);
@@ -847,7 +866,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       } else setMode(project.workspace.mode);
       setStudioCodeFile('Main.ino');
       setArtifact(null);
-      setNotice(`เปิดโปรเจกต์ “${project.name}” แล้ว · บันทึกอัตโนมัติในเครื่องนี้`);
+      setNotice(`เปิดโปรเจกต์ “${project.name}” แล้ว · บันทึกอัตโนมัติในเครื่องนี้${boardFiles !== project.workspace.firmwareSource ? ' · ซ่อมส่วนเรียกจูนเซอร์โวในไฟล์รุ่นเก่าแล้ว' : ''}`);
       return true;
     } catch (error) {
       setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);

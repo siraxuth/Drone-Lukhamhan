@@ -235,6 +235,7 @@ export type ServoTuningSession = {
 };
 
 export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
+  const missingSupport = 'ไม่พบส่วนจูนสดในโค้ดบนบอร์ด · อัปโหลดโค้ด Studio รุ่นล่าสุดก่อน แล้วลองเชื่อมต่ออีกครั้ง';
   await port.open({ baudRate: 9600 });
   const reader = port.readable?.getReader();
   const writer = port.writable?.getWriter();
@@ -301,12 +302,12 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
       const timer = setTimeout(() => {
         const index = waiters.findIndex(waiter => waiter.resolve === resolve);
         if (index >= 0) waiters.splice(index, 1);
-        reject(new Error('ไม่พบส่วนจูนสดในโค้ดบนบอร์ด · อัปโหลดโค้ด Studio รุ่นล่าสุดก่อน แล้วลองเชื่อมต่ออีกครั้ง'));
+        reject(new Error(missingSupport));
       }, 1800);
       waiters.push({ resolve, reject, timer });
     });
-    const [reply] = await Promise.all([pingWaiter, writer.write(new TextEncoder().encode('!PING\n'))]);
-    if (reply !== '!READY') throw new Error('โค้ดบนบอร์ดไม่รองรับการจูนสด');
+    const [reply] = await Promise.all([pingWaiter, writer.write(new TextEncoder().encode('!PING2\n'))]);
+    if (reply !== '!READY2') throw new Error(missingSupport);
   } catch (error) {
     await close();
     throw error;

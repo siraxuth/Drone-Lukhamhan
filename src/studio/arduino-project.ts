@@ -1,4 +1,5 @@
 import type { StudioConfig } from './catalog';
+import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
 export const droneInclude = '#include "DroneEasy.hpp"';
 
@@ -42,12 +43,12 @@ ${keyHandlers.map(key => `  if (key${key}Double) drone.onKeyTap(Arduino::KEY_${k
 }
 `;
 
-export function arduinoProjectSources(source: string, code: Record<string, string>, config: StudioConfig) {
+export function arduinoProjectSources(source: string, code: Record<string, string>, config: StudioConfig): Record<string, string> {
   for (const required of ['DroneEasy.hpp', 'DroneEasy.cpp', 'protocol.hpp', 'protocol.cpp', 'config.hpp', 'Servo.ino', 'ledStrip.hpp', 'ledStrip.cpp']) {
     if (!(required in code)) throw new Error(`ชุดโค้ดไม่ครบ: ไม่พบ ${required} · โหลดซอร์สโค้ดอีกครั้ง`);
   }
   return {
-    ...applyArduinoConfig(code, config),
+    ...applyArduinoConfig(upgradeLegacyServoSources(code), config),
     'Main.ino': arduinoSketchSource(source),
     'StudioSketchDefaults.cpp': sketchDefaults,
   };
