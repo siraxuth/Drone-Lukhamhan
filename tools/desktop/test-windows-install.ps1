@@ -1,0 +1,64 @@
+param([Parameter(Mandatory=$true)][string]$Installer)
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $env:RUNNER_TEMP 'Drone Studio Install Test'
+$logs = Join-Path $env:RUNNER_TEMP 'drone-studio-windows-logs'
+New-Item -ItemType Directory -Force $root, $logs | Out-Null
+$installation = Start-Process -FilePath (Resolve-Path $Installer) -ArgumentList @('/S', "/D=$root") -PassThru
+if (-not $installation.WaitForExit(180000)) { $installation.Kill(); throw 'Windows installer timed out' }
+if ($installation.ExitCode -ne 0) { throw "Windows installer failed: $($installation.ExitCode)" }
+$app = Join-Path $root 'lukhamhan-drone-studio.exe'
+$node = Join-Path $root 'node/node.exe'
+$entry = Join-Path $root 'webapp/server.js'
+foreach ($file in @($app,$node,$entry)) { if (-not (Test-Path $file)) { throw "Installed resource missing: $file" } }
+$runtime = & $node -p 'JSON.stringify({node:process.versions.node,bun:process.versions.bun})'
+Write-Host "Installed runtime: $runtime"
+if ($LASTEXITCODE -ne 0 -or ($runtime | ConvertFrom-Json).bun) { throw 'Installed runtime is not Node.js' }
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,0)
+$listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+$origin = "http://127.0.0.1:$port"
+$env:DRONE_STUDIO_LOCAL = '1'
+$env:DRONE_STUDIO_LOCAL_KEY = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$env:BETTER_AUTH_SECRET = $env:DRONE_STUDIO_LOCAL_KEY
+$env:BETTER_AUTH_URL = $origin
+$env:NEXT_PUBLIC_SITE_URL = $origin
+$env:DRONE_STUDIO_RESOURCES = Join-Path $root 'drone-studio-resources'
+$env:DRONE_STUDIO_USER_DATA = Join-Path $logs 'data'
+$env:NODE_ENV = 'production'
+$env:HOSTNAME = '127.0.0.1'
+$env:PORT = "$port"
+Remove-Item Env:NODE_OPTIONS,Env:NODE_PATH -ErrorAction SilentlyContinue
+$server = $null; $desktop = $null
+try {
+  $server = Start-Process -FilePath $node -ArgumentList @("`"$entry`"") -WorkingDirectory (Join-Path $root 'webapp') -PassThru -RedirectStandardOutput (Join-Path $logs 'server.stdout.log') -RedirectStandardError (Join-Path $logs 'server.stderr.log')
+  $ready = $false
+  for ($i=0; $i -lt 120; $i++) {
+    if ($server.HasExited) { throw "Installed local server exited: $($server.ExitCode)" }
+    try {
+      $response = Invoke-WebRequest "$origin/login" -TimeoutSec 2
+      if ($response.StatusCode -eq 200) { $ready=$true; break }
+    } catch { Start-Sleep -Milliseconds 250 }
+  }
+  if (-not $ready) { throw 'Installed server did not become ready' }
+  $session = Invoke-WebRequest "$origin/api/studio/local-session" -Method Post -ContentType 'application/json' -Body '{"email":"windows-smoke@lukhamhan.ac.th"}' -SessionVariable studioSession
+  $studio = Invoke-WebRequest "$origin/studio" -WebSession $studioSession
+  if ($studio.StatusCode -ne 200 -or -not $studio.Content.Contains('data-studio-shell')) { throw 'Installed Studio failed to render' }
+  $body = @{sourceKind='cpp';config=@{};source='void setup(){drone.beginDefault();drone.ledColor(PORT5,0,255,0);drone.servoRelease(PORT1,1520);} void loop(){drone.poll();}'} | ConvertTo-Json -Compress
+  $compiled = Invoke-RestMethod "$origin/api/studio/firmware" -Method Post -ContentType 'application/json' -Body $body -WebSession $studioSession -TimeoutSec 90
+  if (-not $compiled.hex.StartsWith(':')) { throw 'Installed Windows Arduino compiler did not return HEX' }
+  Write-Host 'Installed Windows server and bundled Arduino compile passed.'
+  Stop-Process -Id $server.Id -Force; $server=$null
+  $desktop = Start-Process -FilePath $app -PassThru -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput (Join-Path $logs 'app.stdout.log') -RedirectStandardError (Join-Path $logs 'app.stderr.log')
+  Start-Sleep -Seconds 15
+  if ($desktop.HasExited) { throw "Installed desktop exited during startup: $($desktop.ExitCode)" }
+  $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($desktop.Id)"
+  if (-not ($children | Where-Object { $_.Name -eq 'node.exe' })) { throw 'Desktop has no running local Node server' }
+  Write-Host 'Installed Windows desktop stayed running with its own local server.'
+} catch {
+  Get-ChildItem $logs -Filter '*.log' | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+  $appData = Join-Path $env:APPDATA 'org.lukhamhan.drone-studio.rust'
+  Get-ChildItem $appData -Filter '*startup*' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+  throw
+} finally {
+  if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+  if ($desktop -and -not $desktop.HasExited) { & taskkill /PID $desktop.Id /T /F | Out-Null }
+}
