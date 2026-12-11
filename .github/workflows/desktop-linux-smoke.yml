@@ -30,7 +30,19 @@ jobs:
       - name: Remove previous installer artifacts
         run: node -e "require('node:fs').rmSync('src-tauri/target/release/bundle',{recursive:true,force:true})"
       - name: Build all Linux formats
-        run: bunx tauri build --bundles deb,rpm,appimage --config src-tauri/tauri.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' --verbose
+        run: |
+          set +e
+          bunx tauri build --bundles deb,rpm,appimage --config src-tauri/tauri.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' --verbose
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            tool=$(find src-tauri/target/release/bundle/appimage/tools -name 'linuxdeploy-*-x86_64.AppImage' | head -n 1)
+            appdir=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppDir' | head -n 1)
+            echo "Direct linuxdeploy diagnostics"
+            OUTPUT="$RUNNER_TEMP/diagnostic.AppImage" ARCH=x86_64 "$tool" --appimage-extract-and-run --verbosity 0 --appdir "$appdir" --plugin gtk --output appimage > "$RUNNER_TEMP/linuxdeploy.log" 2>&1
+            echo "linuxdeploy exit code: $?"
+            tail -n 160 "$RUNNER_TEMP/linuxdeploy.log"
+          fi
+          exit "$result"
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: 'true'
@@ -39,3 +51,8 @@ jobs:
           file src-tauri/target/release/bundle/appimage/*.AppImage
           dpkg-deb --info src-tauri/target/release/bundle/deb/*.deb
           rpm -qip src-tauri/target/release/bundle/rpm/*.rpm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linuxdeploy-diagnostics
+          path: ${{ runner.temp }}/linuxdeploy.log
