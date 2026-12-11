@@ -1,5 +1,7 @@
 name: Desktop installed smoke test
 on:
+  push:
+    branches: [fix/desktop-update-startup]
   workflow_dispatch:
     inputs:
       tag:
@@ -18,7 +20,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag || 'v1.16.0' }}
         run: gh release download "$env:RELEASE_TAG" --pattern Lukhamhan-Drone-Studio-Windows-x64.exe --dir installer
       - name: Install, start and compile with the packaged Windows app
         shell: pwsh
