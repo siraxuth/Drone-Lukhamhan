@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { openServoTuning, type Port, type ServoTuningSession } from './serial';
 import { defaultConfig, type StudioConfig } from './catalog';
 import { servoPortNumber, servoPorts, type ServoPortName } from './servo-ports';
+import { streamServoPositions } from './servo-stream';
+import { servoExampleCode } from './servo-example';
 
 const input = 'min-h-11 w-full squircle-xl border border-line bg-canvas px-3 text-sm text-foreground';
 const armModels = [
@@ -66,10 +68,11 @@ function ServoModel({ arm, angle }: { arm: typeof armModels[number]; angle: numb
   </group>;
 }
 
-export function ServoTuner({ settings, onChange, onApply, device, config = defaultConfig, onUploadFirmware, onSessionChange }: {
+export function ServoTuner({ settings, onChange, onApply, onDownloadExample, device, config = defaultConfig, onUploadFirmware, onSessionChange }: {
   settings: ServoTuneSettings;
   onChange: (settings: ServoTuneSettings) => void;
   onApply: () => void;
+  onDownloadExample: (source: string) => Promise<void>;
   device: Port | null;
   config?: StudioConfig;
   onUploadFirmware: () => Promise<boolean>;
@@ -79,6 +82,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
   const [connecting, setConnecting] = useState(false);
   const [saveCurrent, setSaveCurrent] = useState(false);
   const sessionRef = useRef<ServoTuningSession | null>(null);
+  const streamRef = useRef<ReturnType<typeof streamServoPositions> | null>(null);
   const [connectedDevice, setConnectedDevice] = useState<Port | null>(null);
   const [liveStatus, setLiveStatus] = useState('ยังไม่ได้เชื่อมต่อกับเซอร์โวจริง');
   const { armId, port, minimum, maximum, pulse } = settings;
@@ -97,29 +101,37 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
     if (!checked) return;
     update({ savedValues: [...settings.savedValues, { armId, port, angle, pulse, minimum, maximum }] });
   };
-  const code = `#include "DroneEasy.hpp"\n\n// SG90 servo setup · ปรับพัลส์ให้ตรงกับกลไกที่ติดตั้ง\n// ค่าปัจจุบัน: ${pulse} µs · ประมาณ ${angle}°\nvoid servoTuneExample() {\n  drone.servoRelease(${port}, ${pulse});\n}\n\nvoid setup() {\n  drone.beginDefault();\n  drone.onKey1(servoTuneExample);\n}\n\nvoid loop() {\n  drone.poll();\n}\n\n// ถ้าต้องการขยับสองช่องพร้อมกัน:\n// drone.servoReleaseDual(PORT3, ${pulse}, PORT6, ${pulse});\n`;
-
-  const downloadCode = () => {
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/x-c++src;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = 'servo-tune-example.ino'; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const code = servoExampleCode(settings);
 
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
-  useEffect(() => () => { void sessionRef.current?.close(); onSessionChange(null); }, [onSessionChange]);
+  useEffect(() => () => {
+    const connected = sessionRef.current;
+    sessionRef.current = null;
+    streamRef.current?.stop();
+    void connected?.close();
+    onSessionChange(null);
+  }, [onSessionChange]);
   useEffect(() => {
     if (!session) return;
-    const timer = setTimeout(() => {
-      const output = servoPortNumber(port);
-      if (output === null) return;
-      void session.sendPosition(output, pulse)
-        .then(() => setLiveStatus(`เซอร์โวจริง · ${port} · ${pulse} µs`))
-        .catch(error => setLiveStatus((error as Error).message));
-    }, 140);
-    return () => clearTimeout(timer);
+    const stream = streamServoPositions(session,
+      position => {
+        if (sessionRef.current === session) setLiveStatus(`Nano รับค่าจูนแล้ว · PORT${position.port} · ${position.pulse} µs`);
+      },
+      error => {
+        if (sessionRef.current !== session) return;
+        sessionRef.current = null;
+        setSession(null); setConnectedDevice(null); onSessionChange(null);
+        setLiveStatus(`การจูนสดหยุด: ${error.message} · เชื่อมต่อบอร์ดอีกครั้ง`);
+        void session.close();
+      });
+    streamRef.current = stream;
+    return () => { stream.stop(); if (streamRef.current === stream) streamRef.current = null; };
+  }, [session, onSessionChange]);
+  useEffect(() => {
+    const output = servoPortNumber(port);
+    if (output !== null) streamRef.current?.setTarget(output, pulse);
   }, [session, port, pulse]);
   useEffect(() => {
     if (!session || device === connectedDevice) return;
@@ -169,8 +181,9 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
     finally { setConnecting(false); }
   };
   const disconnectLive = async () => {
-    await session?.close();
     sessionRef.current = null;
+    streamRef.current?.stop();
+    await session?.close();
     setConnectedDevice(null);
     setSession(null); onSessionChange(null);
     setLiveStatus('ยกเลิกการเชื่อมต่อเซอร์โวจริงแล้ว');
@@ -221,7 +234,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
           <label className="grid gap-1 text-xs font-semibold text-muted-foreground">พัลส์ต่ำสุด (µs)<input className={input} type="number" min={300} max={1500} step={10} value={minimum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value >= 300 && value < maximum) update({ minimum: value, pulse: Math.max(value, pulse) }); }} /></label>
           <label className="grid gap-1 text-xs font-semibold text-muted-foreground">พัลส์สูงสุด (µs)<input className={input} type="number" min={1500} max={3000} step={10} value={maximum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value > minimum && value <= 3000) update({ maximum: value, pulse: Math.min(value, pulse) }); }} /></label>
         </div>
-        <label className="grid gap-1.5 text-sm font-semibold">ตำแหน่งเซอร์โว <span className="flex items-center justify-between font-mono text-xs font-normal text-muted-foreground"><span>{angle}°</span><span>{pulse} µs</span></span>
+        <label className="grid gap-1.5 text-sm font-semibold">{session ? `สั่งเซอร์โวจริง · ${port}` : 'ตำแหน่งภาพจำลอง · ยังไม่ส่งไป Nano'} <span className="flex items-center justify-between font-mono text-xs font-normal text-muted-foreground"><span>{angle}°</span><span>{pulse} µs</span></span>
           <input aria-label="ตำแหน่งเซอร์โวเป็นไมโครวินาที" type="range" min={minimum} max={maximum} step={5} value={pulse} onChange={event => update({ pulse: Number(event.target.value) })} className="w-full accent-blue-600" />
         </label>
         <div className="grid gap-2 squircle-2xl border border-line bg-surface-2 p-3">
@@ -229,7 +242,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
             <span className="text-sm font-semibold">จูนกับฮาร์ดแวร์จริง</span>
             {session
               ? <Button variant="outline" onClick={disconnectLive}>ตัดการเชื่อมต่อ</Button>
-              : <Button variant="outline" disabled={!device || connecting} onClick={() => void connectLive()}>{connecting ? 'กำลังติดตั้ง / เชื่อมต่อ…' : 'เชื่อมต่อบอร์ด'}</Button>}
+              : <Button variant="outline" disabled={!device || connecting} onClick={() => void connectLive()}>{connecting ? 'กำลังติดตั้ง / เชื่อมต่อ…' : `เชื่อมต่อ ${port}`}</Button>}
           </div>
           <p role="status" className="text-xs leading-relaxed text-muted-foreground">{liveStatus}</p>
           <p className="text-xs leading-relaxed text-muted-foreground">เมื่อเชื่อมต่อแล้ว slider ส่งตำแหน่งไปยัง PORT ที่เลือกทันที ไม่ต้องกดปุ่มภารกิจหรือรีโมท</p>
@@ -240,7 +253,7 @@ export function ServoTuner({ settings, onChange, onApply, device, config = defau
         </div>
         <p className="squircle-2xl bg-surface-2 p-3 text-xs leading-relaxed text-muted-foreground">กด “ใส่ค่าจูนในภารกิจ” เพื่อเขียนคำสั่ง `drone.servoRelease(PORTx, pulse)` ลงในโค้ดจริง คำสั่งนี้จะเข้า compile/upload และ export Arduino พร้อมภารกิจ</p>
         <Button className="min-h-12 text-base" onClick={onApply}>ใส่ค่าจูนในภารกิจ</Button>
-        <Button className="min-h-11" onClick={downloadCode}><Download aria-hidden /> ดาวน์โหลดตัวอย่าง .ino</Button>
+        <Button className="min-h-11" onClick={() => void onDownloadExample(code)}><Download aria-hidden /> ดาวน์โหลดโปรเจกต์ตัวอย่าง Arduino (ZIP)</Button>
       </div>
     </div>
 

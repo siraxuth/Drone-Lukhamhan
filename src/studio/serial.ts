@@ -296,6 +296,7 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
     await sleep(250);
     await port.setSignals({ dataTerminalReady: true, requestToSend: true });
     await sleep(2200);
+    if (readError) throw readError;
     const pingWaiter = new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         const index = waiters.findIndex(waiter => waiter.resolve === resolve);
@@ -304,8 +305,8 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
       }, 1800);
       waiters.push({ resolve, reject, timer });
     });
-    await writer.write(new TextEncoder().encode('!PING\n'));
-    if (await pingWaiter !== '!READY') throw new Error('โค้ดบนบอร์ดไม่รองรับการจูนสด');
+    const [reply] = await Promise.all([pingWaiter, writer.write(new TextEncoder().encode('!PING\n'))]);
+    if (reply !== '!READY') throw new Error('โค้ดบนบอร์ดไม่รองรับการจูนสด');
   } catch (error) {
     await close();
     throw error;
@@ -316,6 +317,8 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
     sendPosition(outputPort, pulseWidth) {
       const command = `!S,${outputPort},${Math.round(pulseWidth)}\n`;
       const send = sendQueue.catch(() => {}).then(async () => {
+        if (closed) throw new Error('ปิดการเชื่อมต่อจูนแล้ว');
+        if (readError) throw readError;
         const response = new Promise<string>((resolve, reject) => {
           const timer = setTimeout(() => {
             const index = waiters.findIndex(waiter => waiter.resolve === resolve);
@@ -324,8 +327,7 @@ export async function openServoTuning(port: Port): Promise<ServoTuningSession> {
           }, 1200);
           waiters.push({ resolve, reject, timer });
         });
-        await writer.write(new TextEncoder().encode(command));
-        const reply = await response;
+        const [reply] = await Promise.all([response, writer.write(new TextEncoder().encode(command))]);
         if (reply !== '!OK') throw new Error(reply === '!ERR' ? 'บอร์ดปฏิเสธคำสั่งจูน · หยุดภารกิจก่อนแล้วลองใหม่' : `บอร์ดตอบกลับ ${reply}`);
       });
       sendQueue = send;

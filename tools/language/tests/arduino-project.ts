@@ -10,9 +10,11 @@ import { defaultConfig } from '../../../src/studio/catalog';
 import { downloadStudioBundle } from '../../../src/studio/download';
 import { prepareLocalToolchain } from '../../../src/studio/local-toolchain';
 import { starter } from '../../../src/studio/program';
+import { servoExampleCode } from '../../../src/studio/servo-example';
+import { defaultServoTuneSettings } from '../../../src/studio/servo-settings';
 
 export async function verifyArduinoProject(resources: string) {
-  for (const source of [starter, starter.replace(/^#include "DroneEasy\.hpp"\n\n/, '')]) {
+  for (const source of [starter, starter.replace(/^#include "DroneEasy\.hpp"\n\n/, ''), servoExampleCode({ ...defaultServoTuneSettings, port: 'PORT4' })]) {
     const result = await buildFirmwareResult({ source }, defaultConfig, undefined, 'arduino-starter-regression');
     if (!result.hex.startsWith(':')) throw new Error('The actual starter did not compile');
   }

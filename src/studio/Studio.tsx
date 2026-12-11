@@ -784,18 +784,18 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     return [...unique.values()];
   }, [firmwareSource]);
 
-  function downloadFiles(code: Record<string, string> = firmwareSource ?? {}) {
+  function downloadFiles(code: Record<string, string> = firmwareSource ?? {}, primarySource = source) {
     return [
-      ...Object.entries(arduinoProjectSources(source, code, config)).map(([name, content]) => ({ name, content })),
+      ...Object.entries(arduinoProjectSources(primarySource, code, config)).map(([name, content]) => ({ name, content })),
       { name: 'studio-config.json', content: JSON.stringify({ config, model, servoTune }, null, 2) },
       { name: 'README.txt', content: 'Drone Studio code bundle\n\nExtract the entire project folder, then open the .ino with the same name as that folder in Arduino IDE. All board source files and current config values are included. Select Arduino Nano, ATmega328P (Old Bootloader). Wire comes with Arduino AVR Boards. Keep all .cpp, .hpp and .ino files together.\n' },
     ];
   }
 
-  async function download(format: 'ino' | 'zip' | 'tar.gz' | 'tar.xz') {
+  async function download(format: 'ino' | 'zip' | 'tar.gz' | 'tar.xz', primarySource = source, title = projectName) {
     try {
       const code = firmwareSource ?? await loadCodeSource();
-      const filename = await downloadStudioBundle(downloadFiles(code), format, projectName);
+      const filename = await downloadStudioBundle(downloadFiles(code, primarySource), format, title);
       setNotice(`ดาวน์โหลด ${filename} แล้ว · แตกทั้งโฟลเดอร์แล้วเปิดไฟล์ .ino ที่ชื่อเดียวกับโฟลเดอร์ใน Arduino IDE`);
     } catch (error) { setNotice(`ดาวน์โหลดไม่สำเร็จ: ${(error as Error).message}`); }
   }
@@ -1131,7 +1131,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-3 py-1.5 [@media(max-height:820px)]:hidden">
             <span className="text-xs font-semibold text-muted-foreground">{mode === 'blocks' ? 'บล็อกกับ C++ ซิงก์กันอัตโนมัติ · มี setup(), ฟังก์ชัน คำสั่งบิน LED, เซอร์โว if / else และ for · KEY แยกกดครั้งเดียว/สองครั้ง' : 'ทุกปุ่มแสดงพร้อมกัน · ช่อง 1 กดครั้งเดียว · ช่อง 2 กดสองครั้ง'} · บันทึกอัตโนมัติในเครื่อง</span>
           </div>
-          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
+          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
           ) : (
             <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor config={config} onConfigChange={(name, value) => setConfig(current => ({ ...current, [name]: value }))} missions={blockDraft} language={blockLanguage} onLanguageChange={changeBlockLanguage} onChange={next => {
