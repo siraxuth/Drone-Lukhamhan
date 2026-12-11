@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Installer)
+param([Parameter(Mandatory=$true)][string]$Installer, [string]$ExpectedVersion = "")
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'Drone Studio Install Test'
 $logs = Join-Path $env:RUNNER_TEMP 'drone-studio-windows-logs'
@@ -48,9 +48,14 @@ try {
   Write-Host 'Installed Windows server and bundled Arduino compile passed.'
   Stop-Process -Id $server.Id -Force; $server=$null
   $desktop = Start-Process -FilePath $app -PassThru -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput (Join-Path $logs 'app.stdout.log') -RedirectStandardError (Join-Path $logs 'app.stderr.log')
+  $appData = Join-Path $env:APPDATA 'org.lukhamhan.drone-studio.rust'
   $nativeReady = $false
   for ($i=0; $i -lt 120; $i++) {
     if ($desktop.HasExited) { throw "Installed desktop exited during startup: $($desktop.ExitCode)" }
+    $state = $null
+    try { $state = Get-Content (Join-Path $appData 'startup.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { }
+    if ($state.status -eq 'error') { throw $state.message }
+    if ($ExpectedVersion -and $state.status -eq 'ready' -and $state.version -ne $ExpectedVersion) { throw "Installed app version $($state.version) differs from $ExpectedVersion" }
     $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($desktop.Id)"
     $nodeIds = @($children | Where-Object { $_.Name -eq 'node.exe' } | ForEach-Object { $_.ProcessId })
     if ($nodeIds.Count -gt 0) {
@@ -58,7 +63,7 @@ try {
       foreach ($connection in $ports) {
         try {
           $page = Invoke-WebRequest "http://127.0.0.1:$($connection.LocalPort)/login" -TimeoutSec 2
-          if ($page.StatusCode -eq 200) { $nativeReady=$true; break }
+          if ($page.StatusCode -eq 200 -and $state.status -eq 'ready') { $nativeReady=$true; break }
         } catch { }
       }
     }
@@ -66,11 +71,11 @@ try {
     Start-Sleep -Milliseconds 500
   }
   if (-not $nativeReady) { throw 'Desktop has no ready local Node server' }
-  Write-Host 'Installed Windows desktop stayed running with its own local server.'
+  Write-Host 'Installed Windows desktop created its main window and stayed running with its own local server.'
 } catch {
   Get-ChildItem $logs -Filter '*.log' | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }
   $appData = Join-Path $env:APPDATA 'org.lukhamhan.drone-studio.rust'
-  Get-ChildItem $appData -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'startup|local-server' } | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+  Get-ChildItem $appData -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'startup|local-server' } | ForEach-Object { Copy-Item $_.FullName $logs -Force; Get-Content $_.FullName -Tail 60 }
   throw
 } finally {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }

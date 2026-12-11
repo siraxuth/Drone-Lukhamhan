@@ -202,7 +202,7 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     std::fs::write(
         data_dir.join("startup.json"),
         serde_json::to_vec(
-            &serde_json::json!({"status":"ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}),
+            &serde_json::json!({"status":"server-ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}),
         )?,
     )?;
     Ok((origin, Some(child)))
@@ -914,6 +914,7 @@ fn main() {
                         let _ = close_window.hide();
                     }
                 });
+                std::fs::write(app.path().app_data_dir()?.join("startup.json"), serde_json::to_vec(&serde_json::json!({"status":"ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}))?)?;
                 Ok(())
             })();
             if let Err(error) = result {
@@ -921,6 +922,7 @@ fn main() {
                 if let Ok(directory) = app.path().app_data_dir() {
                     let _ = std::fs::create_dir_all(&directory);
                     let _ = std::fs::write(directory.join("startup-error.log"), &message);
+                    let _ = std::fs::write(directory.join("startup.json"), serde_json::json!({"status":"error","message":message,"version":env!("CARGO_PKG_VERSION")}).to_string());
                 }
                 let handle = app.handle().clone();
                 app.dialog()
@@ -975,7 +977,9 @@ fn main() {
                             }
                             #[cfg(windows)]
                             {
+                                use std::os::windows::process::CommandExt;
                                 let _ = Command::new("taskkill")
+                                    .creation_flags(0x0800_0000)
                                     .args(["/PID", &child.id().to_string(), "/T", "/F"])
                                     .status();
                             }

@@ -19,7 +19,7 @@ walk(bundleRoot);
 
 const updaterPattern = platform === 'windows' ? /\.(?:nsis\.zip|exe)$/i : /\.app\.tar\.gz$/i;
 const updater = platform === 'windows'
-  ? files.find(path => /\.nsis\.zip$/i.test(path)) ?? files.find(path => /\.exe$/i.test(path))
+  ? files.find(path => /\.nsis\.zip$/i.test(path) && basename(path).includes(`_${version}_`)) ?? files.find(path => /\.exe$/i.test(path) && basename(path).includes(`_${version}_`))
   : files.find(path => updaterPattern.test(path));
 
 mkdirSync(output, { recursive: true });

@@ -12,7 +12,7 @@ import { type StudioConfig } from './catalog';
 import { firmwareFiles, openFirmware } from './firmware-bundle';
 
 const run = promisify(execFile);
-const commandOptions = { timeout: 75_000, maxBuffer: 256 * 1024 };
+const commandOptions = { timeout: 75_000, maxBuffer: 256 * 1024, windowsHide: true };
 
 /** The desktop installer ships its own arduino-cli and AVR core. Without these paths the
  * app compiled with whatever the machine had, so upload failed on a clean computer. */

@@ -307,6 +307,7 @@ export async function startLanguageService({
               process = spawn(/* turbopackIgnore: true */ clangd, args, {
                 cwd: root,
                 stdio: ['pipe', 'pipe', 'pipe'],
+                windowsHide: true,
                 env,
               });
             client.process = process;
