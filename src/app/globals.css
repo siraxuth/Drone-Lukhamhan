@@ -594,3 +594,65 @@ html[data-model-seen] .model-loader { display: none; }
 @media (min-width: 640px) { .notch-fillet { display: block; } }
 .notch-fillet-l { right: 100%; background: radial-gradient(circle at 0 100%, transparent calc(1.25rem - 1px), var(--line) calc(1.25rem - 1px), var(--line) 1.25rem, var(--canvas) 1.25rem); }
 .notch-fillet-r { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(1.25rem - 1px), var(--line) calc(1.25rem - 1px), var(--line) 1.25rem, var(--canvas) 1.25rem); }
+
+/* Studio + simulator become single-purpose, touch-first workspaces on phones. */
+@media (max-width: 767px) {
+	[data-studio-shell] { height: 100dvh; width: 100%; padding-bottom: 0; }
+	[data-studio-shell] > header { min-height: calc(3.25rem + env(safe-area-inset-top)); flex-wrap: nowrap; gap: .25rem; padding: calc(.25rem + env(safe-area-inset-top)) .5rem .25rem; }
+	[data-studio-shell] > header > div:first-child { min-width: 0; flex: 1 1 auto; flex-wrap: nowrap; gap: .25rem; overflow-x: auto; scrollbar-width: none; }
+	[data-studio-shell] > header > div:first-child::-webkit-scrollbar,
+	[data-studio-shell] > header > div:last-child::-webkit-scrollbar { display: none; }
+	[data-studio-shell] > header > div:last-child { flex: 0 0 auto; flex-wrap: nowrap; gap: .25rem; }
+	[data-studio-shell] > header button { min-height: 2.5rem; touch-action: manipulation; }
+	[data-studio-workspace] { display: block !important; min-height: 0; overflow: hidden; }
+	[data-studio-editor],
+	[data-studio-simulator] { display: none !important; width: 100%; height: 100%; min-height: 0; border: 0; }
+	[data-studio-shell][data-mobile-tab="code"] [data-studio-editor],
+	[data-studio-shell][data-mobile-tab="blocks"] [data-studio-editor],
+	[data-studio-shell][data-mobile-tab="simulator"] [data-studio-simulator] { display: flex !important; }
+	[data-studio-editor] > div:first-child { min-height: 2.75rem; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+	[data-studio-editor] > div:first-child::-webkit-scrollbar { display: none; }
+	[data-studio-editor] > div:first-child > div { flex-wrap: nowrap; }
+	[data-studio-editor] > fieldset { max-width: 100%; overflow: hidden; }
+	[data-studio-editor] > fieldset > div:first-child { min-height: 3rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+	[data-studio-editor] > fieldset > div:first-child::-webkit-scrollbar { display: none; }
+	[data-studio-editor] > div:nth-child(3) { display: none; }
+	[data-studio-simulator] > div { min-height: 0; }
+	[data-studio-simulator] > div > section:first-child { height: 100%; min-height: 0; }
+	[data-studio-mobile-nav] { display: grid; min-height: 3.5rem; }
+	[data-studio-mobile-nav] button { padding-bottom: max(.35rem, env(safe-area-inset-bottom)); }
+	.flight-blockly .blocklyScrollbarHandle { stroke-width: 10px; }
+
+	[data-site-header] { top: env(safe-area-inset-top); }
+	[data-simulator-shell][data-desktop="false"] { position: fixed; inset: calc(3.5rem + env(safe-area-inset-top)) 0 0; z-index: 30; height: calc(100dvh - 3.5rem - env(safe-area-inset-top)); min-height: 0 !important; overflow: hidden; padding-top: 0; }
+	[data-simulator-toolbar] { max-height: 3rem; flex-wrap: nowrap; gap: .25rem; overflow-x: auto; padding-inline: .5rem; scrollbar-width: none; }
+	[data-simulator-toolbar]::-webkit-scrollbar { display: none; }
+	[data-simulator-toolbar] > * { flex: 0 0 auto; }
+	[data-simulator-toolbar] button,
+	[data-simulator-toolbar] a { min-height: 2.5rem; touch-action: manipulation; }
+	[data-simulator-heading] { flex-wrap: nowrap; gap: .25rem; padding: .35rem .5rem; }
+	[data-simulator-heading] > div:first-child { flex: 1 1 5rem; }
+	[data-simulator-heading] button,
+	[data-simulator-heading] a { flex: 0 0 auto; min-height: 2.5rem; padding-inline: .5rem; }
+	[data-simulator-workspace] { display: block !important; flex: 1 1 0; height: 0; min-height: 0; overflow: hidden !important; padding: .5rem; }
+	[data-simulator-stage],
+	[data-simulator-code] { display: none !important; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+	[data-simulator-shell][data-mobile-panel="stage"] [data-simulator-stage],
+	[data-simulator-shell][data-mobile-panel="code"] [data-simulator-code] { display: grid !important; }
+	[data-simulator-shell][data-mobile-panel="stage"] [data-simulator-stage] { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
+	[data-simulator-code] { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+	[data-sim-editor-help] { display: none; }
+	[data-block-editor-status] { min-height: 2.75rem; flex-wrap: nowrap; padding: .25rem .5rem; }
+	[data-block-editor-status] > span:not([aria-hidden="true"]) { display: none; }
+	[data-block-editor-status] button { min-height: 2.5rem; }
+	[data-simulator-stage] > [data-tour="sim-stage-canvas"] { display: flex; min-height: 0; height: 100%; flex-direction: column; padding: .375rem; }
+	[data-simulator-stage] > [data-tour="sim-stage-canvas"] > * { min-height: 0; flex: 1 1 auto; }
+	[data-simulator-code] > [data-tour="sim-code"] { height: 100% !important; min-height: 0 !important; grid-template-rows: auto auto minmax(0, 1fr); }
+	[data-simulator-mobile-nav] { display: grid; min-height: 3.5rem; }
+	[data-simulator-mobile-nav] button { padding-bottom: max(.35rem, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 380px) {
+	[data-studio-editor] > div:first-child { gap: .25rem; padding-inline: .5rem; }
+	[data-simulator-toolbar] > span { display: none; }
+}

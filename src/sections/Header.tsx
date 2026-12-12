@@ -105,7 +105,7 @@ export function Header({ frame = false, autoHide = false }: { frame?: boolean; a
     <>
       <Hud landing={frame} />
       {hides && !revealed && !pinned && <><div aria-hidden onMouseEnter={() => setRevealed(true)} className="fixed inset-x-0 top-0 z-40 h-3" /><button type="button" onMouseEnter={() => setRevealed(true)} onFocus={() => setRevealed(true)} onClick={() => setRevealed(true)} className="fixed inset-x-0 top-0 z-50 mx-auto h-8 w-32 squircle-b-notch border border-t-0 border-line bg-canvas text-xs font-bold text-foreground shadow-md focus-visible:outline-2 focus-visible:outline-brand-blue">เมนู ↓</button></>}
-      <header onMouseEnter={() => { setHovered(true); setRevealed(true); }} onMouseLeave={() => setHovered(false)} onFocusCapture={() => setRevealed(true)} className={`pointer-events-none fixed inset-x-0 top-0 transition-transform duration-300 ${frame ? 'z-[310]' : 'z-40'} ${hides && !revealed && !pinned && !open ? '-translate-y-[120%]' : 'translate-y-0'}`}>
+      <header data-site-header onMouseEnter={() => { setHovered(true); setRevealed(true); }} onMouseLeave={() => setHovered(false)} onFocusCapture={() => setRevealed(true)} className={`pointer-events-none fixed inset-x-0 top-0 transition-transform duration-300 ${frame ? 'z-[310]' : 'z-40'} ${hides && !revealed && !pinned && !open ? '-translate-y-[120%]' : 'translate-y-0'}`}>
         <nav
           data-tour="menu"
           aria-label="เมนูหลัก"

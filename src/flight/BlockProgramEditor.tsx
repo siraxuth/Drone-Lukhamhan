@@ -223,7 +223,7 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
           renderer: 'zelos',
           theme: createTheme(Blockly, hostRef.current),
           grid: { spacing: 24, length: 3, colour: getComputedStyle(hostRef.current).getPropertyValue('--line').trim() || '#d7dce0', snap: true },
-          zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 1.4, minScale: 0.45, scaleSpeed: 1.1 },
+          zoom: { controls: true, wheel: true, startScale: hostRef.current.clientWidth < 420 ? 0.68 : hostRef.current.clientWidth < 760 ? 0.78 : 0.9, maxScale: 1.4, minScale: 0.45, scaleSpeed: 1.1 },
           move: { scrollbars: true, drag: true, wheel: true },
           trashcan: true,
           sounds: false,
@@ -242,8 +242,11 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
           ];
         });
         const toolbox = workspace.getToolbox();
-        const flyout = toolbox?.getFlyout();
-        if (flyout) flyout.autoClose = false;
+        const flyout = toolbox?.getFlyout() as BlocklyTypes.Flyout | null | undefined;
+        if (flyout) {
+          flyout.autoClose = false;
+          flyout.getFlyoutScale = () => hostRef.current && hostRef.current.clientWidth < 420 ? 0.62 : hostRef.current && hostRef.current.clientWidth < 760 ? 0.78 : 0.9;
+        }
         workspace.addChangeListener((event) => {
           if (event.isUiEvent || event.type === Blockly.Events.FINISHED_LOADING) return;
           if (!workspace) return;
@@ -344,9 +347,9 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
   };
 
   return <div className="grid h-full min-h-[26rem] grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
+    <div data-block-editor-status className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
       <span aria-hidden="true" className={`size-2 rounded-full ${status === 'error' ? 'bg-destructive' : 'bg-brand-blue'}`} />
-      {status === 'loading' ? 'Loading block editor…' : status === 'error' ? 'Could not load the block editor. Switch to C++ and try again.' : 'Open FLIGHT, drag out a “When KEY is pressed” block, choose a key, and connect commands below.'}
+      <span data-block-editor-hint>{status === 'loading' ? 'Loading block editor…' : status === 'error' ? 'Could not load the block editor. Switch to C++ and try again.' : 'Open FLIGHT, drag out a “When KEY is pressed” block, choose a key, and connect commands below.'}</span>
       {status === 'ready' && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={addKey} disabled={blockProgramKeys(program).length === BLOCK_KEYS.length}>Add KEY</Button>}
     </div>
     <div ref={hostRef} className="flight-blockly min-h-0 min-w-0 overflow-hidden bg-canvas" aria-label="Drone block workspace" />

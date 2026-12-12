@@ -252,10 +252,12 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   // On a small window the simulator would leave the editor only a sliver, so it starts hidden.
   const [simShown, setSimShown] = useState(true);
   useEffect(() => { if (window.innerWidth < 1280 || window.innerHeight < 760) setSimShown(false); }, []);
+  const [mobileTab, setMobileTab] = useState<'code' | 'blocks' | 'simulator'>('code');
   const [servoTune, setServoTune] = useState<ServoTuneSettings>(defaultServoTuneSettings);
   const [liveServoSession, setLiveServoSession] = useState<ServoTuningSession | null>(null);
   const [model, setModel] = useState<ModelConfig>(setupDefaults);
   const [mode, setMode] = useState<'blocks' | 'cpp' | 'servo'>('cpp');
+  useEffect(() => { setMobileTab(current => current === 'simulator' ? current : mode === 'blocks' ? 'blocks' : 'code'); }, [mode]);
   const [blockDraft, setBlockDraft] = useState<Mission[]>([]);
   const [blockLanguage, setBlockLanguage] = useState<StudioLanguage>('th');
   const [tab, setTab] = useState<'commands' | 'config'>('commands');
@@ -989,7 +991,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   </div>;
 
   return (
-    <main data-studio-shell className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-canvas">
+    <main data-studio-shell data-mobile-tab={mobileTab} className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-canvas">
       <input ref={projectFileInput} className="sr-only" type="file" accept={`${studioProjectExtension},${studioProjectMime},application/json,.json`} aria-label="เปิดไฟล์โปรเจกต์ Drone Studio" onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
@@ -1029,11 +1031,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <div className="ml-2 hidden max-w-56 items-center gap-2 rounded-t-lg border border-b-0 border-line bg-surface px-3 py-2 text-xs sm:flex"><FileCode2 className="size-4 text-primary" aria-hidden /><span className="max-w-36 truncate">{projectName || projectTitle || 'Untitled'}</span><span className="text-muted-foreground">· autosaved</span></div>
           </>}
           {!desktopMode && <>
-            <Button size="sm" variant="ghost" onClick={() => {
+            <Button className="hidden md:inline-flex" size="sm" variant="ghost" onClick={() => {
               if (window.history.length > 1) window.history.back(); else window.location.assign('/');
             }}><ArrowLeft aria-hidden /> กลับ</Button>
-            <Link href="/" aria-label="หน้าแรก" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-surface-2"><Home className="size-4" aria-hidden /><span className="hidden sm:inline">หน้าแรก</span></Link>
-            <Link href="/simulator" className="inline-flex min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2">ตัวจำลอง</Link>
+            <Link href="/" aria-label="หน้าแรก" className="hidden min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm hover:bg-surface-2 md:inline-flex"><Home className="size-4" aria-hidden /><span className="hidden sm:inline">หน้าแรก</span></Link>
+            <Link href="/simulator" className="hidden min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2 md:inline-flex">ตัวจำลอง</Link>
             <Link href="/docs" className="hidden min-h-9 items-center rounded-lg px-2 text-sm hover:bg-surface-2 md:inline-flex">คู่มือ</Link>
           </>}
         </div>
@@ -1044,10 +1046,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {desktopMode && <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่าแอป" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>}
-          <Button size="sm" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /> คำสั่ง</Button>
-          <Button size="sm" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} onClick={() => { setTab('config'); setToolOpen(true); }}>Config</Button>
+          <Button size="sm" className="px-2 sm:px-3" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} aria-label="คำสั่ง" onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /><span className="hidden sm:inline">คำสั่ง</span></Button>
+          <Button size="sm" className="px-2 sm:px-3" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} aria-label="Config" onClick={() => { setTab('config'); setToolOpen(true); }}><Settings2 aria-hidden /><span className="hidden sm:inline">Config</span></Button>
           {!desktopMode && <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={!!busy} />}>{desktopMode ? <RefreshCw aria-hidden /> : <Download aria-hidden />}{desktopMode ? 'อัปเดตแอป' : 'ดาวน์โหลดแอป'}</DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button size="sm" className="px-2 sm:px-3" variant="outline" disabled={!!busy} aria-label="ดาวน์โหลดแอป" />}><Download aria-hidden /><span className="hidden sm:inline">ดาวน์โหลดแอป</span></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-64">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{desktopMode ? 'อัปเดตแอปเมื่อเชื่อมต่ออินเทอร์เน็ต' : 'แอปเดสก์ท็อป'}</DropdownMenuLabel>
@@ -1074,7 +1076,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       {desktopMode && <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} />}
       {!simShown && notice && <p role="status" className="shrink-0 border-b border-line bg-surface px-4 py-1.5 text-xs">{notice}</p>}
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>
+      <div data-studio-workspace className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>
         <Dialog open={toolOpen} onOpenChange={setToolOpen}>
         <DialogContent className="flex h-[min(94dvh,60rem)] w-[min(96vw,76rem)] max-w-none flex-col overflow-hidden p-0 sm:max-w-[76rem]">
         <DialogHeader className="shrink-0 border-b border-line px-5 py-3 pr-14"><DialogTitle className="text-lg">{tab === 'commands' ? 'คลังคำสั่ง' : 'ตั้งค่า Studio'}</DialogTitle>
@@ -1149,7 +1151,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         </DialogContent>
         </Dialog>
 
-        <section aria-label="พื้นที่เขียนโปรแกรม" className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-line">
+        <section data-studio-editor aria-label="พื้นที่เขียนโปรแกรม" className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-line">
           <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
             <h2 className="px-1 font-bold">Code</h2>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1194,7 +1196,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </section>
 
-        <aside className={`min-h-0 min-w-0 flex-col overflow-hidden ${simShown ? 'flex' : 'hidden'}`}>
+        <aside data-studio-simulator className={`min-h-0 min-w-0 flex-col overflow-hidden ${simShown ? 'flex' : 'hidden'}`}>
           <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
           <section aria-label="จำลองก่อนบิน" className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">สนามจำลอง · Simulator</h2><p className="text-xs text-muted-foreground">{remoteSim ? 'บังคับด้วยรีโมต USB · โหมดโค้ดกดปุ่ม K บนรีโมตเพื่อรันภารกิจ' : 'กดปุ่ม KEY ด้านล่างเพื่อเลือกและรันภารกิจจากโค้ดหรือบล็อก พร้อม Config ล่าสุด'}</p></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>รีโมต USB</Button></div>
@@ -1240,6 +1242,21 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </aside>
       </div>
+      <nav data-studio-mobile-nav aria-label="พื้นที่ทำงาน Studio" className="hidden shrink-0 grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        {([
+          ['code', <Braces aria-hidden className="size-5" />, 'Code'],
+          ['blocks', <Layers3 aria-hidden className="size-5" />, 'Blocks'],
+          ['simulator', <Gamepad2 aria-hidden className="size-5" />, 'Simulator'],
+        ] as const).map(([view, icon, label]) => <button key={view} type="button" aria-current={mobileTab === view ? 'page' : undefined} onClick={() => {
+          if (view === 'blocks') {
+            if (parsed.error) { setBlockNotice(true); setMobileTab('code'); setMode('cpp'); return; }
+            setBlockNotice(false); setBlockDraft(parsed.missions); setMode('blocks');
+          } else if (view === 'code') setMode('cpp');
+          setMobileTab(view);
+        }} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobileTab === view ? 'text-brand-blue' : 'text-muted-foreground'}`}>
+          {icon}<span>{label}</span>
+        </button>)}
+      </nav>
     </main>
   );
 }

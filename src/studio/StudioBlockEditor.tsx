@@ -501,16 +501,17 @@ export function StudioBlockEditor({ missions, onChange, config, onConfigChange, 
       const flyout = toolbox?.getFlyout() as BlocklyTypes.Flyout | null | undefined;
       if (flyout) {
         // A narrow window has no room for a drawer that stays open over the program.
-        flyout.autoClose = host.current.clientWidth < 760;
+        // Keep the drawer open on touch screens so users can drag several blocks without reopening it.
+        flyout.autoClose = false;
         // Keep the command drawer at a steady size while the main workspace zooms.
-        flyout.getFlyoutScale = () => 0.88;
+        flyout.getFlyoutScale = () => host.current && host.current.clientWidth < 420 ? 0.72 : host.current && host.current.clientWidth < 760 ? 0.8 : 0.88;
       }
-      if (host.current.clientWidth >= 760) toolbox?.selectItemByPosition(4);
+      toolbox?.selectItemByPosition(4);
       closeFlyoutButton = document.createElement('button');
       closeFlyoutButton.type = 'button';
       closeFlyoutButton.textContent = language === 'th' ? 'ปิดแผงคำสั่ง' : 'Close toolbox';
       closeFlyoutButton.setAttribute('aria-label', language === 'th' ? 'ปิดแผงคำสั่งบล็อก' : 'Close block toolbox');
-      closeFlyoutButton.className = 'absolute z-30 hidden min-h-8 squircle-lg border border-line bg-surface px-2.5 text-xs font-semibold text-foreground shadow-md hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-blue';
+      closeFlyoutButton.className = 'absolute z-30 hidden min-h-11 squircle-lg border border-line bg-surface px-3 text-xs font-semibold text-foreground shadow-md hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-blue';
       closeFlyoutButton.addEventListener('click', () => workspace?.getToolbox()?.clearSelection());
       host.current.appendChild(closeFlyoutButton);
       const positionFlyoutButton = () => {

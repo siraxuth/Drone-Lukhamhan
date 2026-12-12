@@ -331,6 +331,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const [briefOpen, setBriefOpen] = useState(false);
   const [panel, setPanel] = useState<null | 'pick'>(null);
   const [editorMode, setEditorMode] = useState<'cpp' | 'blocks'>(initialWorkspace?.editorMode ?? 'cpp');
+  const [mobilePanel, setMobilePanel] = useState<'stage' | 'code'>('stage');
   const [blockPrograms, setBlockPrograms] = useState<Record<string, BlockProgram>>(initialWorkspace?.blockPrograms ?? {});
   const [blockProgram, setBlockProgram] = useState<BlockProgram | null>(initialWorkspace?.editorMode === 'blocks' ? initialWorkspace.blockPrograms[initial.slug] ?? parseBlockProgram(initialWorkspace.drafts[initial.slug] ?? initial.starter).program : null);
   const [blockProgramSlug, setBlockProgramSlug] = useState(initial.slug);
@@ -587,10 +588,10 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           
   </>;
   return (
-    <main data-simulator-shell className={`flex w-full min-w-0 flex-col bg-canvas ${desktop ? 'fixed inset-0 z-40 h-dvh overflow-hidden' : 'min-h-svh pt-[4.75rem] xl:h-svh xl:overflow-hidden'}`}>
+    <main data-simulator-shell data-desktop={desktop ? 'true' : 'false'} data-mobile-panel={mobilePanel} className={`flex w-full min-w-0 flex-col bg-canvas ${desktop ? 'fixed inset-0 z-40 h-dvh overflow-hidden' : 'min-h-svh pt-[4.75rem] xl:h-svh xl:overflow-hidden'}`}>
       <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} onChange={setSettings} desktopMode={desktop} />
       <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label="เปิดไฟล์โค้ดใน Simulator" onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { setCode(await file.text()); setEditorMode('cpp'); } }} />
-      <nav aria-label="เมนูพื้นที่ทำงาน" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
+      <nav data-simulator-toolbar aria-label="เมนูพื้นที่ทำงาน" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
         <span className="mr-2 text-sm font-bold">Drone Simulator</span>
         <Link href="/" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><House className="size-4" aria-hidden /> หน้าแรก</Link>
         <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>ไฟล์</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuGroup>
@@ -613,17 +614,17 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <select aria-label="โดรนที่ใช้จำลอง" className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">โดรนบทเรียนเดิม</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select></>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ตั้งค่า</Button>
       </nav>
-      <header className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
-        <div className="min-w-0 flex-1"><h1 className="text-base font-extrabold sm:text-2xl">{remoteOnly ? 'สนามรีโมท' : 'สนามฝึกการบินโดรน'}</h1><p className="hidden text-sm text-muted-foreground lg:block">{remoteOnly ? 'บังคับด้วยก้าน สลับมารันโค้ด แล้วกลับไปบังคับได้ระหว่างบิน' : 'วางแผนคำสั่ง ดูเส้นทางจริง แล้วเรียนรู้จากสิ่งที่คลาดเคลื่อน'}</p></div>
+      <header data-simulator-heading className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
+        <div className="min-w-0 flex-1"><h1 className="truncate text-base font-extrabold sm:text-2xl">{remoteOnly ? 'สนามรีโมท' : 'สนามฝึกการบินโดรน'}</h1><p className="hidden text-sm text-muted-foreground lg:block">{remoteOnly ? 'บังคับด้วยก้าน สลับมารันโค้ด แล้วกลับไปบังคับได้ระหว่างบิน' : 'วางแผนคำสั่ง ดูเส้นทางจริง แล้วเรียนรู้จากสิ่งที่คลาดเคลื่อน'}</p></div>
         {!remoteOnly && qs.get('lesson') !== '1' && <Button variant="outline" className="min-h-10 px-2 sm:px-4" data-sim-guide aria-label="วิธีใช้"><CircleHelp className="size-4" /><span className="hidden sm:inline">วิธีใช้</span></Button>}
-        <Link href={remoteOnly ? '/simulator' : '/simulator/remote'} className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Gamepad2 className="size-4" aria-hidden /> {remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'}</Link>
+        <Link aria-label={remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'} href={remoteOnly ? '/simulator' : '/simulator/remote'} className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Gamepad2 className="size-4" aria-hidden /> <span className="hidden sm:inline">{remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'}</span></Link>
         {remoteOnly && <Link href="/simulator/rescue" className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Map className="size-4" aria-hidden /> ห้องกู้ภัย 3D</Link>}
-        <Button type="button" variant="outline" className="min-h-10 px-2 sm:px-4" disabled={!workspaceReady || saveStatus === 'saving'} onClick={saveNow}><Save className="size-4" />{saveStatus === 'saving' ? 'กำลังเซฟ' : 'เซฟ'}</Button>
-        <span role="status" className="col-span-2 min-w-0 text-xs text-muted-foreground sm:order-none sm:w-auto">{saveStatus === 'saving' ? 'กำลังบันทึก…' : saveStatus === 'saved' ? signedIn ? 'บันทึกในบัญชีแล้ว' : 'บันทึกในเครื่องแล้ว' : saveStatus === 'error' ? 'บันทึกไม่สำเร็จ กดเซฟอีกครั้ง' : ''}</span>
-        <Button className="min-h-10 whitespace-nowrap" data-tour="sim-pick" onClick={() => setPanel('pick')}><BookOpen className="size-4" /> เลือกภารกิจ</Button>
+        <Button type="button" variant="outline" aria-label={saveStatus === 'saving' ? 'กำลังบันทึก' : 'บันทึก'} className="min-h-10 px-2 sm:px-4" disabled={!workspaceReady || saveStatus === 'saving'} onClick={saveNow}><Save className="size-4" /><span className="hidden sm:inline">{saveStatus === 'saving' ? 'กำลังเซฟ' : 'เซฟ'}</span></Button>
+        <span role="status" className="col-span-2 hidden min-w-0 text-xs text-muted-foreground sm:order-none sm:block sm:w-auto">{saveStatus === 'saving' ? 'กำลังบันทึก…' : saveStatus === 'saved' ? signedIn ? 'บันทึกในบัญชีแล้ว' : 'บันทึกในเครื่องแล้ว' : saveStatus === 'error' ? 'บันทึกไม่สำเร็จ กดเซฟอีกครั้ง' : ''}</span>
+        <Button className="min-h-10 whitespace-nowrap px-2 sm:px-4" aria-label="เลือกภารกิจ" data-tour="sim-pick" onClick={() => setPanel('pick')}><BookOpen className="size-4" /><span className="hidden sm:inline">เลือกภารกิจ</span></Button>
       </header>
-      <div className={`grid w-full min-h-0 min-w-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4 xl:min-h-0 xl:auto-rows-[minmax(0,1fr)] xl:overflow-hidden ${radioMode ? 'xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2.6fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
-        <section data-tour="sim-stage" aria-label="สนามจำลอง" className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
+      <div data-simulator-workspace className={`grid w-full min-h-0 min-w-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4 xl:min-h-0 xl:auto-rows-[minmax(0,1fr)] xl:overflow-hidden ${radioMode ? 'xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2.6fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
+        <section data-simulator-stage data-tour="sim-stage" aria-label="สนามจำลอง" className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
           <div className="min-w-0 squircle-2xl border border-line bg-surface">
             <div className="flex min-w-0 items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{sc.level} · {pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
@@ -677,10 +678,10 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             ))}
           </section>
         </aside>}
-        <aside hidden={radioMode} className={`order-2 ${radioMode ? 'hidden' : 'grid'} min-h-0 min-w-0 content-start gap-2 xl:order-1 xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:pr-1`}>
+        <aside data-simulator-code hidden={radioMode} className={`order-2 ${radioMode ? 'hidden' : 'grid'} min-h-0 min-w-0 content-start gap-2 xl:order-1 xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:pr-1`}>
           <section className="grid h-[38rem] min-h-[28rem] min-w-0 xl:h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden squircle-3xl border border-line bg-surface xl:min-h-0" data-tour="sim-code" aria-label="โค้ดภารกิจ">
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-              <div className="min-w-0 flex-1"><h2 className="font-bold">เขียนโค้ดภารกิจ</h2><p className="text-xs text-muted-foreground">{editorMode === 'blocks' ? 'Connect commands below a KEY block, then press that key to test.' : remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
+              <div className="min-w-0 flex-1"><h2 className="font-bold">เขียนโค้ดภารกิจ</h2><p data-sim-editor-help className="text-xs text-muted-foreground">{editorMode === 'blocks' ? 'Connect commands below a KEY block, then press that key to test.' : remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
               {!remoteOnly && <Button className="min-h-10" data-sim-course>ฝึกเขียนโค้ด</Button>}
               <KeyExamplePopover />
             </div>
@@ -703,14 +704,11 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           </section>
 
         </aside>
-        {/* จอแคบ: สนามกับโค้ดเรียงต่อกัน ปุ่มนี้พาไปมาระหว่างสองส่วนได้ในแตะเดียว */}
-        {!radioMode && <div className="pointer-events-none sticky bottom-0 z-20 order-3 flex justify-center pb-1 xl:hidden">
-          <div className="pointer-events-auto flex gap-1 squircle-2xl border border-line bg-surface/95 p-1 shadow-lg backdrop-blur">
-            <Button size="sm" variant="ghost" className="min-h-10" onClick={() => document.querySelector('[data-tour="sim-stage"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>สนามจำลอง</Button>
-            <Button size="sm" variant="ghost" className="min-h-10" onClick={() => document.querySelector('[data-tour="sim-code"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>เขียนโค้ด</Button>
-          </div>
-        </div>}
       </div>
+      <nav data-simulator-mobile-nav aria-label="พื้นที่ Simulator" className="hidden shrink-0 grid-cols-2 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        <button type="button" aria-current={mobilePanel === 'stage' ? 'page' : undefined} onClick={() => setMobilePanel('stage')} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobilePanel === 'stage' ? 'text-brand-blue' : 'text-muted-foreground'}`}><Gamepad2 aria-hidden className="size-5" /><span>สนามจำลอง</span></button>
+        <button type="button" aria-current={mobilePanel === 'code' ? 'page' : undefined} onClick={() => setMobilePanel('code')} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobilePanel === 'code' ? 'text-brand-blue' : 'text-muted-foreground'}`}><Braces aria-hidden className="size-5" /><span>เขียนโค้ด</span></button>
+      </nav>
       {!remoteOnly && qs.get('lesson') !== '1' && <Tour id="simulator-guide-v2" steps={SIM_TOUR} autoOpenImmediately trigger="[data-sim-guide]" allowTargetInteraction paused={panel === 'pick' || tuningOpen || payloadDialogOpen || settingsOpen} />}
       <TuningLab open={tuningOpen} onOpenChange={setTuningOpen} config={config} mission={code}
         onApply={sketch => {
