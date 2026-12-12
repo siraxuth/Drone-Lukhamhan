@@ -77,7 +77,7 @@ const modelFields: Record<keyof ModelConfig, { label: string; help: string }> = 
   responseMs: { label: 'เวลาตอบสนอง (ms)', help: 'เวลาหน่วงก่อนการเคลื่อนที่ในแบบจำลอง · ประเมินจากเวลาระหว่างส่งคำสั่งกับเริ่มเคลื่อนที่จริง' },
 };
 type Artifact = { job: string; hex: string; logs?: string[] };
-type StudioEditorHandle = { value(): string; caret(): number; selection(): { start: number; end: number }; focus(): void; undo(): void; redo(): void };
+type StudioEditorHandle = { value(): string; caret(): number; selection(): { start: number; end: number }; focus(): void; selectAll(): void; undo(): void; redo(): void };
 const emptyMission = { key: 1, doubleTap: false, steps: [] };
 
 function matchesShortcut(event: KeyboardEvent, shortcut: string) {
@@ -576,6 +576,26 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const editorValue = () => desktopEditorHandle()?.value() ?? visibleCode;
   const editorCaret = () => desktopEditorHandle()?.caret() ?? 0;
   const focusEditor = () => desktopEditorHandle()?.focus();
+  const selectAllCode = () => desktopEditorHandle()?.selectAll();
+  const copyAllCode = async () => {
+    const text = editorValue();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const temporary = document.createElement('textarea');
+      temporary.value = text;
+      temporary.setAttribute('readonly', '');
+      temporary.style.position = 'fixed';
+      temporary.style.opacity = '0';
+      temporary.style.fontSize = '16px';
+      document.body.append(temporary);
+      temporary.select();
+      const copied = document.execCommand('copy');
+      temporary.remove();
+      if (!copied) { setNotice('คัดลอกไม่ได้ · แตะ เลือกทั้งหมด แล้วใช้เมนูคัดลอกของอุปกรณ์'); return; }
+    }
+    setNotice(`คัดลอกโค้ด ${text.split('\n').length} บรรทัดแล้ว`);
+  };
   const openSearch = useCallback((scope: SearchRequest['scope'] | undefined, replace = false) => {
     const handle = (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
     const area = document.querySelector<HTMLTextAreaElement>('[data-sim-editor] textarea');
@@ -934,6 +954,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       {sourceLoading && <span role="status" className="px-2 text-xs text-muted-foreground">กำลังโหลดไฟล์ C++…</span>}
       <Button type="button" size="sm" variant="outline" className="ml-auto shrink-0" title="ค้นหาในไฟล์ Ctrl+F · ทุกไฟล์ Ctrl+Shift+F" onClick={() => openSearch('file')}>ค้นหา</Button>
       {sourceError && <span role="status" className="px-2 text-xs text-destructive">ไฟล์ C++ โหลดไม่ได้: {sourceError}</span>}
+    </div>
+    <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-line bg-canvas p-2 md:hidden" aria-label="เครื่องมือแก้โค้ดบนมือถือ">
+      <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={selectAllCode}>เลือกโค้ดทั้งหมด</Button>
+      <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={() => void copyAllCode()}><Copy aria-hidden /> คัดลอกโค้ด</Button>
+      <span className="self-center text-xs text-muted-foreground">แตะในโค้ดเพื่อวางเคอร์เซอร์ · ปุ่มคัดลอกใช้กับทั้งไฟล์</span>
     </div>
     {studioCodeFile !== 'Main.ino' && firmwareSource && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
       <p className="text-xs text-muted-foreground">แก้ไขและบันทึกอัตโนมัติ · คอมไพล์/อัปโหลดจะใช้ไฟล์นี้</p>

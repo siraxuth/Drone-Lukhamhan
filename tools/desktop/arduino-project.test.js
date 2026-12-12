@@ -15,6 +15,59 @@ test('starter and block output expose the required Arduino header', () => {
   expect(arduinoSketchSource(starter)).toBe(starter);
 });
 
+test('the complete servo and LED sketch can be opened and printed as blocks', () => {
+  const source = `#include "DroneEasy.hpp"
+void key1() {
+  drone.ledColor(PORT5, 0, 255, 0);
+  drone.calibration();
+  drone.wait(3000);
+  drone.takeOff();
+  drone.wait(3000);
+  drone.setHeight(80);
+  delay(200);
+  drone.wait(3000);
+  drone.posHold();
+  drone.wait(2000);
+  drone.setHeight(30);
+  delay(200);
+  drone.posHold();
+  drone.wait(5000);
+  drone.autoLand();
+}
+void key1Double() { drone.ledColor(PORT5, 255, 0, 0); }
+void key2() { drone.ledColor(PORT5, 0, 0, 255); }
+void key2Double() {}
+void key3() { drone.ledFlow(PORT5); }
+void key3Double() {}
+void key4() { drone.ledClear(PORT5); }
+void key4Double() {}
+void setup() {
+  drone.beginDefault();
+  drone.ledBrightness(PORT5, 24);
+  drone.ledFlow(PORT5);
+  drone.servoRelease(PORT4, 1700);
+  drone.beep(3);
+}
+void loop() {
+  drone.onKeyTap(Arduino::KEY_1, key1, key1Double);
+  drone.onKeyTap(Arduino::KEY_2, key2, key2Double);
+  drone.onKeyTap(Arduino::KEY_3, key3, key3Double);
+  drone.onKeyTap(Arduino::KEY_4, key4, key4Double);
+  drone.poll();
+}`;
+  const missions = parseProgram(source);
+  const key1 = missions.find(mission => mission.key === 1 && !mission.doubleTap);
+  expect(key1?.setupSteps).toContainEqual({ name: 'servoRelease', args: [4, 1700] });
+  expect(key1?.steps.filter(step => 'name' in step && step.name === 'setHeight')).toEqual([
+    { name: 'setHeight', args: [80] },
+    { name: 'setHeight', args: [30] },
+  ]);
+  const blockCode = printProgram(missions);
+  expect(blockCode).toContain('drone.servoRelease(PORT4, 1700);');
+  expect(blockCode).toContain('drone.setHeight(30);');
+  expect(blockCode).toContain('drone.onKeyTap(Arduino::KEY_4, key4, key4Double);');
+});
+
 test('project export includes code, runtime defaults and the selected config without modifying drafts', () => {
   const files = arduinoProjectSources(starter, { ...code, 'src/Custom.cpp': 'void helper() {}' }, { MIN_HEIGHT_CM: 25, SERVO_MOVE_STEPS: 12 });
   expect(files['Main.ino']).toBe(starter);

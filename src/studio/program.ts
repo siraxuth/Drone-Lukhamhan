@@ -319,12 +319,12 @@ export function parseProgram(source: string): Mission[] {
         if (isIfStep(step)) return step.then.every(allowed) && step.otherwise.every(allowed);
         if (isRepeatStep(step)) return step.steps.every(allowed);
         if (isCallStep(step)) return step.name === 'beginDefault' || step.name === 'begin';
-        return step.name.startsWith('led') || step.name === 'beep' || step.name === 'wait';
+        return step.name.startsWith('led') || step.name.startsWith('servo') || step.name === 'beep' || step.name === 'wait';
       };
       const blocked = steps.find(step => !allowed(step));
       if (blocked) {
         const label = 'name' in blocked ? `${blocked.name}()` : 'คำสั่งใน if/for';
-        error(`setup() ใช้ได้เฉพาะเริ่มระบบ, LED, beep และ wait · ย้าย ${label} ไปไว้ในฟังก์ชันที่ผูกกับปุ่ม เช่น key1()`);
+        error(`setup() ใช้ได้เฉพาะเริ่มระบบ, LED, servo, beep และ wait · ย้าย ${label} ไปไว้ในฟังก์ชันที่ผูกกับปุ่ม เช่น key1()`);
       }
       setupSteps = steps.filter(step => !isCallStep(step) || !['beginDefault', 'begin'].includes(step.name));
       expect('}');

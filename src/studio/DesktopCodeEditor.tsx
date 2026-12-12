@@ -24,6 +24,7 @@ export type EditorHandle = {
   caret(): number;
   selection(): { start: number; end: number };
   focus(): void;
+  selectAll(): void;
   undo(): void;
   redo(): void;
   find(): void;
@@ -106,6 +107,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   const decorationIds = useRef<string[]>([]);
   const semanticReady=useRef(false);
   const [mounted, setMounted] = useState(false);
+  const [touchEditor, setTouchEditor] = useState(false);
   /** Texts sent to the parent that have not come back as `value` yet. */
   const pendingEchoes = useRef<string[]>([]);
   const applyingValue = useRef(false);
@@ -130,6 +132,12 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         return { start: model.getOffsetAt(selection.getStartPosition()), end: model.getOffsetAt(selection.getEndPosition()) };
       },
       focus: () => editor.focus(),
+      selectAll: () => {
+        const model = editor.getModel();
+        if (!model) return;
+        editor.setSelection(model.getFullModelRange());
+        editor.focus();
+      },
       undo: () => { void editor.getAction('undo')?.run(); },
       redo: () => { void editor.getAction('redo')?.run(); },
       find: () => { editor.focus(); void editor.getAction('actions.find')?.run(); },
@@ -137,6 +145,10 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     handleRef.current = handle;
     window.__droneStudioMonaco = handle;
     setMounted(true);
+    const touchQuery = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+    const updateTouch = () => setTouchEditor(touchQuery.matches);
+    updateTouch();
+    touchQuery.addEventListener('change', updateTouch);
 
     const stockShortcuts: Record<string, string> = {
       selectNext: 'Ctrl+D', selectAllMatches: 'Ctrl+Shift+L',
@@ -144,6 +156,15 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     };
     registrations.current.push(editor.onKeyDown(event => {
       const keyboard = event.browserEvent;
+      if ((keyboard.ctrlKey || keyboard.metaKey) && keyboard.code === 'KeyA') {
+        const model = editor.getModel();
+        if (model) {
+          event.preventDefault();
+          event.stopPropagation();
+          editor.setSelection(model.getFullModelRange());
+        }
+        return;
+      }
       for (const [name, stock] of Object.entries(stockShortcuts)) {
         if (settingsRef.current.shortcuts[name] !== stock && matchesBrowserShortcut(keyboard, stock)) {
           event.preventDefault();
@@ -152,11 +173,13 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         }
       }
     }));
+    let completionCache: { version: number; candidates: Array<{ name: string; insert: string; detail: string; documentation: string }> } | null = null;
     registrations.current.push(monaco.languages.registerCompletionItemProvider('cpp', {
       triggerCharacters: ['.', '>', ':', '_'],
       provideCompletionItems(model, position) {
-        if (semanticReady.current || model !== editor.getModel()) return { suggestions: [] };
+        if (model !== editor.getModel()) return { suggestions: [] };
         const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+        if (/\/\/|\/\*/.test(line)) return { suggestions: [] };
         const before = line.match(/(?:\bdrone\.|\bpArduino->)([\w]*)$/);
         const namespace = before?.[0].startsWith('drone.') ? 'drone' : before ? 'pArduino' : '';
         const typed = before?.[1] ?? line.match(/[A-Za-z_]\w*$/)?.[0] ?? '';
@@ -179,8 +202,26 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
           candidates.push(...functions.map(([name, insert, documentation]) => ({ name, insert, detail: name, documentation })));
           if ('drone'.startsWith(typed.toLowerCase())) candidates.push({ name: 'drone', insert: 'drone.', detail: 'Drone Studio API', documentation: 'เรียกคำสั่งผ่านออบเจ็กต์ drone' });
           if ('pArduino'.toLowerCase().startsWith(typed.toLowerCase())) candidates.push({ name: 'pArduino', insert: 'pArduino->', detail: 'Drone Studio C++ API', documentation: 'เรียกเมธอด C++ ผ่าน pArduino' });
-          const declarations = [...model.getValue().matchAll(/\b(?:void|bool|char|short|int|long|float|double|auto|class|struct|enum)\s+([A-Za-z_]\w*)\s*(?=[({;])/g)];
-          candidates.push(...declarations.map(([, name]) => ({ name, insert: name, detail: 'ประกาศในไฟล์นี้', documentation: 'สัญลักษณ์ที่ประกาศในโปรเจกต์ปัจจุบัน' })));
+          if (completionCache?.version !== model.getVersionId()) {
+            const symbols: NonNullable<typeof completionCache>['candidates'] = [];
+            const declarationText = model.getValue().replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, match => ' '.repeat(match.length));
+            const declarations = [...declarationText.matchAll(/\b(?:void|bool|char|short|int|long|float|double|auto|class|struct|enum)\s+([A-Za-z_]\w*)\s*(?=[({;])/g)];
+            symbols.push(...declarations.map(([, name]) => ({ name, insert: name, detail: 'ประกาศในไฟล์นี้', documentation: 'สัญลักษณ์ที่ประกาศในโปรเจกต์ปัจจุบัน' })));
+            const variablePattern = /(?:^|[;{}()\n])\s*(?:(?:const|volatile|static|constexpr|unsigned|signed|long|short)\s+)*(?:[A-Za-z_]\w*(?:::\w+)*(?:\s*<[^;={}()]*>)?)\s*[*&]?\s*([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?==|;|,|\[)/gm;
+            for (const [, name] of declarationText.matchAll(variablePattern)) {
+              symbols.push({ name, insert: name, detail: 'ตัวแปรในโปรเจกต์นี้', documentation: `ตัวแปร ${name} ที่ประกาศในโค้ดปัจจุบัน` });
+            }
+            const parameterLists = [...declarationText.matchAll(/\b[A-Za-z_]\w*(?:\s*::\s*\w+)*\s*\([^()]*\)\s*\{/g)];
+            for (const match of parameterLists) {
+              const params = /\(([^()]*)\)/.exec(match[0])?.[1] ?? '';
+              for (const parameter of params.split(',')) {
+                const name = /(?:^|\s|[*&])([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$/.exec(parameter.trim())?.[1];
+                if (name && !['void', 'const', 'volatile'].includes(name)) symbols.push({ name, insert: name, detail: 'พารามิเตอร์ของฟังก์ชัน', documentation: `พารามิเตอร์ ${name} ที่ใช้ในฟังก์ชันนี้` });
+              }
+            }
+            completionCache = { version: model.getVersionId(), candidates: symbols };
+          }
+          candidates.push(...(completionCache?.candidates ?? []));
         }
         const unique = new Map<string, typeof candidates[number]>();
         for (const item of candidates) {
@@ -202,6 +243,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         };
       },
     }));
+    registrations.current.push({ dispose: () => touchQuery.removeEventListener('change', updateTouch) });
 
     registrations.current.push(monaco.languages.registerHoverProvider('cpp', {
       provideHover(model, position) {
@@ -237,6 +279,13 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     });
     return () => registrations.forEach(registration => registration.dispose());
   }, [mounted, JSON.stringify(settings.shortcuts)]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !mounted) return;
+    const fontSize = touchEditor ? Math.max(settings.fontSize, 16) : settings.fontSize;
+    editor.updateOptions({ fontSize, lineHeight: Math.round(fontSize * 1.65) });
+  }, [mounted, settings.fontSize, touchEditor]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -357,6 +406,10 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         suggest: { preview: true, showWords: false },
         inlineSuggest: { enabled: true },
         wordBasedSuggestions: 'off',
+        accessibilitySupport: 'on',
+        ariaLabel: 'C++ editor · Drone Studio',
+        selectOnLineNumbers: true,
+        mouseWheelZoom: true,
         padding: { top: 12, bottom: 14 },
         renderLineHighlight: 'gutter',
         bracketPairColorization: { enabled: true },
