@@ -480,7 +480,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     else if (!selected[existing].steps.length && candidate.steps.length) selected[existing] = candidate;
     return selected;
   }, []).filter(item => item.steps.length > 0), [parsed.missions]);
-  const previewCode = useMemo(() => parsed.error || orderError || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error, orderError]);
+  // Flight-order feedback is advisory: keep generating KEY bindings and the
+  // simulator preview so a warning about setHeight timing cannot hide controls.
+  const previewCode = useMemo(() => parsed.error || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error]);
   const sourceKind = mode === 'blocks' ? 'blocks' : 'cpp';
   const job = JSON.stringify({ firmwareRevision: 'studio-cpp-servo-poll-v2', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) });
   const latestJob = useRef(job);
