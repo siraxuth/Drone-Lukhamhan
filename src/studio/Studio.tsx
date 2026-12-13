@@ -1328,7 +1328,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       </div>
       <div hidden={!syncOpen} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3" onMouseDown={event => { if (event.target === event.currentTarget) setSyncOpen(false); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="studio-sync-title" className="max-h-[88dvh] w-[min(96vw,48rem)] overflow-y-auto squircle-2xl border border-line bg-canvas p-4 shadow-2xl">
-          <DialogHeader><DialogTitle id="studio-sync-title">บันทึกและซิงก์โปรเจกต์</DialogTitle><DialogDescription>บันทึกในเครื่องได้แม้ออฟไลน์ และซิงก์ขึ้นบัญชีเมื่อออนไลน์</DialogDescription></DialogHeader>
+          <header className="mb-4 grid gap-1">
+            <h2 id="studio-sync-title" className="text-lg font-semibold">บันทึกและซิงก์โปรเจกต์</h2>
+            <p className="text-sm text-muted-foreground">บันทึกในเครื่องได้แม้ออฟไลน์ และซิงก์ขึ้นบัญชีเมื่อออนไลน์</p>
+          </header>
           {ready && <ProjectSync
             blueprint={blueprint}
             onLoad={updateBlueprint}
