@@ -3,7 +3,7 @@
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette } from 'lucide-react';
+import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -15,6 +15,7 @@ import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { Cmd } from '@/flight/commands';
 import { Button } from '@/components/ui/button';
+import { toast, Toaster } from '@/components/ui/toast';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FlightRunner } from '@/flight/FlightRunner';
 import { currentSeason } from '@/rules';
@@ -22,6 +23,7 @@ import { buildScenarioConfig } from '@/flight/config';
 import type { SceneSpec } from '@/field/SceneObjects';
 import { FirmwarePanel } from './FirmwarePanel';
 import { useBlueprint } from '@/drone/useBlueprint';
+import { ProjectSync } from '@/drone/ProjectSync';
 import { validProjectFilename } from '@/language/files';
 import { StudioBlockEditor, type StudioLanguage } from './StudioBlockEditor';
 import { defaultServoTuneSettings, readServoTuneSettings, ServoTuner, type ServoTuneSettings } from './ServoTuner';
@@ -30,7 +32,7 @@ import { commandEnglish, commandGroups, commandImplementation, commands, configU
 import { storageNamespace } from './offline';
 import { describeSymbol, indexFiles } from './symbols';
 import { downloadStudioBundle } from './download';
-import { maxSourceLength, missionName, parseProgram, previousStarter, printProgram, printStep, readConfig, starter, type Mission, type Step } from './program';
+import { inspectProgram, maxSourceLength, missionName, parseProgram, previousStarter, printProgram, printStep, readConfig, starter, type Mission, type Step } from './program';
 import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
 import { servoPortNumber } from './servo-ports';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
@@ -78,6 +80,7 @@ const modelFields: Record<keyof ModelConfig, { label: string; help: string }> = 
 };
 type Artifact = { job: string; hex: string; logs?: string[] };
 type StudioEditorHandle = { value(): string; caret(): number; selection(): { start: number; end: number }; focus(): void; selectAll(): void; undo(): void; redo(): void };
+type StudioFileHandle = { getFile(): Promise<File>; createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }> };
 const emptyMission = { key: 1, doubleTap: false, steps: [] };
 
 function matchesShortcut(event: KeyboardEvent, shortcut: string) {
@@ -280,6 +283,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const operationActive = useRef(false);
   const [busy, setBusy] = useState<'' | 'compile' | 'flash'>('');
   const [firmwareOpen, setFirmwareOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [remoteSim, setRemoteSim] = useState(false);
   // The remote view stays as the user left it, so a plugged-in remote connects without choosing again.
   useEffect(() => { setRemoteSim(localStorage.getItem('drone-studio:remote-sim') === '1'); }, []);
@@ -289,6 +293,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [progress, setProgress] = useState(0);
   const [terminalLogs, setTerminalLogs] = useState<string[]>([]);
   const [projectName, setProjectName] = useState(projectTitle);
+  const projectFileHandle = useRef<StudioFileHandle | null>(null);
+  const lastUpdateToast = useRef('');
   const lastLogProgress = useRef(0);
   const projectFileInput = useRef<HTMLInputElement>(null);
   const openingNativeProject = useRef(false);
@@ -296,14 +302,27 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const blockGeneratedSource = useRef<string | null>(null);
   const restoredBlockDraft = useRef(false);
   const storage = profileId === 'default' ? storageNamespace(user) : `${storageNamespace(user)}:profile:${profileId}`;
+  const syncProject = useMemo(() => createStudioProject({
+    name: projectName,
+    workspace: { source, blockDraft, config, model, servoTune, mode, firmwareSource: firmwareSource ?? {}, blueprint },
+  }), [projectName, source, blockDraft, config, model, servoTune, mode, firmwareSource, blueprint]);
 
   useEffect(() => {
     const bridge = window.droneStudioDesktop;
     if (!bridge) return;
     const applyState = (state: DesktopUpdateState) => {
+      const dismissed = localStorage.getItem('drone-studio:update-dismissed') === state.version;
       if (state.status === 'available' && localStorage.getItem('drone-studio:update-dismissed') === state.version) {
         setUpdateState({ status: 'current', version: state.version });
       } else setUpdateState(state);
+      const key = `${state.status}:${state.version ?? ''}:${state.message ?? ''}`;
+      if (key !== lastUpdateToast.current && !dismissed) {
+        lastUpdateToast.current = key;
+        if (state.status === 'current') toast.add({ title: 'Drone Studio เป็นเวอร์ชันล่าสุดแล้ว', description: state.version ? `เวอร์ชัน ${state.version}` : 'ไม่พบเวอร์ชันใหม่', type: 'success' });
+        else if (state.status === 'available') toast.add({ title: `มีเวอร์ชัน ${state.version ?? 'ใหม่'} พร้อมอัปเดต`, description: 'เลือกดาวน์โหลดจากเมนูอัปเดตด้านบน', type: 'info' });
+        else if (state.status === 'downloaded') toast.add({ title: 'ดาวน์โหลดอัปเดตแล้ว', description: `เวอร์ชัน ${state.version ?? ''} พร้อมติดตั้ง`, type: 'success' });
+        else if (state.status === 'error') toast.add({ title: 'ตรวจสอบอัปเดตไม่สำเร็จ', description: state.message ?? 'ลองตรวจสอบการเชื่อมต่อแล้วกดใหม่', type: 'error', timeout: 0, priority: 'high' });
+      }
     };
     void bridge.getUpdateState().then(applyState).catch(() => {});
     return bridge.onUpdateState(applyState);
@@ -357,7 +376,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             if (draft.mode === 'blocks') setMode('cpp');
           }
         }
-        const savedBlocks = JSON.parse(localStorage.getItem(`${storage}:blocks`) ?? 'null');
+        if (typeof draft.projectName === 'string') setProjectName(draft.projectName);
+        const savedBlocks = draft.blockDraft ?? JSON.parse(localStorage.getItem(`${storage}:blocks`) ?? 'null');
         if (Array.isArray(savedBlocks)) {
           setBlockDraft(savedBlocks as Mission[]);
           restoredBlockDraft.current = true;
@@ -422,18 +442,18 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     if (!ready) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(storage, JSON.stringify({ source, config, model, mode, servoTune }));
+        localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, servoTune }));
         localStorage.setItem(`${storage}:blocks`, JSON.stringify(blockDraft));
       }
       catch { /* The current tab still holds the draft. */ }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, storage, source, config, model, mode, servoTune, blockDraft]);
+  }, [ready, storage, source, projectName, config, model, mode, servoTune, blockDraft, firmwareSource]);
 
   const parseSource = useDeferredValue(source);
   const parsed = useMemo(() => {
-    try { return { missions: parseProgram(parseSource), error: '' }; }
-    catch (error) { return { missions: [], error: String((error as Error).message) }; }
+    const result = inspectProgram(parseSource);
+    return result.ok ? { missions: result.missions, error: '' } : { missions: [], error: result.error };
   }, [parseSource]);
   useEffect(() => {
     if (!ready || parseSource !== source) return;
@@ -737,10 +757,12 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       setNotice(latestJob.current === snapshot
         ? 'คอมไพล์สำเร็จ · พร้อมอัปโหลดเมื่อเลือกพอร์ต'
         : 'คอมไพล์โค้ดก่อนแก้ไขสำเร็จ · โค้ดเปลี่ยนแล้ว กรุณาคอมไพล์อีกครั้ง');
+      toast.add({ title: 'คอมไพล์สำเร็จ', description: 'Arduino Nano · พร้อมอัปโหลดเมื่อเลือกพอร์ต', type: 'success' });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setNotice(message);
       setTerminalLogs([...(error instanceof StudioCompileError ? error.logs : []), `คอมไพล์: error: ${message}`]);
+      toast.add({ title: 'คอมไพล์ไม่ผ่าน', description: message, type: 'error', timeout: 0, priority: 'high' });
     } finally {
       operationActive.current = false;
       setBusy('');
@@ -790,6 +812,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         ? `อัปโหลดสำเร็จ แต่ใช้ไฟล์เก่าที่บันทึกไว้ ฟีเจอร์ใหม่บางอย่างจะไม่มี · เปิดแท็บ ${outdated.join(', ')} กด “คืนไฟล์นี้” แล้วอัปโหลดอีกครั้ง`
         : 'อัปโหลดสำเร็จ · Bootloader ยืนยันการเขียนทุกหน้าแล้ว');
       setTerminalLogs(previous => [...previous, 'avrdude done.  Thank you.']);
+      toast.add({ title: 'อัปโหลดลง Nano สำเร็จ', description: `${portLabel(selectedPort)} · Bootloader ยืนยันการเขียนแล้ว`, type: 'success' });
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -798,6 +821,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         ...(error instanceof StudioCompileError ? error.logs : previous),
         `${uploading ? 'avrdude' : 'คอมไพล์'}: error: ${message}`,
       ]);
+      toast.add({ title: uploading ? 'อัปโหลดไม่สำเร็จ' : 'คอมไพล์ไม่ผ่าน', description: message, type: 'error', timeout: 0, priority: 'high' });
       return false;
     } finally { operationActive.current = false; setBusy(''); }
   }
@@ -837,10 +861,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       const code = firmwareSource ?? await loadCodeSource();
       const filename = await downloadStudioBundle(downloadFiles(code, primarySource), format, title);
       setNotice(`ดาวน์โหลด ${filename} แล้ว · แตกทั้งโฟลเดอร์แล้วเปิดไฟล์ .ino ที่ชื่อเดียวกับโฟลเดอร์ใน Arduino IDE`);
-    } catch (error) { setNotice(`ดาวน์โหลดไม่สำเร็จ: ${(error as Error).message}`); }
+      toast.add({ title: 'ส่งออกโปรเจกต์แล้ว', description: filename, type: 'success' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setNotice(`ดาวน์โหลดไม่สำเร็จ: ${message}`);
+      toast.add({ title: 'ส่งออกโปรเจกต์ไม่สำเร็จ', description: message, type: 'error', timeout: 0, priority: 'high' });
+    }
   }
 
-  async function saveProjectFile() {
+  async function saveProjectFile(saveAs = false) {
     try {
       const code = firmwareSource ?? await loadCodeSource();
       if (!Object.keys(code).length) throw new Error('โหลดไฟล์ C++ ไม่สำเร็จ · เชื่อมต่อแอปหรืออินเทอร์เน็ตแล้วลองอีกครั้ง');
@@ -849,18 +878,50 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         workspace: { source, blockDraft, config, model, servoTune, mode, firmwareSource: code, blueprint },
       });
       const bridge = window.droneStudioDesktop;
-      if (bridge?.saveProjectBinary) {
+      if (!saveAs && projectFileHandle.current) {
+        const writable = await projectFileHandle.current.createWritable();
+        await writable.write(await encodeStudioProject(project));
+        await writable.close();
+        setNotice(`บันทึกทับ ${projectName}${studioProjectExtension} แล้ว`);
+        toast.add({ title: 'บันทึกโปรเจกต์แล้ว', description: `${projectName}${studioProjectExtension}`, type: 'success' });
+      } else if (!saveAs && bridge?.saveProjectBinaryCurrent) {
+        const filename = await bridge.saveProjectBinaryCurrent(await encodeStudioProject(project));
+        if (filename) {
+          setNotice(`บันทึกทับ ${filename} แล้ว`);
+          toast.add({ title: 'บันทึกทับโปรเจกต์แล้ว', description: filename, type: 'success' });
+        } else if (bridge.saveProjectBinary) {
+          const filename = await bridge.saveProjectBinary(project.name, await encodeStudioProject(project));
+          if (filename) setNotice(`บันทึก ${filename} แล้ว`);
+        }
+      } else if (bridge?.saveProjectBinary) {
         const filename = await bridge.saveProjectBinary(project.name, await encodeStudioProject(project));
-        if (filename) setNotice(`บันทึก ${filename} แล้ว`);
+        if (filename) { setNotice(`บันทึก ${filename} แล้ว`); toast.add({ title: 'บันทึกโปรเจกต์แล้ว', description: filename, type: 'success' }); }
       } else if (bridge?.saveProject) {
         const filename = await bridge.saveProject(project.name, JSON.stringify(project, null, 2));
         if (filename) setNotice(`บันทึก ${filename} แล้ว`);
+      } else if (saveAs && !bridge) {
+        const picker = (window as Window & { showSaveFilePicker?: (options: unknown) => Promise<StudioFileHandle> }).showSaveFilePicker;
+        if (picker) {
+          const handle = await picker({ suggestedName: `${project.name}${studioProjectExtension}`, types: [{ description: 'Drone Studio Project', accept: { 'application/octet-stream': [studioProjectExtension] } }] });
+          const writable = await handle.createWritable();
+          await writable.write(await encodeStudioProject(project));
+          await writable.close();
+          projectFileHandle.current = handle;
+          setNotice(`บันทึก ${project.name}${studioProjectExtension} แล้ว · บันทึกครั้งต่อไปจะเขียนทับไฟล์นี้`);
+          toast.add({ title: 'สร้างไฟล์โปรเจกต์แล้ว', description: `${project.name}${studioProjectExtension}`, type: 'success' });
+        } else {
+          await downloadStudioProject(project);
+          setNotice(`ดาวน์โหลด ${project.name}${studioProjectExtension} แล้ว · เบราว์เซอร์นี้ไม่รองรับการบันทึกทับไฟล์`);
+        }
       } else {
         await downloadStudioProject(project);
         setNotice(`บันทึก ${projectName}${studioProjectExtension} แล้ว · เปิดต่อได้ทั้งบนเว็บและแอป`);
+        toast.add({ title: 'ดาวน์โหลดโปรเจกต์แล้ว', description: `${projectName}${studioProjectExtension} · เบราว์เซอร์นี้ยังไม่มีสิทธิ์เขียนทับไฟล์ต้นฉบับ`, type: 'success' });
       }
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       setNotice(`บันทึกโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+      toast.add({ title: 'บันทึกโปรเจกต์ไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
     }
   }
 
@@ -889,30 +950,49 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       setStudioCodeFile('Main.ino');
       setArtifact(null);
       setNotice(`เปิดโปรเจกต์ “${project.name}” แล้ว · บันทึกอัตโนมัติในเครื่องนี้${boardFiles !== project.workspace.firmwareSource ? ' · ซ่อมส่วนเรียกจูนเซอร์โวในไฟล์รุ่นเก่าแล้ว' : ''}`);
+      toast.add({ title: 'เปิดโปรเจกต์แล้ว', description: project.name, type: 'success' });
       return true;
     } catch (error) {
       setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+      toast.add({ title: 'เปิดโปรเจกต์ไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
       return false;
     }
   }
 
-  async function openProjectFile(file: File) {
+  async function openProjectFile(file: File, handle?: StudioFileHandle) {
     try {
       if (file.size > 100 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 100 MB');
       const decoded = await decodeStudioProject(new Uint8Array(await file.arrayBuffer()));
+      projectFileHandle.current = handle ?? null;
       updateBlueprint(decoded.blueprint);
       if (decoded.project) await loadProjectText(JSON.stringify(decoded.project));
       else setNotice('โหลดโดรนที่แต่งไว้แล้ว · โค้ดภารกิจปัจจุบันยังอยู่');
     } catch (error) {
       setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
+      toast.add({ title: 'เปิดโปรเจกต์ไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
     }
   }
 
-  function chooseProjectFile() {
+  async function chooseProjectFile() {
     const bridge = window.droneStudioDesktop;
     if (bridge?.chooseProject) {
-      void bridge.chooseProject().catch(error => setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error.message}`));
-    } else projectFileInput.current?.click();
+      try { await bridge.chooseProject(); } catch (error) { setNotice(`เปิดโปรเจกต์ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`); }
+    } else {
+      const picker = (window as Window & { showOpenFilePicker?: (options: unknown) => Promise<StudioFileHandle[]> }).showOpenFilePicker;
+      if (picker) {
+        try {
+          const [handle] = await picker({ multiple: false, types: [{ description: 'Drone Studio Project', accept: { 'application/octet-stream': [studioProjectExtension], 'application/json': ['.json'] } }] });
+          if (!handle) return;
+          const file = await handle.getFile();
+          await openProjectFile(file, handle);
+          return;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') return;
+          toast.add({ title: 'เลือกไฟล์โปรเจกต์ไม่ได้', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
+        }
+      }
+      projectFileInput.current?.click();
+    }
   }
 
   const receiveNativeProject = useEffectEvent(async () => {
@@ -997,6 +1077,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         event.currentTarget.value = '';
         if (file) void openProjectFile(file);
       }} />
+      <Toaster />
       <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {desktopMode && <div className="mr-1 flex items-center gap-2 border-r border-line pr-3"><img src="/icon.png" alt="" className="size-6 rounded-md" /><span className="hidden font-semibold sm:inline">Drone Studio</span></div>}
@@ -1006,7 +1087,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuGroup>
                 <DropdownMenuLabel>โปรเจกต์ · {studioProjectExtension}</DropdownMenuLabel>
                 <DropdownMenuItem disabled={!!liveServoSession} onClick={chooseProjectFile}><FolderOpen aria-hidden /> เปิดโปรเจกต์…</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกโปรเจกต์เป็นไฟล์…</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกทับโปรเจกต์ที่เปิดอยู่</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void saveProjectFile(true)}><FilePlus2 aria-hidden /> บันทึกเป็นไฟล์ใหม่…</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSyncOpen(true)}><Cloud aria-hidden /> ซิงก์และประวัติโปรเจกต์…</DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
@@ -1018,6 +1101,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          <span title={projectName} className="hidden max-w-48 truncate rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-muted-foreground sm:inline-flex">{projectName || projectTitle || 'Untitled'} · โปรเจกต์ปัจจุบัน</span>
           {desktopMode && <>
             <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>Edit</DropdownMenuTrigger><DropdownMenuContent align="start" className="min-w-52">
               <DropdownMenuItem onClick={() => desktopEditorHandle()?.undo()}><Undo2 aria-hidden /> Undo <span className="ml-auto text-xs text-muted-foreground">Ctrl+Z</span></DropdownMenuItem>
@@ -1241,6 +1325,30 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </section>
           </div>
         </aside>
+      </div>
+      <div hidden={!syncOpen} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3" onMouseDown={event => { if (event.target === event.currentTarget) setSyncOpen(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="studio-sync-title" className="max-h-[88dvh] w-[min(96vw,48rem)] overflow-y-auto squircle-2xl border border-line bg-canvas p-4 shadow-2xl">
+          <DialogHeader><DialogTitle id="studio-sync-title">บันทึกและซิงก์โปรเจกต์</DialogTitle><DialogDescription>บันทึกในเครื่องได้แม้ออฟไลน์ และซิงก์ขึ้นบัญชีเมื่อออนไลน์</DialogDescription></DialogHeader>
+          {ready && <ProjectSync
+            blueprint={blueprint}
+            onLoad={updateBlueprint}
+            studio={syncProject}
+            projectId={`${blueprint.id}:studio:${profileId}`}
+            autoSyncByDefault
+            autoSyncStorageKey={`${storage}:auto-cloud`}
+            onLoadStudio={project => {
+              setProjectName(project.name);
+              setSource(project.workspace.source);
+              setBlockDraft(project.workspace.blockDraft);
+              setConfig(project.workspace.config);
+              setModel(project.workspace.model);
+              setServoTune(project.workspace.servoTune);
+              setMode(project.workspace.mode);
+              setFirmwareSource(project.workspace.firmwareSource);
+              try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(project.workspace.firmwareSource)); } catch { /* Current session remains usable. */ }
+            }}
+          />}
+        </section>
       </div>
       <nav data-studio-mobile-nav aria-label="พื้นที่ทำงาน Studio" className="hidden shrink-0 grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         {([

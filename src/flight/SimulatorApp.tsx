@@ -17,6 +17,7 @@ import { blueprintMass } from '@/drone/blueprint';
 import { useWorkspaceSettings } from '@/studio/useWorkspaceSettings';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import { toast, Toaster } from '@/components/ui/toast';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { CodeEditor, highlightCode } from '@/components/CodeEditor';
@@ -451,7 +452,11 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         if (!response.ok) throw new Error('workspace save failed');
       }
       setSaveStatus('saved');
-    } catch { setSaveStatus('error'); }
+      toast.add({ title: 'บันทึกงาน Simulator แล้ว', description: signedIn ? 'บันทึกในเครื่องและบัญชีแล้ว' : 'บันทึกไว้ในเครื่องนี้', type: 'success' });
+    } catch (error) {
+      setSaveStatus('error');
+      toast.add({ title: 'บันทึกงาน Simulator ไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
+    }
   };
 
   useEffect(() => { document.title = `${remoteOnly ? 'สนามรีโมท' : 'ตัวจำลองการบิน'} · ชมรมโดรน ลือคำหาญฯ`; }, [remoteOnly]);
@@ -504,6 +509,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${sc.slug}.ino`; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.add({ title: 'ดาวน์โหลดโค้ดแล้ว', description: `${sc.slug}.ino`, type: 'success' });
   };
   const useBlockProgram = (targetSlug: string, program: BlockProgram, skipped: number) => {
     setBlockProgram(program);
@@ -589,8 +595,9 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   </>;
   return (
     <main data-simulator-shell data-desktop={desktop ? 'true' : 'false'} data-mobile-panel={mobilePanel} className={`flex w-full min-w-0 flex-col bg-canvas ${desktop ? 'fixed inset-0 z-40 h-dvh overflow-hidden' : 'min-h-svh pt-[4.75rem] xl:h-svh xl:overflow-hidden'}`}>
+      <Toaster />
       <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} onChange={setSettings} desktopMode={desktop} />
-      <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label="เปิดไฟล์โค้ดใน Simulator" onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { setCode(await file.text()); setEditorMode('cpp'); } }} />
+      <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label="เปิดไฟล์โค้ดใน Simulator" onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { try { setCode(await file.text()); setEditorMode('cpp'); toast.add({ title: 'เปิดไฟล์โค้ดแล้ว', description: file.name, type: 'success' }); } catch (error) { toast.add({ title: 'เปิดไฟล์โค้ดไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' }); } } }} />
       <nav data-simulator-toolbar aria-label="เมนูพื้นที่ทำงาน" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
         <span className="mr-2 text-sm font-bold">Drone Simulator</span>
         <Link href="/" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><House className="size-4" aria-hidden /> หน้าแรก</Link>
@@ -609,7 +616,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <span aria-current="page" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl bg-surface-2 px-2.5 text-sm font-semibold"><Gamepad2 className="size-4" aria-hidden /> Simulator</span>
         <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><BookOpen className="size-4" aria-hidden /> คู่มือ</Link>
         <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>เปิด .droneproj</Button>{!desktop&&<Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>เก็บโปรเจกต์</Button>}
-        <input ref={projectFileInput} type="file" accept=".droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>100*1024*1024){setProjectMessage('ไฟล์ใหญ่เกิน 100 MB');return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage('เปิดโปรเจกต์พร้อมโมเดลแล้ว');}).catch(error=>setProjectMessage(String(error)));e.target.value='';}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
+        <input ref={projectFileInput} type="file" accept=".droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>100*1024*1024){const message='ไฟล์ใหญ่เกิน 100 MB';setProjectMessage(message);toast.add({title:'เปิดโปรเจกต์ไม่สำเร็จ',description:message,type:'error',timeout:0,priority:'high'});return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage('เปิดโปรเจกต์พร้อมโมเดลแล้ว');toast.add({title:'เปิดโปรเจกต์แล้ว',description:file.name,type:'success'});}).catch(error=>{const message=error instanceof Error?error.message:String(error);setProjectMessage(message);toast.add({title:'เปิดโปรเจกต์ไม่สำเร็จ',description:message,type:'error',timeout:0,priority:'high'});});}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
         {!desktop&&<><Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">แต่งโดรน</Link>
         <select aria-label="โดรนที่ใช้จำลอง" className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">โดรนบทเรียนเดิม</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select></>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ตั้งค่า</Button>

@@ -213,3 +213,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
         run: gh release edit --repo "$GITHUB_REPOSITORY" "v${VERSION}" --draft=false
+
+  verify-release-assets:
+    needs: [release, publish-release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm installer assets for Linux, Windows, and macOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          assets=$(gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          required=(
+            drone-studio-tauri-linux-x86_64.deb
+            drone-studio-tauri-linux-x86_64.AppImage
+            drone-studio-tauri-linux-x86_64.rpm
+            drone-studio-tauri-linux-x86_64.tar.gz
+            Lukhamhan-Drone-Studio-Windows-x64.exe
+            Lukhamhan-Drone-Studio-macOS-arm64.tar.gz
+            Lukhamhan-Drone-Studio-macOS-x64.tar.gz
+          )
+          for asset in "${required[@]}"; do
+            grep -Fxq "$asset" <<< "$assets" || { echo "Missing release installer: $asset" >&2; exit 1; }
+          done

@@ -11,6 +11,7 @@ type State = {
   calibrated: number | null; // milliseconds waited since calibration, null = not calibrated
   airborne: number | null; // milliseconds waited since takeOff, null = on the ground
   heightNeedsWait: boolean;
+  heightWaitMs: number | null;
 };
 
 const WAITS = new Set(['wait', 'settle', 'calibrateAndDelay']);
@@ -30,7 +31,7 @@ function walk(steps: Step[], state: State, functions: UserFunction[], depth: num
     if (isIfStep(step)) {
       const then = walk(step.then, { ...state }, functions, depth);
       const other = walk(step.otherwise, { ...state }, functions, depth);
-      state = { calibrated: worse(then.calibrated, other.calibrated), airborne: worse(then.airborne, other.airborne), heightNeedsWait: then.heightNeedsWait || other.heightNeedsWait };
+      state = { calibrated: worse(then.calibrated, other.calibrated), airborne: worse(then.airborne, other.airborne), heightNeedsWait: then.heightNeedsWait || other.heightNeedsWait, heightWaitMs: then.heightWaitMs === null || other.heightWaitMs === null ? null : Math.min(then.heightWaitMs, other.heightWaitMs) };
       continue;
     }
     if (isRepeatStep(step)) {
@@ -53,19 +54,23 @@ function walk(steps: Step[], state: State, functions: UserFunction[], depth: num
       if (state.airborne !== null) state.airborne += ms;
       else if (state.calibrated !== null) state.calibrated += ms;
       state.heightNeedsWait = false;
+      if (state.heightWaitMs !== null) state.heightWaitMs += ms;
     } else if (name === 'takeOff') {
       if (state.calibrated === null) throw new Error('takeOff() มาก่อน calibrate · ใส่ drone.calibrateAndDelay(3000) ไว้ก่อน');
       if (state.calibrated < CALIB_MS) throw new Error(`หลัง calibrate ต้องรออย่างน้อย ${CALIB_MS} ms ก่อน takeOff() (ตอนนี้รอ ${state.calibrated} ms)`);
       if (state.airborne !== null) throw new Error('สั่ง takeOff() ซ้ำขณะบินอยู่');
       state.airborne = 0;
     } else if (name === 'stopMotor') {
-      state = { calibrated: null, airborne: null, heightNeedsWait: false };
+      state = { calibrated: null, airborne: null, heightNeedsWait: false, heightWaitMs: null };
     } else if (NEEDS_FLIGHT.has(name)) {
       if (state.airborne === null) throw new Error(`${name}() ต้องอยู่หลัง calibrate และ takeOff()`);
       if (state.airborne < SPINUP_MS) throw new Error(`หลัง takeOff() ต้องรออย่างน้อย ${SPINUP_MS} ms ก่อน ${name}() (ตอนนี้รอ ${state.airborne} ms)`);
       if (state.heightNeedsWait) throw new Error(`หลังตั้งความสูงต้องมี drone.wait(...) ก่อน ${name}()`);
+      if (name === 'posHold' && state.heightWaitMs !== null && state.heightWaitMs < 1000) throw new Error(`รอหลัง setHeight() เพียง ${state.heightWaitMs} ms แล้วเรียก posHold() · คำสั่งค้างตำแหน่งอาจแทนเป้าความสูงก่อนโดรนจะลงถึงระดับที่สั่ง แนะนำให้นำ posHold() ที่ตามหลังออก หรือรออย่างน้อย 1000 ms แล้วตรวจผลจริง`);
       state.heightNeedsWait = HEIGHT_WITHOUT_WAIT.has(name);
-      if (name === 'autoLand') state = { calibrated: null, airborne: null, heightNeedsWait: false };
+      if (HEIGHT_WITHOUT_WAIT.has(name)) state.heightWaitMs = 0;
+      else if (name === 'autoLand') state.heightWaitMs = null;
+      if (name === 'autoLand') state = { calibrated: null, airborne: null, heightNeedsWait: false, heightWaitMs: null };
     }
   }
   return state;
@@ -75,7 +80,7 @@ function walk(steps: Step[], state: State, functions: UserFunction[], depth: num
 export function checkFlightOrder(missions: Mission[]): string[] {
   return missions.flatMap(mission => {
     try {
-      walk(mission.steps, { calibrated: null, airborne: null, heightNeedsWait: false }, mission.functions ?? [], 0);
+      walk(mission.steps, { calibrated: null, airborne: null, heightNeedsWait: false, heightWaitMs: null }, mission.functions ?? [], 0);
       return [];
     } catch (error) {
       return [`ลำดับการบินใน ${missionName(mission)}: ${(error as Error).message}`];

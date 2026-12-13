@@ -79,7 +79,12 @@ export function simulatorSource(missions: Mission[], takeoffHeight = 120, minHei
     return { mission, name, body: body.lines.map(line => line.replace(/^drone\.set_height\((\d+)\);$/, (_, cm: string) => `drone.set_height(${Math.max(Number(cm), minHeight)});`)) };
   });
   const setup = previewSteps(missions[0]?.setupSteps??[], takeoffHeight, 0, missions[0]?.functions).lines.map(line=>'  '+line).join('\n');
-  const bindings = routines.map(({ mission, name }) => `  drone.onKey${mission.key}(${name});`).join('\n');
+  const keys = [...new Set(routines.map(({ mission }) => mission.key))];
+  const bindings = keys.map(key => {
+    const single = routines.find(({ mission }) => mission.key === key && !mission.doubleTap)?.name ?? 'nullptr';
+    const double = routines.find(({ mission }) => mission.key === key && mission.doubleTap)?.name ?? 'nullptr';
+    return `  drone.onKeyTap(Arduino::KEY_${key}, ${single}, ${double});`;
+  }).join('\n');
   const functions = routines.map(({ name, body }) => `void ${name}() {\n${body.map(line => `  ${line}`).join('\n')}\n}`).join('\n\n');
   return `void setup() {\n${setup}\n}\nvoid loop() {\n${bindings}\n}\n\n${functions}\n`;
 }

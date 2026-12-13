@@ -156,17 +156,17 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
         const uploaded = await onUploadFirmware();
         if (!uploaded) throw new Error('อัปโหลดโค้ด Studio ไม่สำเร็จ · ดูข้อความจากคอมไพเลอร์ด้านล่าง');
         let reconnectError: Error | null = null;
-        for (let attempt = 1; attempt <= 3; attempt++) {
+        for (let attempt = 1; attempt <= 5; attempt++) {
           setLiveStatus(attempt === 1
             ? 'อัปโหลดเสร็จ · กำลังเชื่อมต่อบอร์ดอัตโนมัติ…'
-            : `บอร์ดกำลังเริ่มใหม่ · เชื่อมต่ออัตโนมัติครั้งที่ ${attempt}/3…`);
+            : `บอร์ดกำลังเริ่มใหม่ · เชื่อมต่ออัตโนมัติครั้งที่ ${attempt}/5…`);
           try {
             connected = await openServoTuning(device);
             reconnectError = null;
             break;
           } catch (error) {
             reconnectError = error as Error;
-            if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 500));
+            if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 500 + attempt * 400));
           }
         }
         if (reconnectError || !connected) throw new Error(`อัปโหลดแล้ว แต่เชื่อมต่อจูนสดไม่สำเร็จ: ${reconnectError?.message ?? 'บอร์ดยังไม่ตอบกลับ'}`);

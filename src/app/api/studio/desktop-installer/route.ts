@@ -2,43 +2,32 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { installerAssets, resolveInstallerUrl, type InstallerPlatform } from './config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const installerName = 'drone-studio-tauri-linux-x86_64.deb';
-const releaseBase = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/latest/download';
-const installers = {
-  'linux-appimage': { filename: 'drone-studio-tauri-linux-x86_64.AppImage', env: 'DRONE_STUDIO_LINUX_APPIMAGE_INSTALLER_URL' },
-  'linux-rpm': { filename: 'drone-studio-tauri-linux-x86_64.rpm', env: 'DRONE_STUDIO_LINUX_RPM_INSTALLER_URL' },
-  'linux-tar-gz': { filename: 'drone-studio-tauri-linux-x86_64.tar.gz', env: 'DRONE_STUDIO_LINUX_TAR_GZ_INSTALLER_URL' },
-  windows: { filename: 'Lukhamhan-Drone-Studio-Windows-x64.exe', env: 'DRONE_STUDIO_WINDOWS_INSTALLER_URL' },
-  'macos-arm64': { filename: 'Lukhamhan-Drone-Studio-macOS-arm64.tar.gz', env: 'DRONE_STUDIO_MACOS_ARM64_INSTALLER_URL' },
-  'macos-x64': { filename: 'Lukhamhan-Drone-Studio-macOS-x64.tar.gz', env: 'DRONE_STUDIO_MACOS_X64_INSTALLER_URL' },
-} as const;
-type InstallerPlatform = keyof typeof installers | 'linux';
+const installerName = installerAssets.linux.filename;
 
 function platformFromRequest(request: Request): InstallerPlatform | null {
   const platform = new URL(request.url).searchParams.get('platform') ?? 'linux';
-  return platform === 'linux' || Object.hasOwn(installers, platform) ? platform as InstallerPlatform : null;
+  return Object.hasOwn(installerAssets, platform) ? platform as InstallerPlatform : null;
 }
 
-function redirectToInstaller(platform: Exclude<InstallerPlatform, 'linux'>) {
-  const installer = installers[platform];
-  const url = process.env[installer.env] || `${releaseBase}/${installer.filename}`;
-  return Response.redirect(url, 302);
+function redirectToInstaller(platform: InstallerPlatform) {
+  try { return Response.redirect(resolveInstallerUrl(platform), 302); }
+  catch (error) { return Response.json({ error: (error as Error).message }, { status: 503 }); }
 }
 
 async function installerResponse(request: Request, includeBody: boolean) {
-  const hostedInstaller = process.env.DRONE_STUDIO_INSTALLER_URL;
-  if (hostedInstaller) return Response.redirect(hostedInstaller, 302);
+  if (process.env.DRONE_STUDIO_INSTALLER_URL) return redirectToInstaller('linux');
 
   const path = join(process.cwd(), 'release', installerName);
   let size: number;
   try {
     size = (await stat(path)).size;
   } catch {
-    return Response.redirect(`${releaseBase}/${installerName}`, 302);
+    return redirectToInstaller('linux');
   }
 
   const baseHeaders = {

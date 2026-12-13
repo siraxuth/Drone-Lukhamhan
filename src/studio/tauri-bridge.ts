@@ -20,6 +20,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
   let updateState: UpdateState = { status: 'idle' };
   let update: Awaited<ReturnType<typeof check>> = null;
   let pendingProject: ProjectDraft | null = null;
+  let currentProjectPath: string | null = null;
   let storageReady: Promise<void> | null = null;
   let storagePatched = false;
   const restoreStorage = () => {
@@ -157,6 +158,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       const project = pendingProject;
       pendingProject = null;
       await core.invoke('complete_project_open', { path: project.path, accepted });
+      if (accepted) currentProjectPath = project.path;
     },
     saveProject: async (name, text) => {
       const safeName = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 60) || 'drone-studio-project';
@@ -172,7 +174,10 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     saveProjectBinary: async(name,bytes)=>{
       const safeName=name.replace(/[\\/:*?"<>|]+/g,'-').slice(0,60)||'Drone Studio';
       const selected=await save({defaultPath:`${safeName}.droneproj`,filters:[{name:'Drone Studio',extensions:['droneproj']}]});if(!selected)return null;
-      const path=selected.toLowerCase().endsWith('.droneproj')?selected:selected+'.droneproj';const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);return path.split(/[\\/]/).at(-1)??null;
+      const path=selected.toLowerCase().endsWith('.droneproj')?selected:selected+'.droneproj';const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);currentProjectPath=path;return path.split(/[\\/]/).at(-1)??null;
+    },
+    saveProjectBinaryCurrent: async(bytes)=>{
+      if(!currentProjectPath)return null;const path=currentProjectPath;const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);return path.split(/[\\/]/).at(-1)??null;
     },
     onProjectPending: listener => {
       projectListeners.add(listener);

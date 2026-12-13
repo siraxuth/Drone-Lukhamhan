@@ -380,6 +380,15 @@ export function parseProgram(source: string): Mission[] {
   return missions.map(mission => ({ ...mission, functions }));
 }
 
+/** Parse for UI affordances without ever making a failed conversion destructive. */
+export function inspectProgram(source: string): { ok: true; missions: Mission[] } | { ok: false; error: string } {
+  try {
+    return { ok: true, missions: parseProgram(source) };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export const keyName = ({ key, doubleTap }: Pick<Mission, 'key' | 'doubleTap'>) => `key${key}${doubleTap ? 'Double' : ''}`;
 export const missionName = (mission: Mission) => mission.name ?? keyName(mission);
 export function printStep(step: Step): string {

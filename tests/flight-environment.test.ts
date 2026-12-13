@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildScenarioConfig } from '../src/flight/config';
-import { frameAt, simulate } from '../src/flight/engine';
+import { frameAt, REST_CM, simulate } from '../src/flight/engine';
 import { CEILING_LIGHTS_ON, inLaunchZone, LIGHTS_OFF, LIGHTS_ON, opticalFlowQuality, requiredLights, type FlightEnvironment } from '../src/flight/environment';
 
 const config = buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] });
@@ -35,8 +35,8 @@ describe('flight conditions', () => {
     const hardError = easy.finalPosition.y - hard.finalPosition.y;
     assert.ok(mediumError > 5 && mediumError < 30);
     assert.ok(hardError > mediumError && hardError < 45);
-    assert.ok(Math.abs(frameAt(medium.frames, 9000).z - 100) < 5);
-    assert.ok(Math.abs(frameAt(hard.frames, 9000).z - 100) < 15);
+    assert.ok(Math.abs(frameAt(medium.frames, 9000).z - (REST_CM + 100)) < 5);
+    assert.ok(Math.abs(frameAt(hard.frames, 9000).z - (REST_CM + 100)) < 15);
     assert.equal(medium.finalPosition.z, 7.02);
   });
 
@@ -161,8 +161,18 @@ describe('flight conditions', () => {
     const program = code.replace('sh(100); fw(200);', 'sh(80); delay(2000);');
     for (const difficulty of ['easy', 'medium', 'hard'] as const) {
       const result = simulate(program, onPad, 99, 1, env(difficulty, LIGHTS_ON));
-      assert.ok(Math.max(...result.frames.map(frame => frame.z)) < 90, difficulty);
+      assert.ok(Math.max(...result.frames.map(frame => frame.z)) < REST_CM + 90, difficulty);
     }
+  });
+
+  test('setHeight values are measured above the takeoff platform and autoLand still reaches its surface', () => {
+    const program = `void setup(){drone.onKey1(key1);}
+      void key1(){drone.calibration();drone.wait(3000);drone.takeOff();drone.wait(3000);drone.setHeight(80);drone.wait(200);drone.wait(3000);drone.posHold(2);drone.wait(2000);drone.setHeight(30);drone.wait(200);drone.posHold(2);drone.wait(5000);drone.autoLand();}`;
+    const result = simulate(program, config, 12, 1, env('easy'));
+    assert.equal(result.events.some(event => event.kind === 'error'), false);
+    assert.ok(result.frames.some(frame => Math.abs(frame.z - (REST_CM + 80)) < 0.2));
+    assert.ok(result.frames.some(frame => Math.abs(frame.z - (REST_CM + 30)) < 0.2));
+    assert.ok(Math.abs(result.finalPosition.z - REST_CM) < 0.02);
   });
 
   test('a fitted light shade helps optical flow, and hard mode cannot switch the lamps off', () => {

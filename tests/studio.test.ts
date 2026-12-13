@@ -2,13 +2,43 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildFirmware, exportArduino, firmwareSketch } from '../src/studio/build';
 import { defaultConfig, setupDefaults } from '../src/studio/catalog';
-import { parseProgram, printProgram } from '../src/studio/program';
+import { inspectProgram, parseProgram, printProgram } from '../src/studio/program';
 import { flashNano, readHex, readNano } from '../src/studio/serial';
 import { firmwareFiles, openFirmware, sealFirmware, type FirmwareFiles } from '../src/studio/firmware-bundle';
 import { unzipSync } from 'fflate';
 import { simulateStudio } from '../src/studio/simulation';
+import { simulatorSource } from '../src/studio/simulator-adapter';
+import { parse as parseFlight } from '../src/flight/parser';
 
 describe('Studio program', () => {
+  test('keeps unsupported C++ authoritative and reports why Blocks cannot represent it', () => {
+    const source = '#include "DroneEasy.hpp"\nvoid setup() { drone.beginDefault(); }\nvoid key1() { for (int i = 0; i < 6000; i++) { drone.ledColor(PORT5, i, 0, 0); delay(10); } }\nvoid loop() { drone.onKey1(key1); }';
+    const result = inspectProgram(source);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /บรรทัด/);
+    assert.equal(source.includes('for (int i = 0; i < 6000; i++)'), true);
+  });
+
+  test('parses the actual starter sketch as a block round trip', () => {
+    const source = `#include "DroneEasy.hpp"
+void setup() { drone.beginDefault(); drone.ledBrightness(24); }
+void key1() { drone.calibrateAndDelay(3000); drone.takeOff(); drone.setHeight(80); if (drone.heightCm() > 100) { drone.posHold(); } else { drone.setHeight(30); } }
+void key1Double() { drone.ledColor(PORT5, 255, 0, 0); }
+void loop() { drone.onKeyTap(Arduino::KEY_1, key1, key1Double); drone.poll(); }`;
+    const missions = parseProgram(source);
+    assert.deepEqual(parseProgram(printProgram(missions)), missions);
+  });
+
+  test('Studio simulator distinguishes single and double remote taps', () => {
+    const missions = parseProgram(`void key1() { drone.beep(1); }
+      void key1Double() { drone.beep(2); }
+      void loop() { drone.onKeyTap(Arduino::KEY_1, key1, key1Double); }`);
+    const simulator = simulatorSource(missions);
+    assert.match(simulator, /onKeyTap\(Arduino::KEY_1, studioKey1, studioKey1Double\)/);
+    assert.equal(parseFlight(simulator, 'any', 1, 'single').calls.find(call => call.name === 'beep')?.args[0], 1);
+    assert.equal(parseFlight(simulator, 'any', 1, 'double').calls.find(call => call.name === 'beep')?.args[0], 2);
+  });
+
   test('round-trips the same commands across C++ and blocks and binds both tap types', () => {
     const missions = parseProgram(`// A flight
       void key2() { drone.takeOff(); drone.wait(1500); drone.moveTimeDir(1, 50, 15.83f); drone.autoLand(); }

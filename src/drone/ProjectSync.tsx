@@ -27,12 +27,16 @@ export function ProjectSync({
   studio,
   projectId,
   onLoadStudio,
+  autoSyncByDefault = false,
+  autoSyncStorageKey = 'drone-studio:auto-cloud',
 }: {
   blueprint: DroneBlueprint;
   onLoad: (value: DroneBlueprint) => void;
   studio?: StudioProject;
   projectId?: string;
   onLoadStudio?: (project: StudioProject) => void;
+  autoSyncByDefault?: boolean;
+  autoSyncStorageKey?: string;
 }) {
   const id = projectId ?? blueprint.id;
   const [projects, setProjects] = useState<Saved[]>([]);
@@ -58,9 +62,10 @@ export function ProjectSync({
   }, []);
   useEffect(() => {
     void refresh().catch(() => setStatus('อ่านที่เก็บโปรเจกต์ในเครื่องไม่ได้'));
-    setAutomatic(localStorage.getItem('drone-studio:auto-cloud') === '1');
+    const savedAutoSync = localStorage.getItem(autoSyncStorageKey);
+    setAutomatic(savedAutoSync === null ? autoSyncByDefault : savedAutoSync === '1');
     return () => abortLink.current?.abort();
-  }, [refresh]);
+  }, [refresh, autoSyncByDefault, autoSyncStorageKey]);
   const local = useCallback(
     async (dirty = true) => {
       const current = latest.current;
@@ -280,7 +285,7 @@ export function ProjectSync({
           onChange={(e) => {
             setAutomatic(e.target.checked);
             localStorage.setItem(
-              'drone-studio:auto-cloud',
+              autoSyncStorageKey,
               e.target.checked ? '1' : '0',
             );
           }}

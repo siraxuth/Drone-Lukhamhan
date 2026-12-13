@@ -52,6 +52,8 @@ type Props = {
   dartInventory?: { front: number; back: number };
   /** เปลี่ยนค่าทุกครั้งที่เกิด poshold → เล่นเอฟเฟกต์วงล็อกตำแหน่ง */
   holdKey?: number;
+  /** ปุ่มภารกิจล่าสุดที่รัน ใช้แสดงไฟสถานะด้านใต้ลำ */
+  statusKey?: number | null;
   /** บอลที่บรรจุอยู่บนตัวโดรน (ชุดซ้าย/ขวา) */
   loaded?: Payload;
   gatePositions?: GatePositions;
@@ -565,7 +567,8 @@ export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.M
         const material = source.clone();
         const standard = material as THREE.MeshStandardMaterial;
         if (standard.color) {
-          if (material.name === 'Black' || material.name === 'White battery wrap') standard.color.set('#111317');
+          if (material.name === 'Black') standard.color.set('#111317');
+          else if (material.name === 'White battery wrap') standard.color.set('#c62835');
           else if (material.name === 'White motor index') standard.color.set('#262a30');
           else standard.color.set('#1b1e23');
         }
@@ -657,7 +660,7 @@ function groundY(x: number, y: number, platforms: boolean) {
   return 0.016;
 }
 
-function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, placement, poseRef, platforms, loaded, gatePositions, dartInventory, dartRack, needle }: { drone: DroneState; onDrone: Props['onDrone']; onRotate?: (yaw: number) => void; setDragging: (v: boolean) => void; low: boolean; live: boolean; readOnly: boolean; placement?: boolean; poseRef?: React.RefObject<LivePose>; platforms: boolean; loaded: Payload; gatePositions: GatePositions; dartInventory: { front: number; back: number }; dartRack: boolean; needle: boolean }) {
+function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, placement, poseRef, platforms, loaded, gatePositions, dartInventory, dartRack, needle, statusKey }: { drone: DroneState; onDrone: Props['onDrone']; onRotate?: (yaw: number) => void; setDragging: (v: boolean) => void; low: boolean; live: boolean; readOnly: boolean; placement?: boolean; poseRef?: React.RefObject<LivePose>; platforms: boolean; loaded: Payload; gatePositions: GatePositions; dartInventory: { front: number; back: number }; dartRack: boolean; needle: boolean; statusKey?: number | null }) {
   const dragging = useRef(false);
   const rotating = useRef(false);
   const lim = placement ? 5.8 : FIELD.size / 2 - 0.15;
@@ -669,6 +672,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
   const plumb = useRef<THREE.Mesh>(null);
   const propNodes = useRef<THREE.Object3D[]>([]);
   const customDrone=useContext(DroneRuntimeContext).blueprint;
+  const statusColor = statusKey == null ? '#536273' : `hsl(${((statusKey - 1) * 137.508) % 360} 88% 58%)`;
   const spinAngle = useRef(0);
   const { invalidate } = useThree();
 
@@ -747,6 +751,15 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <pointLight position={[0, 0.5, 0.2]} intensity={2.2} distance={3} color="#cfe0ff" />
         <group ref={tiltGroup}>
           <DroneModel low={low} propsRef={propNodes} />
+          <group position={[0, -0.046, 0]}>
+            {Array.from({ length: 20 }, (_, index) => {
+              const angle = (index / 20) * Math.PI * 2;
+              return <mesh key={index} position={[Math.cos(angle) * 0.058, 0, Math.sin(angle) * 0.058]}>
+                <sphereGeometry args={[0.0032, 7, 6]} />
+                <meshStandardMaterial color={statusKey === index + 1 ? statusColor : statusKey == null ? '#536273' : '#334155'} emissive={statusKey === index + 1 ? statusColor : statusKey == null ? '#536273' : '#1e293b'} emissiveIntensity={statusKey === index + 1 ? 2.2 : statusKey == null ? 0.08 : 0.12} toneMapped={false} />
+              </mesh>;
+            })}
+          </group>
           {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
           {!customDrone && dartRack && <DroneDartRack inventory={dartInventory} />}
           {!customDrone && needle && <DroneNeedle />}
@@ -1129,7 +1142,7 @@ function CameraRig({ view, topH, drone, dragging, live, poseRef, highlight, plac
   );
 }
 
-export default function Field3D({ event, drone, onDrone, view, shot, low, live = false, readOnly = false, poseRef, capturePhone, playheadRef, marks = NO_MARKS, highlight = null, dartInventory = { front: 2, back: 2 }, holdKey = 0, loaded = { L: 0, R: 0 }, gatePositions = {}, scene, measurements = [], showDimensions = false, dimensionFrom = 'start', dimensionTo, lights, ceilingLights, walkPoseRef, walkInputRef, walkControlsEnabled = true, onWalk, placement, dropPreview, carryingDrone = false, rescuePose = null }: Props) {
+export default function Field3D({ event, drone, onDrone, view, shot, low, live = false, readOnly = false, poseRef, capturePhone, playheadRef, marks = NO_MARKS, highlight = null, dartInventory = { front: 2, back: 2 }, holdKey = 0, statusKey = null, loaded = { L: 0, R: 0 }, gatePositions = {}, scene, measurements = [], showDimensions = false, dimensionFrom = 'start', dimensionTo, lights, ceilingLights, walkPoseRef, walkInputRef, walkControlsEnabled = true, onWalk, placement, dropPreview, carryingDrone = false, rescuePose = null }: Props) {
   const [dragging, setDragging] = useState(false);
   // โจทย์ฝึกบนกริด/พื้นว่าง: วาดวัตถุจาก scene แทนของตามกติกา และให้โดรนมีเข็ม/ลูกดอกตามวัตถุที่วางไว้
   const custom = !!scene && scene.pattern !== 'standard';
@@ -1169,7 +1182,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}
       <PhysicalParticles/>
-      {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} loaded={loaded} gatePositions={gatePositions} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} />}
+      {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} loaded={loaded} gatePositions={gatePositions} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} statusKey={statusKey} />}
       {rescuePose && walkPoseRef && <RescueDrone low={low} start={rescuePose} walker={walkPoseRef} view={view} loaded={loaded} gatePositions={gatePositions} />}
       {dropPreview && <mesh position={[dropPreview.x, dropPreview.height + 0.008, -dropPreview.y]} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[0.15, 0.18, 32]} />

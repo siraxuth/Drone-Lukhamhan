@@ -202,6 +202,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [manualActive, setManualActive] = useState(true);
   const [activeKey, setActiveKey] = useState<number | null>(null);
   const activeKeyRef = useRef<number | null>(null);
+  const pendingKeyTap = useRef<{ key: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  useEffect(() => () => { if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer); }, []);
   const commandFocusRef = useRef<{ key: number; line: number } | null>(null);
 
   const poseRef = useRef<LivePose>({ ...IDLE });
@@ -712,7 +714,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     c.raf = requestAnimationFrame(tick);
   }, [fire, onCommandProgress, onFinish, rescued, emergencyRequested, emergencyLanded, fullHeightField, difficulty, flightSeed, cfg, recompute, groundAltitudeAt]);
 
-  const play = useCallback(async (key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false) => {
+  const play = useCallback(async (key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false, selectedTap: 'single' | 'double' = 'single') => {
     if(preparingPhysics||physicsPending.current)return;
     const generation=++physicsGeneration.current;
     radioRun.current = flyRadio;
@@ -747,7 +749,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const launchPose = fresh ? undefined : replayActions ? flightLaunch.current : launch ?? undefined;
     flightLaunch.current = launchPose;
     const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: fresh ? TIME_LIMIT_MS : TIME_LIMIT_MS - timeCarry, completed: completedRef.current };
-    let r = simulate(code, runConfig, seedRef.current, key, flightEnvironment);
+    let r = simulate(code, runConfig, seedRef.current, key, flightEnvironment, selectedTap);
     livePhysics.current?.dispose();livePhysics.current=null;livePhysicsTerminal.current=false;
     if(cfg.blueprint?.profile==='physical'){
       setPreparingPhysics(true);
@@ -755,7 +757,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       catch(error){setRescueStatus(`จำลองลำที่แต่งไม่สำเร็จ: ${String(error)}`);setPreparingPhysics(false);return;}
       finally{setPreparingPhysics(false);}
     }
-    const planned = flyRadio ? null : simulate(code, runConfig, 0, key, { difficulty: 'easy', lights: LIGHTS_OFF, ceilingLights, launch: launchPose, timeLimitMs: flightEnvironment.timeLimitMs });
+    const planned = flyRadio ? null : simulate(code, runConfig, 0, key, { difficulty: 'easy', lights: LIGHTS_OFF, ceilingLights, launch: launchPose, timeLimitMs: flightEnvironment.timeLimitMs }, selectedTap);
     setFlightSeed(seedRef.current);
     resultRef.current = r;
     finishedResultRef.current = null;
@@ -884,7 +886,29 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (timeCarry >= TIME_LIMIT_MS) { setRescueStatus('หมดเวลาภารกิจ · เริ่มเที่ยวบินใหม่'); return; }
     if (resultRef.current && !done) { setRescueStatus(`KEY ${activeKey} ยังรันอยู่ · เข้าใกล้โดรนแล้วกด G เพื่อจับพลิกและวางใหม่`); return; }
     if (remoteManual || radioMode) { setRescueStatus(`กด ${e01Manual === null ? 'K1' : 'ปุ่มโหมดบนรีโมต'} กลับโหมดเขียนโค้ดก่อน`); return; }
-    play(key);
+    const binding = keyBindings.find(item => item.key === key);
+    if (!binding?.doubleFunctionName) { void play(key); return; }
+    const pending = pendingKeyTap.current;
+    if (pending && pending.key === key) {
+      clearTimeout(pending.timer);
+      pendingKeyTap.current = null;
+      setRescueStatus(`KEY ${key} · กดสองครั้ง`);
+      void play(key, undefined, false, false, 'double');
+      return;
+    }
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingKeyTap.current = null;
+      void play(pending.key, undefined, false, false, 'single');
+    }
+    setActiveKey(key);
+    setRescueStatus(`KEY ${key} · กดอีกครั้งภายใน 450 ms เพื่อรันฟังก์ชันกดสองครั้ง`);
+    const timer = setTimeout(() => {
+      if (pendingKeyTap.current?.key !== key) return;
+      pendingKeyTap.current = null;
+      void play(key, undefined, false, false, 'single');
+    }, 450);
+    pendingKeyTap.current = { key, timer };
   };
 
   const randomizeConditions = () => {
@@ -1263,7 +1287,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(64svh,36rem)] min-h-[22rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
-          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField && !studioMode ? walkPoseRef : undefined} walkInputRef={fullHeightField && !studioMode ? walkInputRef : undefined} walkControlsEnabled={!studioMode && (!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField && !studioMode ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={studioMode ? null : dropPreview} carryingDrone={(!dedicatedRemote || view === 'walk') && fullHeightField && !launch && !placing && !started} rescuePose={rescued ? rescuePose : null} />
+          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField && !studioMode ? walkPoseRef : undefined} walkInputRef={fullHeightField && !studioMode ? walkInputRef : undefined} walkControlsEnabled={!studioMode && (!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField && !studioMode ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={studioMode ? null : dropPreview} carryingDrone={(!dedicatedRemote || view === 'walk') && fullHeightField && !launch && !placing && !started} rescuePose={rescued ? rescuePose : null} />
         ) : (
           <FieldPlan2D event={event} drone={pose2d} interactive={false} className="size-full p-2" scene={spec2d} measurements={measurements} />
         )}

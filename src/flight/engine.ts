@@ -45,7 +45,7 @@ const HOLD_MS = 1200; // poshold: หยุดนิ่ง ล็อกตำแ
 const ACC_MS = 220; // ออกตัว: เร่งจากนิ่งเป็นความเร็วเดินทางภายใน ~0.2 วินาที (เอียงหัวกระชาก)
 const BRAKE_MS = 350; // เบรก: ใน fw/bw/ml/mr มี poshold ท้ายคำสั่ง โดรนลดความเร็วแล้วไหลต่อเล็กน้อย (~10 ซม. ที่ความเร็วปกติ)
 export const PAD_TOP_CM = 20; // แท่น Takeoff / แท่นวงกลมสูง 20 ซม.
-/** z ในเอนจิน = ความสูงของ "กึ่งกลางโดรน" จากพื้นสนาม (ค่าเดียวกับที่ sh() สั่ง) · ขาโดรนต่ำกว่ากึ่งกลาง 7 ซม. จึงจอดบนแท่นที่ z = 27 */
+/** z เป็นความสูงกึ่งกลางโดรนจากพื้นสนาม; คำสั่ง setHeight เป็นระยะเหนือผิวใต้โดรน (บนแท่นเขียวเริ่มที่ 0 ซม.) */
 export const LEG_CM = 7.02;
 export const REST_CM = PAD_TOP_CM + LEG_CM;
 
@@ -256,7 +256,7 @@ function radioCalls(actions: FlightAction[], timeLimit: number, horizon: number)
     return calls;
 }
 
-export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?: number, environment?: FlightEnvironment): Result {
+export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?: number, environment?: FlightEnvironment, selectedTap: "single" | "double" = "single"): Result {
     const conditions = conditionsFor(seed);
     const difficulty = environment?.difficulty ?? 'medium';
     const timeLimit = Math.min(TIME_LIMIT_MS, Math.max(0, environment?.timeLimitMs ?? TIME_LIMIT_MS));
@@ -280,12 +280,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             else if (action.type === 'power') { powerOff = false; emergency = false; manual = false; }
         }
     };
-    const { calls, errors }: { calls: Call[]; errors: SimEvent[] } = radio ? { calls: radioCalls(actions, timeLimit, environment?.radioUntilMs ?? Infinity), errors: [] } : parse(code, cfg.style ?? "any", selectedKey);
+    const { calls, errors }: { calls: Call[]; errors: SimEvent[] } = radio ? { calls: radioCalls(actions, timeLimit, environment?.radioUntilMs ?? Infinity), errors: [] } : parse(code, cfg.style ?? "any", selectedKey, selectedTap);
     const events: SimEvent[] = [...errors];
     const commandTimeline: Result["commandTimeline"] = [];
     const padC = cfg.padAt === undefined ? cfg.start : cfg.padAt; // null = ไม่มีฐาน
     const hoopCenter = padC ?? cfg.start;
     const onPadAt = (px: number, py: number) => padC !== null && Math.abs(px - padC.x) <= cfg.pad.half && Math.abs(py - padC.y) <= cfg.pad.half;
+    const floorAt = (px: number, py: number) => (onPadAt(px, py) || cfg.platforms.some(platform => Math.hypot(platform.x - px, platform.y - py) <= platform.r) ? PAD_TOP_CM : 0) + LEG_CM;
     let x = environment?.launch?.x ?? cfg.start.x,
         y = environment?.launch?.y ?? cfg.start.y,
         z = onPadAt(environment?.launch?.x ?? cfg.start.x, environment?.launch?.y ?? cfg.start.y)
@@ -386,7 +387,6 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         const firstFrame = frames.length - 1;
         const end = Math.min(timeLimit, t + ms, radioCode?.until ?? Infinity);
         const duration = Math.max(1, ms);
-        const floorAt = (px: number, py: number) => (onPadAt(px, py) || cfg.platforms.some(platform => Math.hypot(platform.x - px, platform.y - py) <= platform.r) ? PAD_TOP_CM : 0) + LEG_CM;
         while (t < end - 0.001) {
             const dt = Math.min(20, end - t);
             consumeActions(t);
@@ -771,7 +771,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     // ถ้าโค้ดตั้งความสูงไว้ต่ำกว่าระดับ takeOff ปกติ ให้ยกไปแค่นั้นเลย ไม่ขึ้นเกินแล้วค่อยลง
                     const first = radio ? undefined : calls.slice(ci).find(q => /^(sh|setheight|fw|bw|ml|mr|autoland)$/.test(canon(q.name)));
                     const asked = first && /^(sh|setheight)$/.test(canon(first.name)) ? first.args[0] : undefined;
-                    const takeoffHeight = typeof asked === 'number' ? Math.round(Math.min(cap, Math.max(10, asked * heightScale - z))) : cap;
+                    const takeoffHeight = typeof asked === 'number' ? Math.round(Math.min(cap, Math.max(10, asked * heightScale))) : cap;
                     const climbTime = 1000 / (cfg.motionModel?.climbSpeedCmPerSec ?? (1000 / MS_PER_CM_CLIMB));
                     ev({ kind: "takeoff", line: c.line, text: `ใบพัดหมุนเต็มที่หลังรอ ${Math.round(waited)} ms · ยกตัวขึ้น (ลอยสูงจากแท่น ${takeoffHeight} ซม.)`, at: { x, y, z } });
                     travel(0, 0, takeoffHeight, 0, takeoffHeight * climbTime * 2, c.line, { exact: true });
@@ -841,7 +841,8 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             case "sh":
             case "setheight": {
                 if (!needFly(`${c.name}()`)) break;
-                const target = Math.max(15, Math.min(250, a === undefined ? z : a * heightScale));
+                const heightAboveSurface = Math.max(15, Math.min(250, a === undefined ? z - floorAt(x, y) : a * heightScale));
+                const target = floorAt(x, y) + heightAboveSurface;
                 if (inHoopBox() && !leftHoop && target > cfg.hoop.zMax)
                     ev({
                         kind: "warn",
@@ -974,9 +975,10 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     break;
                 }
                 if (!travel(0, 0, 0, 0, cfg.autoLandHoldMs ?? 0, c.line)) break;
-                if (cfg.landApproachCm && z > cfg.landApproachCm) {
+                const approachHeight = floorAt(x, y) + (cfg.landApproachCm ?? 0);
+                if (cfg.landApproachCm && z > approachHeight) {
                     const descendMs = cfg.landDescendMs ?? 0;
-                    if (!travel(0, 0, cfg.landApproachCm - z, 0, descendMs, c.line)) break;
+                    if (!travel(0, 0, approachHeight - z, 0, descendMs, c.line)) break;
                     if (!travel(0, 0, 0, 0, cfg.autoLandHoldMs ?? 0, c.line)) break;
                 }
                 let onRealPad = onPadAt(x, y);

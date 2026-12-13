@@ -21,6 +21,8 @@ test('wrong orders are reported', () => {
   assert.match(check('drone.calibrateAndDelay(3000);\ndrone.takeOff();\ndrone.wait(2200);\ndrone.sh(100);')[0], /2200 ms/);
   assert.match(check(`${ready}drone.setHeight(100);\ndrone.fw(50);`)[0], /wait/);
   assert.match(check(`${ready}drone.autoLand();\ndrone.fw(50);`)[0], /ต้องอยู่หลัง/);
+  assert.match(check(`${ready}drone.setHeight(30);\ndrone.wait(200);\ndrone.posHold(2);`)[0], /อาจแทนเป้าความสูง/);
+  assert.deepEqual(check(`${ready}drone.setHeight(30);\ndrone.wait(1500);\ndrone.posHold(2);`), []);
 });
 
 test('functions, branches and loops are followed', () => {
