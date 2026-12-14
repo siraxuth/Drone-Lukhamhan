@@ -596,6 +596,11 @@ html[data-model-seen] .model-loader { display: none; }
 .notch-fillet-r { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(1.25rem - 1px), var(--line) calc(1.25rem - 1px), var(--line) 1.25rem, var(--canvas) 1.25rem); }
 
 /* Studio + simulator become single-purpose, touch-first workspaces on phones. */
+[data-studio-file-tabs] [role="tab"][aria-selected="true"] {
+	background: var(--canvas);
+	box-shadow: inset 0 -2px var(--primary);
+	color: var(--foreground);
+}
 @media (min-width: 768px) and (max-width: 1023px) {
 	[data-studio-workspace][data-split="true"] { grid-template-rows: minmax(0, var(--studio-code-pane, 64%)) .5rem minmax(0, 1fr); }
 }

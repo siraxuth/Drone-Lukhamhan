@@ -1111,16 +1111,24 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const canCompile = ready && !sourceLoading && !busy && !configError && !!source.trim();
   const canUpload = ready && !sourceLoading && usbSupported && !!selectedPort && !invalid && !programEmpty && !busy && !liveServoSession;
 
+  const revealFileTab = useCallback((tab: HTMLButtonElement | null) => {
+    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, []);
+
   const renderCodeWorkspace = () => <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div role="tablist" aria-label="ไฟล์ใน Code" className="flex min-h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface-2 p-2">
-      {studioFiles.map(file => <Button key={file} role="tab" aria-selected={studioCodeFile === file} className="shrink-0" size="sm" variant={studioCodeFile === file ? 'default' : 'ghost'} onClick={() => setStudioCodeFile(file)}>
-        {file === 'Main.ino' ? <FileCode2 aria-hidden /> : <CodeXml aria-hidden />}{file}
-      </Button>)}
-      {sourceLoading && <span role="status" className="px-2 text-xs text-muted-foreground">กำลังโหลดไฟล์ C++…</span>}
-      <Button type="button" size="sm" variant="outline" className="order-first shrink-0" disabled={!firmwareSource || sourceLoading || !!busy} onClick={openNewFile}><Plus aria-hidden /> เพิ่มไฟล์</Button>
-      <Button type="button" size="sm" variant="outline" className="ml-auto shrink-0" title="ค้นหาในไฟล์ Ctrl+F · ทุกไฟล์ Ctrl+Shift+F" onClick={() => openSearch('file')}>ค้นหา</Button>
-      {sourceError && <span role="status" className="px-2 text-xs text-destructive">ไฟล์ C++ โหลดไม่ได้: {sourceError}</span>}
+    <div className="flex min-h-9 shrink-0 items-center border-b border-line bg-surface pr-2">
+      <div data-studio-file-tabs role="tablist" aria-label="ไฟล์โค้ด" className="flex min-w-0 self-stretch overflow-x-auto [scrollbar-width:thin]">
+        {studioFiles.map(file => <Button key={file} ref={studioCodeFile === file ? revealFileTab : undefined} role="tab" aria-selected={studioCodeFile === file} className="h-auto min-h-9 shrink-0 rounded-none border-r border-line px-2.5" size="sm" variant="ghost" onClick={() => setStudioCodeFile(file)}>
+          {file === 'Main.ino' ? <FileCode2 aria-hidden /> : <CodeXml aria-hidden />}{file}
+        </Button>)}
+      </div>
+      <Button type="button" size="icon-lg" variant="ghost" className="mx-1 text-muted-foreground hover:bg-accent max-md:size-11"
+        aria-label="เพิ่มไฟล์โค้ด" title="เพิ่มไฟล์โค้ด"
+        disabled={!firmwareSource || sourceLoading || !!busy} onClick={openNewFile}><Plus aria-hidden /></Button>
+      <Button type="button" size="sm" variant="outline" className="ml-auto" title={`ค้นหาในไฟล์ (${desktopSettings.shortcuts.find})`} onClick={() => openSearch('file')}>ค้นหา</Button>
     </div>
+    {sourceLoading && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">กำลังโหลดไฟล์ C++…</p>}
+    {sourceError && <p role="status" className="shrink-0 px-2 py-1 text-xs text-destructive">โหลดไฟล์ C++ ไม่สำเร็จ · {sourceError}</p>}
     <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-line bg-canvas p-2 md:hidden" aria-label="เครื่องมือแก้โค้ดบนมือถือ">
       <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={selectAllCode}>เลือกโค้ดทั้งหมด</Button>
       <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={() => void copyAllCode()}><Copy aria-hidden /> คัดลอกโค้ด</Button>
