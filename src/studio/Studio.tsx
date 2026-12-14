@@ -9,6 +9,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { StudioSplitHandle } from './StudioSplitHandle';
+import { WorkspaceCodeEditor } from './WorkspaceCodeEditor';
 import type { EditorTheme } from './editor-themes';
 import { useWorkspaceSettings } from './useWorkspaceSettings';
 import { insertCppStatement } from '@/language/cpp-mutation';
@@ -44,7 +45,6 @@ import { createStudioProject, downloadStudioProject, parseStudioProject, decodeS
 
 const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 text-base text-foreground';
 const panel = 'min-w-0 squircle-panel border border-line bg-surface';
-const DesktopCodeEditor = dynamic(() => import('./DesktopCodeEditor').then(module => module.DesktopCodeEditor), { ssr: false, loading: () => <div className="grid h-full place-items-center font-mono text-xs text-muted-foreground">กำลังเปิดตัวแก้ไข C++…</div> });
 const simScene: SceneSpec = { pattern: 'blank', objects: [], visits: {} };
 const simFlightConfig = { ...buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] }), style: 'any' as const };
 const simEvent = currentSeason.events.find(event => event.id === 'mission')!;
@@ -621,12 +621,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [marks, setMarks] = useState<{ start: number; end: number }[]>([]);
   const [reveal, setReveal] = useState<{ start: number; end: number; nonce: number; focus: boolean } | null>(null);
   const desktopEditorHandle = () => (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
-  const editorValue = () => desktopEditorHandle()?.value() ?? visibleCode;
   const editorCaret = () => desktopEditorHandle()?.caret() ?? 0;
   const focusEditor = () => desktopEditorHandle()?.focus();
   const selectAllCode = () => desktopEditorHandle()?.selectAll();
-  const copyAllCode = async () => {
-    const text = editorValue();
+  const copyCode = async () => {
+    const editor = desktopEditorHandle();
+    const selection = editor?.selection();
+    const code = editor?.value() ?? visibleCode;
+    const hasSelection = !!selection && selection.start !== selection.end;
+    const text = hasSelection ? code.slice(selection.start, selection.end) : code;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -640,9 +643,12 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       temporary.select();
       const copied = document.execCommand('copy');
       temporary.remove();
-      if (!copied) { setNotice('คัดลอกไม่ได้ · แตะ เลือกทั้งหมด แล้วใช้เมนูคัดลอกของอุปกรณ์'); return; }
+      if (!copied) {
+        toast.add({ title: 'คัดลอกไม่สำเร็จ', description: 'ลองเลือกข้อความแล้วใช้เมนูคัดลอกของเครื่อง', type: 'error' });
+        return;
+      }
     }
-    setNotice(`คัดลอกโค้ด ${text.split('\n').length} บรรทัดแล้ว`);
+    toast.add({ title: hasSelection ? 'คัดลอกข้อความที่เลือกแล้ว' : 'คัดลอกทั้งไฟล์แล้ว', type: 'success' });
   };
   const openSearch = useCallback((scope: SearchRequest['scope'] | undefined, replace = false) => {
     const handle = (window as Window & { __droneStudioMonaco?: StudioEditorHandle }).__droneStudioMonaco;
@@ -879,9 +885,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const invalid = Boolean(configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
   const programEmpty = sourceKind === 'cpp' ? !source.trim()
     : !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
-  const studioFiles = ['Main.ino', ...Object.keys(firmwareSource ?? {}).filter(name => name !== 'Main.ino')];
+  const studioFiles = useMemo(() => ['Main.ino', ...Object.keys(firmwareSource ?? {}).filter(name => name !== 'Main.ino')], [firmwareSource]);
   const visibleCode = studioCodeFile === 'Main.ino' ? source : firmwareSource?.[studioCodeFile] ?? '';
-  const projectFiles = useMemo(() => ({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
+  const projectFiles = useMemo<Record<string, string>>(() => ({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
+  const searchFiles = useMemo(() => studioFiles.map(name => ({ name, text: projectFiles[name] ?? '' })), [studioFiles, projectFiles]);
   const indexedFiles = useDeferredValue(projectFiles);
   const symbolIndex = useMemo(() => indexFiles(indexedFiles), [indexedFiles]);
 
@@ -1130,20 +1137,20 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     {sourceLoading && <p role="status" className="shrink-0 px-2 py-1 text-xs text-muted-foreground">กำลังโหลดไฟล์ C++…</p>}
     {sourceError && <p role="status" className="shrink-0 px-2 py-1 text-xs text-destructive">โหลดไฟล์ C++ ไม่สำเร็จ · {sourceError}</p>}
     <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-line bg-canvas p-2 md:hidden" aria-label="เครื่องมือแก้โค้ดบนมือถือ">
-      <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={selectAllCode}>เลือกโค้ดทั้งหมด</Button>
-      <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={() => void copyAllCode()}><Copy aria-hidden /> คัดลอกโค้ด</Button>
-      <span className="self-center text-xs text-muted-foreground">แตะในโค้ดเพื่อวางเคอร์เซอร์ · ปุ่มคัดลอกใช้กับทั้งไฟล์</span>
+      <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={selectAllCode}>เลือกทั้งหมด</Button>
+      <Button type="button" size="lg" variant="outline" className="min-h-12 shrink-0 touch-manipulation" onClick={() => void copyCode()}><Copy aria-hidden /> คัดลอก</Button>
+      <span className="self-center text-xs text-muted-foreground">แตะค้างแล้วลากเพื่อเลือกโค้ด</span>
     </div>
     {studioCodeFile !== 'Main.ino' && firmwareSource && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
       <p className="text-xs text-muted-foreground">แก้ไขและบันทึกอัตโนมัติ · คอมไพล์/อัปโหลดจะใช้ไฟล์นี้</p>
       {firmwareOriginal?.[studioCodeFile] !== undefined && <Button type="button" size="sm" variant="outline" onClick={resetFirmwareFile} disabled={firmwareSource[studioCodeFile] === firmwareOriginal[studioCodeFile]}><RotateCcw aria-hidden /> คืนไฟล์นี้</Button>}
     </div>}
     {search && <CodeSearch request={search} activeFile={studioCodeFile}
-      files={studioFiles.map(name => ({ name, text: name === 'Main.ino' ? source : firmwareSource?.[name] ?? '' }))}
+      files={searchFiles}
       caret={editorCaret} onScope={scope => openSearch(scope)} onReveal={showMatch}
       onReplace={replaceInFiles} onMarks={setMarks} onClose={closeSearch} />}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
-      <DesktopCodeEditor desktop={desktopMode} value={visibleCode}
+      <WorkspaceCodeEditor desktop={desktopMode} value={visibleCode}
         onChange={value => { if (studioCodeFile === 'Main.ino') edit(value); else editFirmwareFile(studioCodeFile, value); }}
         commands={codeSuggestions} projectSymbols={symbolIndex} settings={editorSettings} reveal={reveal} marks={search ? marks : undefined}
         workspace={{

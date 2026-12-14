@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { COMMANDS, KNOWN, canon, type Cmd } from '@/flight/commands';
 
 const LINE = 24; // px ต่อบรรทัด (leading-6)
@@ -92,8 +92,9 @@ type Sugg = { cmd: Cmd; word: string; start: number };
  * ตัวแก้โค้ดของตัวจำลอง: ไฮไลต์สีตามชนิด · ชื่อคำสั่งผิดขีดเส้นแดง · พิมพ์แล้วมี suggestion (↑↓ เลือก, Tab/Enter ใส่, Esc ปิด)
  * ใต้ช่องมีปุ่มแทรกคำสั่งที่ใช้บ่อย ไม่ต้องพิมพ์เอง
  */
-export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe, fontSize, tabSize = 2, autoIndent = true }: { /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp'; fontSize?: number; tabSize?: number; autoIndent?: boolean }) {
-  const ta = useRef<HTMLTextAreaElement>(null);
+export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe, fontSize, tabSize = 2, autoIndent = true }: { inputRef?: RefObject<HTMLTextAreaElement | null>; /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp'; fontSize?: number; tabSize?: number; autoIndent?: boolean }) {
+  const localInput = useRef<HTMLTextAreaElement>(null);
+  const ta = inputRef ?? localInput;
   const pre = useRef<HTMLDivElement>(null);
   const suggestions = useRef<HTMLUListElement>(null);
   const [viewport, setViewport] = useState({ height: 0, start: 0, end: 0 });
@@ -561,13 +562,14 @@ export function CodeEditor({ value, onChange, rows = 14, name, id, autoFocus, la
             onChange={(e) => { onChange(e.target.value); update(e.target.value, e.target.selectionStart); }}
             onKeyDown={onKey}
             onClick={() => setSugg([])}
-            onMouseMove={onCodeHover}
+            onSelect={event => { if (event.currentTarget.selectionStart !== event.currentTarget.selectionEnd) setSugg(current => current.length ? [] : current); }}
+            onPointerMove={event => { if (event.pointerType === 'mouse') onCodeHover(event); }}
             onMouseLeave={() => { setHoverTip(null); setInfo(null); }}
             onCopy={onCopy}
             onPaste={onPaste}
             onBlur={() => setTimeout(() => setSugg([]), 120)}
             onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })}
-            className={`absolute inset-0 size-full resize-none overflow-auto whitespace-pre bg-transparent p-3 font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-transparent caret-foreground outline-none selection:bg-brand-blue/25`}
+            className={`absolute inset-0 size-full resize-none select-text touch-auto overflow-auto whitespace-pre bg-transparent p-3 font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-transparent caret-foreground outline-none selection:bg-brand-blue/25`}
             style={{ fontSize: editorFontSize }}
           />
           {ghost && sugg.length > 0 && cursorVisible && <span aria-hidden data-ghost-suggestion className={`pointer-events-none absolute z-10 whitespace-pre font-mono ${large ? 'text-base' : 'text-sm'} leading-6 text-muted-foreground/55`} style={{ fontSize: editorFontSize, left: 12 + caret.col * characterWidth - scroll.left, top: 12 + caret.line * LINE - scroll.top }}>{ghost}</span>}

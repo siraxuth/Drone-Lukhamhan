@@ -2,12 +2,12 @@
 
 import { isTypingTarget } from '@/lib/typing-target';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { House, Blocks, BookOpen, Braces, ChevronDown, CircleHelp, CodeXml, Gamepad2, Map, Plus, RotateCcw, Save, Settings2, Undo2, Redo2, FolderOpen, Download, Search } from 'lucide-react';
 import '@/studio/tauri-bridge';
 import { DesktopSettingsDialog } from '@/studio/DesktopSettingsDialog';
+import { WorkspaceCodeEditor } from '@/studio/WorkspaceCodeEditor';
 import { packWorkspace, unpackWorkspace, downloadArchive } from '@/drone/archive';
 import { createStudioProject, parseStudioProject } from '@/studio/project-file';
 import { defaultConfig, setupDefaults } from '@/studio/catalog';
@@ -39,7 +39,6 @@ import { generateBlockProgram } from './block-program';
 import { parseBlockProgram, type BlockProgram } from './parser';
 import { readWorkspace, WORKSPACE_STORAGE_KEY, type SimulatorWorkspaceData } from './workspace';
 
-const WorkspaceCodeEditor = dynamic(() => import('@/studio/DesktopCodeEditor').then(module => module.DesktopCodeEditor), { ssr: false, loading: () => <div className="grid h-full place-items-center text-sm text-muted-foreground">กำลังเปิด Monaco Editor…</div> });
 
 const LEVEL_TONE: Record<string, string> = { เริ่มต้น: 'bg-surface-2 text-foreground', กลาง: 'bg-brand-blue/10 text-brand-blue', ยาก: 'bg-emphasis text-emphasis-foreground', 'โหดมาก': 'bg-destructive/10 text-destructive' };
 const LEGACY: Record<string, string> = { mission: 'mission-start', aviation: 'aviation-start', innovation: 'innovation-start' };
@@ -701,7 +700,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         {edited && <Button variant="outline" onClick={resetCode}><RotateCcw className="size-4" /> คืนโค้ดตั้งต้น</Button>}
             </div>
             {editorMode === 'cpp'
-              ? <div data-sim-editor className="grid min-h-0 min-w-0"><WorkspaceCodeEditor key={sc.slug} value={code} onChange={setCode} commands={commands} settings={settings} /></div>
+              ? <div data-sim-editor className="grid min-h-0 min-w-0"><WorkspaceCodeEditor key={sc.slug} desktop={desktop} value={code} onChange={setCode} commands={commands} settings={settings} /></div>
               : blockProgram && blockProgramSlug === sc.slug
                 ? <div className={`grid min-h-0 min-w-0 ${blockSkipped > 0 ? 'grid-rows-[auto_minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)]'}`}>
                     {blockSkipped > 0 && <p role="status" className="border-b border-line bg-emphasis px-3 py-2 text-xs text-emphasis-foreground">นำเข้าเป็นบล็อกแล้ว ข้าม {blockSkipped} ส่วนที่ไม่มีบล็อกรองรับ โค้ด C++ ส่วนนั้นไม่ได้อยู่ในโปรแกรมบล็อก</p>}
@@ -723,7 +722,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           setCode(sketch);
           setTuningOpen(false);
         }} />
-      {!remoteOnly && <Tour id="sim-code-course" steps={CODE_COURSE} forceQuery="lesson" autoOpenImmediately startOnFocus="[data-sim-editor] textarea" trigger="[data-sim-course]" allowTargetInteraction paused={tuningOpen || payloadDialogOpen || settingsOpen} />}
+      {!remoteOnly && <Tour id="sim-code-course" steps={CODE_COURSE} forceQuery="lesson" autoOpenImmediately startOnFocus="[data-sim-editor] .monaco-editor textarea" trigger="[data-sim-course]" allowTargetInteraction paused={tuningOpen || payloadDialogOpen || settingsOpen} />}
       <Dialog open={!!pendingBlockImport} onOpenChange={(open) => { if (!open) setPendingBlockImport(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>

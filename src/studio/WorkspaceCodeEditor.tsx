@@ -1,0 +1,73 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { CodeEditor } from '@/components/CodeEditor';
+import { useTouchControls } from '@/hooks/use-touch-controls';
+import { CodeSearch, type SearchRequest } from './CodeSearch';
+import type { EditorHandle, WorkspaceCodeEditorProps } from './DesktopCodeEditor';
+
+function EditorLoading() {
+  return <div className="grid h-full place-items-center text-sm text-muted-foreground">กำลังเปิดตัวแก้โค้ด…</div>;
+}
+
+const DesktopCodeEditor = dynamic(() => import('./DesktopCodeEditor').then(module => module.DesktopCodeEditor), {
+  ssr: false,
+  loading: EditorLoading,
+});
+
+export function WorkspaceCodeEditor(props: WorkspaceCodeEditorProps) {
+  const touch = useTouchControls();
+  if (touch === null) return <EditorLoading />;
+  if (touch) {
+    return <TouchCodeEditor key={props.workspace?.filename} {...props} />;
+  }
+  return <DesktopCodeEditor {...props} />;
+}
+
+function TouchCodeEditor({ value, onChange, commands, settings, workspace, describe, marks, reveal }: WorkspaceCodeEditorProps) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [search, setSearch] = useState<SearchRequest | null>(null);
+  const [searchMarks, setSearchMarks] = useState<NonNullable<WorkspaceCodeEditorProps['marks']>>([]);
+  const [searchReveal, setSearchReveal] = useState<WorkspaceCodeEditorProps['reveal']>(null);
+  const filename = workspace?.filename ?? 'Main.ino';
+  const searchFiles = useMemo(() => [{ name: filename, text: value }], [filename, value]);
+
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const focus = () => field.focus({ preventScroll: true });
+    const handle: EditorHandle = {
+      value: () => field.value,
+      caret: () => field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd,
+      selection: () => ({ start: field.selectionStart, end: field.selectionEnd }),
+      focus,
+      selectAll: () => { focus(); field.select(); },
+      undo: () => { focus(); document.execCommand('undo'); },
+      redo: () => { focus(); document.execCommand('redo'); },
+      find: () => {
+        const selected = field.value.slice(field.selectionStart, field.selectionEnd);
+        setSearch(previous => ({ scope: 'file', replace: false, seed: selected.includes('\n') ? '' : selected, nonce: (previous?.nonce ?? 0) + 1 }));
+      },
+    };
+    window.__droneStudioMonaco = handle;
+    return () => {
+      if (window.__droneStudioMonaco === handle) delete window.__droneStudioMonaco;
+    };
+  }, []);
+
+  return <div className="flex h-full min-h-0 min-w-0 flex-col">
+    {search && <CodeSearch request={search} files={searchFiles} activeFile={filename}
+      caret={() => input.current?.selectionEnd ?? 0}
+      onScope={scope => setSearch({ ...search, scope, nonce: search.nonce + 1 })}
+      onReveal={(_file, start, end, focus) => setSearchReveal(previous => ({ start, end, focus, nonce: (previous?.nonce ?? 0) + 1 }))}
+      onReplace={changes => { if (filename in changes) onChange(changes[filename]); }} onMarks={setSearchMarks}
+      onClose={() => { setSearch(null); setSearchReveal(null); input.current?.focus({ preventScroll: true }); }} />}
+    <div className="min-h-0 flex-1">
+      <CodeEditor inputRef={input} label="ตัวแก้โค้ด C++" value={value} onChange={onChange}
+        commands={commands} language="cpp" fill large showQuick={false} fontSize={Math.max(16, settings.fontSize)}
+        tabSize={settings.tabSize} autoIndent={settings.autoIndent} describe={describe}
+        marks={search ? searchMarks : marks} reveal={search ? searchReveal : reveal} />
+    </div>
+  </div>;
+}

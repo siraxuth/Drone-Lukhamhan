@@ -51,7 +51,7 @@ declare global {
   interface Window { __droneStudioMonaco?: EditorHandle }
 }
 
-type Props = {
+export type WorkspaceCodeEditorProps = {
   desktop?: boolean;
   workspace?: WorkspaceLanguageProps;
   value: string;
@@ -120,7 +120,7 @@ function matchesBrowserShortcut(event: KeyboardEvent, shortcut: string) {
   return key === event.key.toLowerCase() || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash') || (key === ',' && event.code === 'Comma');
 }
 
-export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace, projectSymbols, desktop = false }: Props) {
+export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace, projectSymbols, desktop = false }: WorkspaceCodeEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorationIds = useRef<string[]>([]);
   const semanticReady=useRef(false);
