@@ -3,11 +3,13 @@
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette } from 'lucide-react';
+import { ArrowLeft, Archive, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Eye, Palette, Terminal, Trash2, ChevronDown } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
+import { StudioSplitHandle } from './StudioSplitHandle';
+import type { EditorTheme } from './editor-themes';
 import { useWorkspaceSettings } from './useWorkspaceSettings';
 import { insertCppStatement } from '@/language/cpp-mutation';
 import './tauri-bridge';
@@ -24,7 +26,7 @@ import type { SceneSpec } from '@/field/SceneObjects';
 import { FirmwarePanel } from './FirmwarePanel';
 import { useBlueprint } from '@/drone/useBlueprint';
 import { ProjectSync } from '@/drone/ProjectSync';
-import { validProjectFilename } from '@/language/files';
+import { validateProjectFiles, validProjectFilename } from '@/language/files';
 import { StudioBlockEditor, type StudioLanguage } from './StudioBlockEditor';
 import { defaultServoTuneSettings, readServoTuneSettings, ServoTuner, type ServoTuneSettings } from './ServoTuner';
 import type { ServoTuningSession } from './serial';
@@ -91,7 +93,8 @@ function matchesShortcut(event: KeyboardEvent, shortcut: string) {
   const wantsAlt = parts.some(part => part === 'Alt' || part === 'Option');
   if ((event.ctrlKey || event.metaKey) !== wantsCtrl || event.shiftKey !== wantsShift || event.altKey !== wantsAlt) return false;
   const actual = event.key.toLowerCase();
-  return key === actual || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash');
+  return key === actual || (!!key && /^[a-z]$/.test(key) && event.code === `Key${key.toUpperCase()}`)
+    || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash');
 }
 
 const editorCommands: Cmd[] = [...[...commands.values()].map(entry => ({
@@ -254,7 +257,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [config, setConfig] = useState<StudioConfig>(defaultConfig);
   // On a small window the simulator would leave the editor only a sliver, so it starts hidden.
   const [simShown, setSimShown] = useState(true);
-  useEffect(() => { if (window.innerWidth < 1280 || window.innerHeight < 760) setSimShown(false); }, []);
+  useEffect(() => { if (window.innerWidth < 1024 || window.innerHeight < 700) setSimShown(false); }, []);
+  const workspaceHost = useRef<HTMLDivElement>(null);
   const [mobileTab, setMobileTab] = useState<'code' | 'blocks' | 'simulator'>('code');
   const [servoTune, setServoTune] = useState<ServoTuneSettings>(defaultServoTuneSettings);
   const [liveServoSession, setLiveServoSession] = useState<ServoTuningSession | null>(null);
@@ -267,6 +271,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [firmwareSource, setFirmwareSource] = useState<Record<string, string> | null>(null);
   const [firmwareOriginal, setFirmwareOriginal] = useState<Record<string, string> | null>(null);
   const [studioCodeFile, setStudioCodeFile] = useState('Main.ino');
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFileName, setNewFileName] = useState('');
+  const [newFileError, setNewFileError] = useState('');
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceError, setSourceError] = useState('');
   const [toolOpen, setToolOpen] = useState(false);
@@ -279,6 +286,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [updateState, setUpdateState] = useState<DesktopUpdateState>({ status: 'idle' });
   const [desktopSettings, setDesktopSettings] = useWorkspaceSettings(desktopMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<'appearance' | 'editor'>('appearance');
+  const [editorThemeDraft, setEditorThemeDraft] = useState<EditorTheme | null>(null);
+  const editorSettings = useMemo(() => {
+    if (!settingsOpen || !editorThemeDraft) return desktopSettings;
+    return {
+      ...desktopSettings, editorTheme: 'studio-theme-preview',
+      editorThemes: [{ ...editorThemeDraft, id: 'studio-theme-preview' }, ...desktopSettings.editorThemes],
+    };
+  }, [desktopSettings, editorThemeDraft, settingsOpen]);
   const [notice, setNotice] = useState('');
   const operationActive = useRef(false);
   const [busy, setBusy] = useState<'' | 'compile' | 'flash'>('');
@@ -292,6 +308,14 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [portIndex, setPortIndex] = useState('');
   const [progress, setProgress] = useState(0);
   const [terminalLogs, setTerminalLogs] = useState<string[]>([]);
+  const [terminalOpen, setTerminalOpen] = useState(true);
+  const [terminalHeight, setTerminalHeight] = useState<number>();
+  const terminalDrag = useRef<{ y: number; height: number } | null>(null);
+  const terminalElement = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const terminal = terminalElement.current;
+    if (terminal) terminal.scrollTop = terminal.scrollHeight;
+  }, [terminalLogs, terminalOpen]);
   const [projectName, setProjectName] = useState(projectTitle);
   const projectFileHandle = useRef<StudioFileHandle | null>(null);
   const lastUpdateToast = useRef('');
@@ -487,7 +511,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const job = JSON.stringify({ firmwareRevision: 'studio-cpp-servo-poll-v2', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) });
   const latestJob = useRef(job);
   latestJob.current = job;
-  const currentHex = artifact?.job === job ? artifact.hex : null;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
   const unsupportedPreview = [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))];
   const flightConfig = useMemo(() => ({ ...simFlightConfig,
@@ -561,14 +584,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }
 
   function editFirmwareFile(name: string, value: string) {
-    if (!firmwareSource || value.length > 256_000) return;
+    if (!firmwareSource || value.length > 256_000) return false;
     const updated = { ...firmwareSource, [name]: value };
     if (Object.values(updated).reduce((total, text) => total + text.length, 0) > 500_000) {
       setNotice('ซอร์สรวมใหญ่เกินไป · ลดขนาดให้ต่ำกว่า 500 KB ก่อนคอมไพล์');
-      return;
+      return false;
     }
     setFirmwareSource(updated);
     try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(updated)); } catch { setNotice('บันทึก source ในเครื่องไม่สำเร็จ · ตรวจพื้นที่จัดเก็บของเบราว์เซอร์'); }
+    return true;
     setArtifact(null);
   }
 
@@ -633,18 +657,32 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     setReveal(previous => ({ start, end, focus, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
   const closeSearch = () => { setSearch(null); setMarks([]); setReveal(null); requestAnimationFrame(focusEditor); };
+  const saveFromShortcut = useEffectEvent(() => { void saveProjectFile(); });
+  const compileFromShortcut = useEffectEvent(() => { void compileOnly(); });
+  const uploadFromShortcut = useEffectEvent(() => { void upload(); });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"]')) return;
+      if (event.isComposing) return;
+      const dialogOpen = Array.from(document.querySelectorAll('[role="dialog"]')).some(dialog => !dialog.closest('[hidden]') && dialog.getClientRects().length);
+      const compile = matchesShortcut(event, desktopSettings.shortcuts.compile ?? 'Ctrl+R');
+      const upload = matchesShortcut(event, desktopSettings.shortcuts.upload ?? 'Ctrl+U');
+      if (compile || upload) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat && !dialogOpen) (compile ? compileFromShortcut : uploadFromShortcut)();
+        return;
+      }
+      if (dialogOpen) return;
       if (matchesShortcut(event, desktopSettings.shortcuts.save)) {
         event.preventDefault();
         event.stopPropagation();
-        void saveProjectFile();
+        if (!event.repeat) saveFromShortcut();
         return;
       }
       if (matchesShortcut(event, desktopSettings.shortcuts.openSettings ?? 'Ctrl+,')) {
         event.preventDefault();
         event.stopPropagation();
+        setSettingsSection('appearance');
         setSettingsOpen(true);
         return;
       }
@@ -660,7 +698,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, openSearch, desktopMode, desktopSettings.shortcuts, saveProjectFile]);
+  }, [mode, openSearch, desktopSettings.shortcuts]);
 
   function updateSteps(steps: Step[]) {
     const missions = parsed.missions.some(item => item.key === mission.key && item.doubleTap === mission.doubleTap)
@@ -750,7 +788,12 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }
 
   async function compileOnly() {
-    if (operationActive.current || busy || !ready || sourceLoading || configError || !source.trim()) return;
+    if (operationActive.current || busy) return;
+    setTerminalOpen(true);
+    if (!ready || sourceLoading || configError || !source.trim()) {
+      setNotice(configError || (!source.trim() ? 'เพิ่มโค้ดก่อนคอมไพล์' : 'รอให้ Studio โหลดโปรเจกต์ก่อนคอมไพล์'));
+      return;
+    }
     operationActive.current = true;
     setBusy('compile');
     const snapshot = job;
@@ -773,9 +816,14 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   async function upload(servoTuningOnly = false): Promise<boolean> {
     if (operationActive.current || busy) return false;
+    setTerminalOpen(true);
     if (liveServoSession) { setNotice('ตัดการเชื่อมต่อจูนเซอร์โวก่อน แล้วจึงอัปโหลดผ่านพอร์ตเดียวกัน'); return false; }
     const serial = serialApi();
     if (!serial || !selectedPort) { setNotice('เลือกพอร์ต USB ของ Arduino Nano ก่อนอัปโหลด'); return false; }
+    if (!servoTuningOnly && (!ready || sourceLoading || invalid || programEmpty)) {
+      setNotice(configError || (programEmpty ? 'เพิ่มโค้ดก่อนอัปโหลด' : 'ตรวจโค้ดและการตั้งค่าก่อนอัปโหลด'));
+      return false;
+    }
     const uploadJob = servoTuningOnly
       ? JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v3', servoTuningOnly: true, config, ...(firmwareSource ? { firmwareSource } : {}) })
       : job;
@@ -831,9 +879,42 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const invalid = Boolean(configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
   const programEmpty = sourceKind === 'cpp' ? !source.trim()
     : !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
-  const studioFiles = ['Main.ino', ...Object.keys(firmwareSource ?? {})];
+  const studioFiles = ['Main.ino', ...Object.keys(firmwareSource ?? {}).filter(name => name !== 'Main.ino')];
   const visibleCode = studioCodeFile === 'Main.ino' ? source : firmwareSource?.[studioCodeFile] ?? '';
-  const symbolIndex = useMemo(() => indexFiles({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
+  const projectFiles = useMemo(() => ({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
+  const indexedFiles = useDeferredValue(projectFiles);
+  const symbolIndex = useMemo(() => indexFiles(indexedFiles), [indexedFiles]);
+
+  function openNewFile() {
+    setNewFileName('');
+    setNewFileError('');
+    setNewFileOpen(true);
+  }
+
+  function createCodeFile() {
+    if (!firmwareSource) { setNewFileError('โหลดไฟล์ของโปรเจกต์ให้เสร็จก่อนเพิ่มไฟล์'); return; }
+    const requested = newFileName.trim();
+    const name = requested.includes('.') ? requested : requested + '.ino';
+    if (!requested || !/^[A-Za-z_][\w-]{0,55}\.(ino|cpp|hpp|h)$/.test(name) || !validProjectFilename(name) ||
+        /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name)) {
+      setNewFileError('ใช้ชื่อภาษาอังกฤษ ตัวเลข _ หรือ - และลงท้าย .ino, .cpp, .hpp หรือ .h');
+      return;
+    }
+    if ([...studioFiles, 'Studio.ino', 'StudioSketchDefaults.cpp', 'StudioAutoDeclarations.hpp'].some(file => file.toLowerCase() === name.toLowerCase())) {
+      setNewFileError('มีไฟล์ชื่อนี้ในโปรเจกต์แล้ว');
+      return;
+    }
+    const content = /\.h(?:pp)?$/.test(name) ? '#pragma once\n\n' : name.endsWith('.cpp') ? '#include "DroneEasy.hpp"\n\n' : '';
+    const next = { ...firmwareSource, [name]: content };
+    try { validateProjectFiles({ ...next, 'Main.ino': source }); }
+    catch (error) { setNewFileError((error as Error).message); return; }
+    if (!editFirmwareFile(name, content)) { setNewFileError('เพิ่มไฟล์ไม่ได้ · โปรเจกต์มีซอร์สเกินพื้นที่ที่รองรับ'); return; }
+    setStudioCodeFile(name);
+    setMode('cpp');
+    setMobileTab('code');
+    setNewFileOpen(false);
+    requestAnimationFrame(focusEditor);
+  }
   const codeSuggestions = useMemo(() => {
     if (!firmwareSource) return allEditorCommands;
     const declarations: Cmd[] = [];
@@ -1025,10 +1106,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     return stop;
   }, [ready, busy, liveServoSession]);
 
-  const renderTerminal = () => <>
-    {terminalLogs.length > 0 && <pre role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" aria-busy={!!busy} className="max-h-64 overflow-auto squircle-xl border border-line bg-surface-2 p-3 font-mono text-xs leading-5 text-foreground">{terminalLogs.join('\n')}</pre>}
-    {notice && <p role="status" className="border-t border-line pt-2 text-sm">{notice}</p>}
-  </>;
+  const terminalText = terminalLogs.join('\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const resizeTerminal = (height: number) => setTerminalHeight(Math.min(300, Math.max(42, Math.round(height))));
+  const canCompile = ready && !sourceLoading && !busy && !configError && !!source.trim();
+  const canUpload = ready && !sourceLoading && usbSupported && !!selectedPort && !invalid && !programEmpty && !busy && !liveServoSession;
 
   const renderCodeWorkspace = () => <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div role="tablist" aria-label="ไฟล์ใน Code" className="flex min-h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-surface-2 p-2">
@@ -1036,6 +1117,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         {file === 'Main.ino' ? <FileCode2 aria-hidden /> : <CodeXml aria-hidden />}{file}
       </Button>)}
       {sourceLoading && <span role="status" className="px-2 text-xs text-muted-foreground">กำลังโหลดไฟล์ C++…</span>}
+      <Button type="button" size="sm" variant="outline" className="order-first shrink-0" disabled={!firmwareSource || sourceLoading || !!busy} onClick={openNewFile}><Plus aria-hidden /> เพิ่มไฟล์</Button>
       <Button type="button" size="sm" variant="outline" className="ml-auto shrink-0" title="ค้นหาในไฟล์ Ctrl+F · ทุกไฟล์ Ctrl+Shift+F" onClick={() => openSearch('file')}>ค้นหา</Button>
       {sourceError && <span role="status" className="px-2 text-xs text-destructive">ไฟล์ C++ โหลดไม่ได้: {sourceError}</span>}
     </div>
@@ -1046,7 +1128,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     </div>
     {studioCodeFile !== 'Main.ino' && firmwareSource && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
       <p className="text-xs text-muted-foreground">แก้ไขและบันทึกอัตโนมัติ · คอมไพล์/อัปโหลดจะใช้ไฟล์นี้</p>
-      <Button type="button" size="sm" variant="outline" onClick={resetFirmwareFile} disabled={firmwareSource[studioCodeFile] === firmwareOriginal?.[studioCodeFile]}><RotateCcw aria-hidden /> คืนไฟล์นี้</Button>
+      {firmwareOriginal?.[studioCodeFile] !== undefined && <Button type="button" size="sm" variant="outline" onClick={resetFirmwareFile} disabled={firmwareSource[studioCodeFile] === firmwareOriginal[studioCodeFile]}><RotateCcw aria-hidden /> คืนไฟล์นี้</Button>}
     </div>}
     {search && <CodeSearch request={search} activeFile={studioCodeFile}
       files={studioFiles.map(name => ({ name, text: name === 'Main.ino' ? source : firmwareSource?.[name] ?? '' }))}
@@ -1054,10 +1136,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       onReplace={replaceInFiles} onMarks={setMarks} onClose={closeSearch} />}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-sim-editor>
       <DesktopCodeEditor desktop={desktopMode} value={visibleCode}
-        onChange={value => studioCodeFile === 'Main.ino' ? edit(value) : editFirmwareFile(studioCodeFile, value)}
-        commands={codeSuggestions} settings={desktopSettings} reveal={reveal} marks={search ? marks : undefined}
+        onChange={value => { if (studioCodeFile === 'Main.ino') edit(value); else editFirmwareFile(studioCodeFile, value); }}
+        commands={codeSuggestions} projectSymbols={symbolIndex} settings={editorSettings} reveal={reveal} marks={search ? marks : undefined}
         workspace={{
-          config, files: { ...firmwareSource, 'Main.ino': source }, filename: studioCodeFile,
+          config, files: projectFiles, filename: studioCodeFile,
           onOpenFile: setStudioCodeFile,
           onFilesChange: files => {
             const { 'Main.ino': main, ...rest } = files;
@@ -1088,6 +1170,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <DropdownMenuContent align="start" className="min-w-56">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>โปรเจกต์ · {studioProjectExtension}</DropdownMenuLabel>
+                <DropdownMenuItem disabled={!firmwareSource || !!busy} onClick={openNewFile}><FilePlus2 aria-hidden /> เพิ่มไฟล์โค้ด…</DropdownMenuItem>
                 <DropdownMenuItem disabled={!!liveServoSession} onClick={chooseProjectFile}><FolderOpen aria-hidden /> เปิดโปรเจกต์…</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void saveProjectFile()}><Save aria-hidden /> บันทึกทับโปรเจกต์ที่เปิดอยู่</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void saveProjectFile(true)}><FilePlus2 aria-hidden /> บันทึกเป็นไฟล์ใหม่…</DropdownMenuItem>
@@ -1127,11 +1210,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         </div>
         <div className="hidden md:block">
           <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-            <CodeXml className="size-4" aria-hidden /> Arduino Nano <span aria-hidden>·</span> {online ? 'ออนไลน์' : 'ออฟไลน์'}
+            <Cloud className="size-4" aria-hidden /> {online ? 'ออนไลน์' : 'ออฟไลน์'}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {desktopMode && <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่าแอป" title="Settings" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /></Button>}
+          <Button size="icon-sm" variant="ghost" aria-label="เปิดการตั้งค่าแอป" title="Settings" onClick={() => { setSettingsSection('appearance'); setSettingsOpen(true); }}><Settings2 aria-hidden /></Button>
           <Button size="sm" className="px-2 sm:px-3" variant={toolOpen && tab === 'commands' ? 'default' : 'outline'} aria-label="คำสั่ง" onClick={() => { setCommandCopy(null); setTab('commands'); setToolOpen(true); }}><Search aria-hidden /><span className="hidden sm:inline">คำสั่ง</span></Button>
           <Button size="sm" className="px-2 sm:px-3" variant={toolOpen && tab === 'config' ? 'default' : 'outline'} aria-label="Config" onClick={() => { setTab('config'); setToolOpen(true); }}><Settings2 aria-hidden /><span className="hidden sm:inline">Config</span></Button>
           {!desktopMode && <DropdownMenu>
@@ -1154,15 +1237,52 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </DropdownMenu>}
         </div>
       </header>
+      <div aria-label="คอมไพล์และอัปโหลด" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-2 py-1.5 sm:px-3">
+        <span className="hidden shrink-0 text-xs font-semibold sm:inline">Arduino Nano</span>
+        <div className="flex min-w-0 flex-1 items-center gap-1 sm:max-w-72">
+          {selectedPort && <span className="size-2 shrink-0 rounded-full bg-emerald-500" title="พบพอร์ตที่เลือก" />}
+          <select id="studio-board-port" aria-label="เลือกพอร์ต Arduino" className="h-9 min-w-0 flex-1 truncate squircle-xl border border-line bg-canvas px-2 text-sm"
+            value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
+            <option value="">{!usbSupported ? 'USB ใช้ไม่ได้' : ports.length ? 'เลือกพอร์ต' : 'ไม่พบพอร์ต'}</option>
+            {ports.map((port, index) => <option key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)}</option>)}
+          </select>
+          <Button type="button" size="icon-sm" variant="outline" onClick={choosePort} disabled={!usbSupported || !!busy} title={usbSupported ? 'เลือก / ค้นหาพอร์ต' : 'ใช้ Chrome, Edge หรือแอปเพื่อเชื่อมต่อ USB'} aria-label="เลือก / ค้นหาพอร์ต"><RefreshCw aria-hidden /></Button>
+        </div>
+        <Button type="button" variant="outline" size="sm" className="min-h-9" disabled={!canCompile} onClick={() => void compileOnly()}>
+          <Check aria-hidden /> {busy === 'compile' ? 'กำลังคอมไพล์…' : 'Compile'} <kbd className="hidden font-mono text-xs text-muted-foreground md:inline">{desktopSettings.shortcuts.compile}</kbd>
+        </Button>
+        <Button type="button" size="sm" className="min-h-9" disabled={!canUpload} onClick={() => void upload()}>
+          <Cable aria-hidden /> {busy === 'flash' ? `Upload ${progress}%` : 'Upload'} <kbd className="hidden font-mono text-xs md:inline">{desktopSettings.shortcuts.upload}</kbd>
+        </Button>
+        <div className="ml-auto flex items-center gap-1">
+          <Button type="button" size="sm" variant={simShown ? 'default' : 'outline'} className="hidden md:inline-flex" aria-pressed={simShown} onClick={() => setSimShown(shown => !shown)}><Gamepad2 aria-hidden /> Simulator</Button>
+          <Button type="button" size="sm" variant="outline" aria-label="ธีมโค้ด" title="ธีมโค้ด" onClick={() => { setSettingsSection('editor'); setSettingsOpen(true); }}><Palette aria-hidden /><span className="hidden sm:inline">Editor Theme</span></Button>
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="รีโมตและเฟิร์มแวร์" title="รีโมต / เฟิร์มแวร์" disabled={!usbSupported || !!busy || !!liveServoSession} onClick={() => setFirmwareOpen(true)}><SlidersHorizontal aria-hidden /></Button>
+        </div>
+      </div>
       {desktopMode && ['available', 'downloading', 'downloaded', 'installing'].includes(updateState.status) && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-emerald-400/25 bg-emerald-500/10 px-4 py-2 text-sm">
         <span className="inline-flex items-center gap-2"><RefreshCw className={`size-4 ${updateState.status === 'downloading' ? 'animate-spin' : ''}`} aria-hidden />{updateState.status === 'available' ? `มี Drone Studio เวอร์ชัน ${updateState.version ?? 'ใหม่'} พร้อมอัปเดต` : updateState.status === 'downloading' ? `กำลังดาวน์โหลดอัปเดต ${updateState.percentage ?? 0}%` : updateState.status === 'downloaded' ? 'ดาวน์โหลดอัปเดตแล้ว พร้อมติดตั้ง' : 'กำลังติดตั้งอัปเดต…'}</span>
         <div className="flex items-center gap-2">{['available', 'downloaded'].includes(updateState.status) && <Button size="sm" onClick={() => void updateDesktopApp()}>{updateState.status === 'available' ? 'อัปเดตตอนนี้' : 'ติดตั้งและเปิดใหม่'}</Button>}{updateState.status === 'available' && <Button size="icon-sm" variant="ghost" aria-label="ซ่อนการแจ้งเตือนอัปเดต" onClick={() => { localStorage.setItem('drone-studio:update-dismissed', updateState.version ?? ''); setUpdateState({ status: 'current', version: updateState.version }); }}><X aria-hidden /></Button>}</div>
       </div>}
       {desktopMode && updateState.status === 'error' && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm"><span>ตรวจอัปเดตไม่ได้ · {updateState.message ?? 'ลองใหม่เมื่อต่ออินเทอร์เน็ต'}</span><Button size="sm" variant="outline" onClick={() => void updateDesktopApp()}>ลองอีกครั้ง</Button></div>}
-      {desktopMode && <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} />}
-      {!simShown && notice && <p role="status" className="shrink-0 border-b border-line bg-surface px-4 py-1.5 text-xs">{notice}</p>}
+      <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings}
+        onEditorThemePreview={setEditorThemeDraft} desktopMode={desktopMode} initialTab={settingsSection} />
+      <Dialog open={newFileOpen} onOpenChange={setNewFileOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>เพิ่มไฟล์โค้ด</DialogTitle><DialogDescription>ไฟล์จะอยู่ในโปรเจกต์นี้และไปด้วยตอนคอมไพล์และส่งออก</DialogDescription></DialogHeader>
+          <form className="grid gap-3" onSubmit={event => { event.preventDefault(); createCodeFile(); }}>
+            <label className="grid gap-1 text-sm">ชื่อไฟล์
+              <input className={input} value={newFileName} maxLength={60} placeholder="ServoControl.ino"
+                onChange={event => { setNewFileName(event.target.value); setNewFileError(''); }} autoFocus required />
+            </label>
+            <p className="text-xs text-muted-foreground">ใช้ .ino สำหรับโค้ดที่เรียกจากสเก็ตช์ได้เลย หรือเพิ่ม .cpp คู่กับ .hpp แล้ว include เฮดเดอร์ที่ประกาศฟังก์ชัน</p>
+            {newFileError && <p role="alert" className="text-sm text-destructive">{newFileError}</p>}
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setNewFileOpen(false)}>ยกเลิก</Button><Button type="submit">สร้างไฟล์</Button></div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      <div data-studio-workspace className={`grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${simShown ? 'grid-rows-[minmax(0,1.45fr)_minmax(15rem,0.75fr)] xl:grid-cols-[minmax(0,1.55fr)_minmax(24rem,0.8fr)] xl:grid-rows-1' : 'grid-rows-1'}`}>
+      <div ref={workspaceHost} data-studio-workspace data-split={simShown} className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
         <Dialog open={toolOpen} onOpenChange={setToolOpen}>
         <DialogContent className="flex h-[min(94dvh,60rem)] w-[min(96vw,76rem)] max-w-none flex-col overflow-hidden p-0 sm:max-w-[76rem]">
         <DialogHeader className="shrink-0 border-b border-line px-5 py-3 pr-14"><DialogTitle className="text-lg">{tab === 'commands' ? 'คลังคำสั่ง' : 'ตั้งค่า Studio'}</DialogTitle>
@@ -1237,7 +1357,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         </DialogContent>
         </Dialog>
 
-        <section data-studio-editor aria-label="พื้นที่เขียนโปรแกรม" className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-line">
+        <section id="studio-editor-pane" data-studio-editor aria-label="พื้นที่เขียนโปรแกรม" className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
             <h2 className="px-1 font-bold">Code</h2>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1245,10 +1365,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 if (source.trim() && source !== starter && !window.confirm('โหลดตัวอย่างแทนโค้ดปัจจุบันหรือไม่?')) return;
                 setStudioCodeFile('Main.ino'); setMode('cpp'); edit(starter);
               }}><BookOpen aria-hidden /> ตัวอย่างโค้ด</Button>
-              <Button type="button" variant="outline" size="sm" disabled={!ready || sourceLoading || !!busy || !!configError || !source.trim()} onClick={() => void compileOnly()}>
-                <Check aria-hidden /> {busy === 'compile' ? 'กำลังคอมไพล์…' : 'คอมไพล์'}
-              </Button>
-              <Button variant="outline" size="sm" aria-pressed={simShown} onClick={() => setSimShown(shown => !shown)}>{simShown ? 'ซ่อนสนาม' : 'แสดงสนาม'}</Button>
               <div className="flex gap-1 squircle-xl bg-surface-2 p-1">
                 <Button variant={mode === 'blocks' ? 'default' : 'ghost'} size="sm" aria-pressed={mode === 'blocks'} onClick={() => {
                   if (parsed.error) { setBlockNotice(true); return; }
@@ -1274,7 +1390,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               edit(nextSource);
             }} /></div>
           )}
-          {!simShown && (terminalLogs.length > 0 || notice) && <div className="grid shrink-0 gap-2 border-t border-line p-3">{renderTerminal()}</div>}
           <div className="grid shrink-0 gap-1 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">
             {sourceKind === 'blocks' && <p>ปุ่ม K13 ยกเลิกโปรแกรม · K14 ตัดมอเตอร์</p>}
             {blockNotice && <p role="status">โค้ดชุดนี้ยังเปิดเป็นบล็อกไม่ได้ แก้และคอมไพล์ต่อในแท็บ Code ได้</p>}
@@ -1282,7 +1397,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </div>
         </section>
 
-        <aside data-studio-simulator className={`min-h-0 min-w-0 flex-col overflow-hidden ${simShown ? 'flex' : 'hidden'}`}>
+        {simShown && <StudioSplitHandle host={workspaceHost} />}
+        {simShown && <aside id="studio-simulator-pane" data-studio-simulator className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
           <section aria-label="จำลองก่อนบิน" className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">สนามจำลอง · Simulator</h2><p className="text-xs text-muted-foreground">{remoteSim ? 'บังคับด้วยรีโมต USB · โหมดโค้ดกดปุ่ม K บนรีโมตเพื่อรันภารกิจ' : 'กดปุ่ม KEY ด้านล่างเพื่อเลือกและรันภารกิจจากโค้ดหรือบล็อก พร้อม Config ล่าสุด'}</p></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>รีโมต USB</Button></div>
@@ -1295,39 +1411,65 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </div>
           </section>
 
-          <section aria-label="โค้ดบนบอร์ดและการอัปโหลด" className="grid shrink-0 gap-2 p-3">
-            <div className="flex items-center justify-between gap-2"><h2 className="font-bold">พอร์ตและอัปโหลด</h2><span className={`text-xs ${selectedPort ? 'text-emerald-600' : 'text-muted-foreground'}`}>{selectedPort ? 'พบพอร์ตที่เลือก' : usbSupported ? 'ยังไม่พบพอร์ต' : 'เบราว์เซอร์ไม่รองรับ USB'}</span></div>
-            <div className="flex min-w-0 flex-wrap gap-2">
-              <select aria-label="เลือกพอร์ต Arduino" className={`${input} min-w-0 flex-1`} value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
-                {!ports.length && <option value="">ไม่พบพอร์ต USB Serial · ttyUSB / ttyACM</option>}
-                {ports.map((port, index) => <option key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)} · {index + 1}</option>)}
-              </select>
-              <Button type="button" variant="outline" onClick={choosePort} disabled={!usbSupported || !!busy}><RefreshCw aria-hidden /> เลือก / ค้นหาพอร์ต</Button>
-            </div>
-            <p className="text-xs text-muted-foreground">เลือกพอร์ตไว้ก่อน แล้วกดครั้งเดียว ระบบคอมไพล์สำหรับ ATmega328P และลอง Bootloader 57600/115200 ให้อัตโนมัติ · ต้องใช้ Chrome หรือ Edge</p>
-            <Button disabled={!ready || !usbSupported || !selectedPort || invalid || programEmpty || !!busy || !!liveServoSession} onClick={() => void upload()}>
-              <Cable aria-hidden /> {busy === 'flash' ? `กำลังคอมไพล์ / อัปโหลด ${progress ? `· ${progress}%` : ''}` : currentHex ? 'อัปโหลด' : 'คอมไพล์และอัปโหลด'}
-            </Button>
-            <Button type="button" variant="outline" disabled={!usbSupported || !!busy || !!liveServoSession} onClick={() => setFirmwareOpen(true)}>รีโมต / เฟิร์มแวร์</Button>
-            <Dialog open={firmwareOpen} onOpenChange={open => { if (!busy) setFirmwareOpen(open); }}>
-              <DialogContent className="max-h-[85dvh] overflow-y-auto">
-                <DialogHeader><DialogTitle>รีโมตและเฟิร์มแวร์</DialogTitle><DialogDescription>รีโมตกับ Nano ใช้ชิป USB เดียวกัน ตรวจว่าเลือกพอร์ตถูกอุปกรณ์</DialogDescription></DialogHeader>
-                <div className="flex min-w-0 flex-wrap gap-2">
-                  <select aria-label="เลือกพอร์ตสำหรับเฟิร์มแวร์" className={`${input} min-w-0 flex-1`} value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
-                    {!ports.length && <option value="">ไม่พบพอร์ต USB Serial</option>}
-                    {ports.map((port, index) => <option key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)} · {index + 1}</option>)}
-                  </select>
-                  <Button type="button" variant="outline" onClick={choosePort} disabled={!!busy}><RefreshCw aria-hidden /> ค้นหาพอร์ต</Button>
-                </div>
-                <FirmwarePanel port={selectedPort} busy={!!busy} onBusy={value => { setProgress(0); setBusy(value ? 'flash' : ''); }} />
-              </DialogContent>
-            </Dialog>
-            {busy === 'flash' && <progress aria-label="ความคืบหน้าการอัปโหลด" value={progress} max={100} className="w-full" />}
-            {renderTerminal()}
-          </section>
           </div>
-        </aside>
+        </aside>}
       </div>
+      <section aria-label="Terminal" className="shrink-0 border-t border-line bg-surface-2">
+        {terminalOpen && <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label="ปรับความสูง Terminal"
+          aria-valuemin={42} aria-valuemax={300} aria-valuenow={terminalHeight ?? 42}
+          className="hidden h-2 touch-none cursor-row-resize select-none items-center justify-center hover:bg-primary/25 focus-visible:bg-primary/25 md:flex"
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            terminalDrag.current = { y: event.clientY, height: terminalElement.current?.offsetHeight ?? 42 };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            if (terminalDrag.current && event.currentTarget.hasPointerCapture(event.pointerId))
+              resizeTerminal(terminalDrag.current.height + terminalDrag.current.y - event.clientY);
+          }}
+          onLostPointerCapture={() => { terminalDrag.current = null; }}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            resizeTerminal((terminalElement.current?.offsetHeight ?? 42) + (event.key === 'ArrowUp' ? 16 : -16));
+          }}>
+          <span className="h-0.5 w-8 rounded-full bg-muted-foreground" aria-hidden />
+        </div>}
+        <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 sm:px-3">
+          <Button type="button" size="sm" variant="ghost" aria-expanded={terminalOpen} aria-controls="studio-terminal-log" onClick={() => setTerminalOpen(value => !value)}>
+            <Terminal aria-hidden /> Terminal <ChevronDown className={terminalOpen ? '' : '-rotate-90'} aria-hidden />
+          </Button>
+          {!terminalOpen && notice && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={notice}>{notice}</span>}
+          <div className="ml-auto flex gap-1">
+            <Button type="button" size="sm" variant="ghost" aria-label="คัดลอก Terminal" disabled={!terminalText} onClick={async () => {
+              try { await navigator.clipboard.writeText(terminalText); toast.add({ title: 'คัดลอก Terminal แล้ว', type: 'success' }); }
+              catch { toast.add({ title: 'คัดลอก Terminal ไม่สำเร็จ', type: 'error' }); }
+            }}><Copy aria-hidden /><span className="hidden sm:inline">คัดลอก</span></Button>
+            <Button type="button" size="sm" variant="ghost" aria-label="ล้าง Terminal" disabled={!!busy || (!terminalLogs.length && !notice)} onClick={() => { setTerminalLogs([]); setNotice(''); }}><Trash2 aria-hidden /><span className="hidden sm:inline">ล้าง</span></Button>
+          </div>
+        </div>
+        {terminalOpen && <div className="px-2 pb-1.5 sm:px-3">
+          {busy === 'flash' && <progress aria-label="ความคืบหน้าการอัปโหลด" value={progress} max={100} className="block h-1 w-full" />}
+          <pre id="studio-terminal-log" ref={terminalElement} role="log" aria-label="ข้อความคอมไพล์และอัปโหลด" aria-busy={!!busy}
+            style={terminalHeight ? { height: terminalHeight, maxHeight: '32dvh' } : undefined}
+            className="max-h-[min(18dvh,10rem)] min-h-8 overflow-auto whitespace-pre-wrap break-words squircle-xl border border-line bg-canvas px-2 py-1.5 font-mono text-xs leading-5 text-foreground">{terminalText || 'พร้อมรับคำสั่ง Compile / Upload'}</pre>
+          {notice && <p role="status" className="max-h-12 overflow-y-auto pt-1 text-xs text-muted-foreground">{notice}</p>}
+        </div>}
+      </section>
+
+      <Dialog open={firmwareOpen} onOpenChange={open => { if (!busy) setFirmwareOpen(open); }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto">
+          <DialogHeader><DialogTitle>รีโมตและเฟิร์มแวร์</DialogTitle><DialogDescription>รีโมตกับ Nano ใช้ชิป USB เดียวกัน ตรวจว่าเลือกพอร์ตถูกอุปกรณ์</DialogDescription></DialogHeader>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <select aria-label="เลือกพอร์ตสำหรับเฟิร์มแวร์" className={`${input} min-w-0 flex-1`} value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
+              {!ports.length && <option value="">ไม่พบพอร์ต USB Serial</option>}
+              {ports.map((port, index) => <option key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)} · {index + 1}</option>)}
+            </select>
+            <Button type="button" variant="outline" onClick={choosePort} disabled={!!busy}><RefreshCw aria-hidden /> ค้นหาพอร์ต</Button>
+          </div>
+          <FirmwarePanel port={selectedPort} busy={!!busy} onBusy={value => { setProgress(0); setBusy(value ? 'flash' : ''); }} />
+        </DialogContent>
+      </Dialog>
       <div hidden={!syncOpen} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3" onMouseDown={event => { if (event.target === event.currentTarget) setSyncOpen(false); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="studio-sync-title" className="max-h-[88dvh] w-[min(96vw,48rem)] overflow-y-auto squircle-2xl border border-line bg-canvas p-4 shadow-2xl">
           <header className="mb-4 grid gap-1">
@@ -1365,6 +1507,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             if (parsed.error) { setBlockNotice(true); setMobileTab('code'); setMode('cpp'); return; }
             setBlockNotice(false); setBlockDraft(parsed.missions); setMode('blocks');
           } else if (view === 'code') setMode('cpp');
+          else setSimShown(true);
           setMobileTab(view);
         }} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobileTab === view ? 'text-brand-blue' : 'text-muted-foreground'}`}>
           {icon}<span>{label}</span>

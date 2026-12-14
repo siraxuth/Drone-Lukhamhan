@@ -5,11 +5,28 @@ import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import type { Cmd } from '@/flight/commands';
 import type { DesktopSettings } from './desktop-settings';
-import { monacoTheme } from './desktop-settings';
+import { activeEditorTheme, monacoEditorTheme } from './editor-themes';
+import type { SymbolIndex } from './symbols';
 import { WorkspaceLanguage, type WorkspaceLanguageProps } from '@/language/WorkspaceLanguage';
 import type { HoverInfo } from '@/components/CodeEditor';
 
 loader.config({ monaco });
+
+let cppHighlighting: Promise<void> | undefined;
+function improveCppHighlighting() {
+  cppHighlighting ??= import('monaco-editor/languages/definitions/cpp/cpp.js').then(({ language }) => {
+    const [rawStrings, ...root] = language.tokenizer.root;
+    monaco.languages.setMonarchTokensProvider('cpp', {
+      ...language,
+      tokenizer: { ...language.tokenizer, root: [
+        rawStrings,
+        [/\b(?:void|bool|char|short|int|long|float|double|auto|byte|size_t|u?int(?:8|16|32|64)_t)\b/, 'type'],
+        [/[A-Za-z_]\w*(?=[ \t]*\()/, { cases: { '@keywords': 'keyword.$0', '@default': 'function' } }],
+        ...root,
+      ] },
+    });
+  }).catch(() => { cppHighlighting = undefined; });
+}
 
 type MonacoWorkerEnvironment = typeof globalThis & { MonacoEnvironment?: { getWorker(moduleId: string, label: string): Worker } };
 (globalThis as MonacoWorkerEnvironment).MonacoEnvironment = {
@@ -44,6 +61,7 @@ type Props = {
   reveal?: { start: number; end: number; nonce: number; focus: boolean } | null;
   marks?: { start: number; end: number }[];
   describe?(offset: number): HoverInfo | null;
+  projectSymbols?: SymbolIndex;
 };
 
 const functions = [
@@ -102,7 +120,7 @@ function matchesBrowserShortcut(event: KeyboardEvent, shortcut: string) {
   return key === event.key.toLowerCase() || (key === 'space' && event.code === 'Space') || (key === '/' && event.code === 'Slash') || (key === ',' && event.code === 'Comma');
 }
 
-export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace, desktop = false }: Props) {
+export function DesktopCodeEditor({ value, onChange, commands, settings, reveal, marks = [], describe, workspace, projectSymbols, desktop = false }: Props) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorationIds = useRef<string[]>([]);
   const semanticReady=useRef(false);
@@ -115,12 +133,15 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   const handleRef = useRef<EditorHandle | null>(null);
   const commandsRef = useRef(commands);
   const describeRef = useRef(describe);
+  const projectRef = useRef({ symbols: projectSymbols, filename: workspace?.filename });
+  projectRef.current = { symbols: projectSymbols, filename: workspace?.filename };
   commandsRef.current = commands;
   describeRef.current = describe;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
   const onMount: OnMount = editor => {
+    improveCppHighlighting();
     editorRef.current = editor;
     const handle: EditorHandle = {
       value: () => editor.getValue(),
@@ -184,7 +205,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         const namespace = before?.[0].startsWith('drone.') ? 'drone' : before ? 'pArduino' : '';
         const typed = before?.[1] ?? line.match(/[A-Za-z_]\w*$/)?.[0] ?? '';
         const startColumn = position.column - typed.length;
-        const candidates: Array<{ name: string; insert: string; detail: string; documentation: string; owner?: string }> = [];
+        const candidates: Array<{ name: string; insert: string; detail: string; documentation: string; owner?: string; project?: boolean }> = [];
         if (namespace) {
           for (const item of commandsRef.current) {
             if ((namespace === 'drone' && item.owner === 'drone') || (namespace === 'pArduino' && item.owner === 'pArduino')) {
@@ -202,6 +223,19 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
           candidates.push(...functions.map(([name, insert, documentation]) => ({ name, insert, detail: name, documentation })));
           if ('drone'.startsWith(typed.toLowerCase())) candidates.push({ name: 'drone', insert: 'drone.', detail: 'Drone Studio API', documentation: 'เรียกคำสั่งผ่านออบเจ็กต์ drone' });
           if ('pArduino'.toLowerCase().startsWith(typed.toLowerCase())) candidates.push({ name: 'pArduino', insert: 'pArduino->', detail: 'Drone Studio C++ API', documentation: 'เรียกเมธอด C++ ผ่าน pArduino' });
+          const { symbols, filename } = projectRef.current;
+          const followedByCall = /^\s*\(/.test(model.getLineContent(position.lineNumber).slice(position.column - 1));
+          if (symbols) for (const [name, declarations] of symbols) {
+            if (name === 'setup' || name === 'loop' || !name.toLowerCase().startsWith(typed.toLowerCase())) continue;
+            const functions = declarations.filter(item => item.kind === 'function' && !item.owner && !item.from &&
+              (item.file === filename || !item.internal));
+            const declaration = functions.find(item => item.file === filename && item.doc)
+              ?? functions.find(item => item.doc) ?? functions[0];
+            if (!declaration) continue;
+            const hasParams = !!declaration.params && declaration.params !== 'void';
+            const insert = followedByCall ? name : hasParams ? `${name}([[arguments]])` : `${name}()`;
+            candidates.push({ name, insert, detail: `${declaration.decl} · ${declaration.file}`, documentation: declaration.doc, project: true });
+          }
           if (completionCache?.version !== model.getVersionId()) {
             const symbols: NonNullable<typeof completionCache>['candidates'] = [];
             const declarationText = model.getValue().replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, match => ' '.repeat(match.length));
@@ -226,7 +260,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
         const unique = new Map<string, typeof candidates[number]>();
         for (const item of candidates) {
           const key = `${item.owner === 'bare' || !item.owner ? 'global' : item.owner}:${item.name}`;
-          if (item.name.toLowerCase().startsWith(typed.toLowerCase()) && !unique.has(key)) unique.set(key, item);
+          if (item.name.toLowerCase().startsWith(typed.toLowerCase()) && (!unique.has(key) || item.project)) unique.set(key, item);
         }
         return {
           suggestions: [...unique.values()].map((item, index) => ({
@@ -247,10 +281,11 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
 
     registrations.current.push(monaco.languages.registerHoverProvider('cpp', {
       provideHover(model, position) {
-        if (semanticReady.current || model !== editor.getModel()) return null;
+        if (model !== editor.getModel()) return null;
         const offset = model.getOffsetAt(position);
         const info = describeRef.current?.(offset);
         if (!info) return null;
+        if (semanticReady.current && !info.doc) return null;
         return { range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), contents: [
           { value: `**${info.kind}** · \`${info.type}\` · ${info.name}` },
           { value: `\`${info.decl}\`` },
@@ -355,21 +390,16 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     }
   }, []);
 
-  const theme = monacoTheme(settings);
+  const theme = 'drone-editor';
+  const editorTheme = activeEditorTheme(settings);
+  const appColors = settings.editorTheme === 'follow-app' ? settings.customThemes.find(item => item.id === settings.theme) : undefined;
   useEffect(() => {
-    const custom = settings.customThemes.find(item => item.id === settings.theme);
-    if (custom) monaco.editor.defineTheme('drone-custom', {
-      base: 'vs-dark', inherit: true, rules: [], colors: {
-        'editor.background': custom.background,
-        'editor.foreground': custom.foreground,
-        'editorLineNumber.foreground': `${custom.foreground}88`,
-        'editorCursor.foreground': custom.accent,
-        'editor.selectionBackground': `${custom.accent}55`,
-        'editor.lineHighlightBackground': `${custom.surface}99`,
-      },
-    });
+    const colors = appColors
+      ? { ...editorTheme.colors, background: appColors.background, foreground: appColors.foreground, accent: appColors.accent }
+      : editorTheme.colors;
+    monaco.editor.defineTheme(theme, monacoEditorTheme({ ...editorTheme, colors }));
     monaco.editor.setTheme(theme);
-  }, [theme, settings.customThemes, settings.theme]);
+  }, [theme, editorTheme, appColors, mounted]);
 
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="ตัวแก้ไข C++ Drone Studio">
     <div className="min-h-0 flex-1"><Editor

@@ -16,7 +16,7 @@ import { FieldPlan2D } from '@/field/FieldPlan2D';
 import { DRONE_SIZE, launchFrameBars } from '@/field/layout';
 import type { RuleEvent } from '@/rules/types';
 import { detectQuality } from '@/scene/quality';
-import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
+import { LANDING_DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { useGLTF, useTexture } from '@react-three/drei';
 import { CircleHelp, Footprints, Keyboard, Gamepad2, Braces, Layers, Lightbulb, Maximize2, Minimize2, Pause, Play, RotateCcw, Ruler, Video, Volume2, VolumeX } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -164,6 +164,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [replaying, setReplaying] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
+  const ledEvents = useMemo(() => result?.events.filter(event => event.actuation?.type === 'led'), [result]);
+  const currentLed = ledEvents?.findLast(event => event.t <= now)?.actuation;
+  const ledRgb = currentLed?.type === 'led' ? currentLed.rgb : undefined;
   const [done, setDone] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [measureOpen, setMeasureOpen] = useState(false);
@@ -282,7 +285,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setSupports3d(q !== 'off');
     setMode(q === 'off' ? '2d' : '3d');
     if (q !== 'off') {
-      useGLTF.preload(q === 'high' ? DRONE_MODEL.high : DRONE_MODEL.low, DRACO_DECODER_PATH);
+      useGLTF.preload(q === 'high' ? LANDING_DRONE_MODEL.high : LANDING_DRONE_MODEL.low, DRACO_DECODER_PATH);
       useTexture.preload(q === 'high' ? '/field/mat-2048.webp' : '/field/mat-1024.webp');
     }
     try { setMuted(localStorage.getItem('flight-muted') === '1'); } catch { /* ไม่มี storage ก็ไม่เป็นไร */ }
@@ -1287,7 +1290,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(64svh,36rem)] min-h-[22rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
-          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField && !studioMode ? walkPoseRef : undefined} walkInputRef={fullHeightField && !studioMode ? walkInputRef : undefined} walkControlsEnabled={!studioMode && (!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField && !studioMode ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={studioMode ? null : dropPreview} carryingDrone={(!dedicatedRemote || view === 'walk') && fullHeightField && !launch && !placing && !started} rescuePose={rescued ? rescuePose : null} />
+          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField && !studioMode ? walkPoseRef : undefined} walkInputRef={fullHeightField && !studioMode ? walkInputRef : undefined} walkControlsEnabled={!studioMode && (!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField && !studioMode ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={studioMode ? null : dropPreview} carryingDrone={(!dedicatedRemote || view === 'walk') && fullHeightField && !launch && !placing && !started} rescuePose={rescued ? rescuePose : null} />
         ) : (
           <FieldPlan2D event={event} drone={pose2d} interactive={false} className="size-full p-2" scene={spec2d} measurements={measurements} />
         )}

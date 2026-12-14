@@ -12,6 +12,7 @@ fn main() {
             "save_project_bytes",
             "complete_project_open",
             "save_project_file",
+            "save_editor_theme",
             "recent_projects",
             "clear_recent_projects",
             "load_studio_storage",

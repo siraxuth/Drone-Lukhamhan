@@ -6,19 +6,24 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { defaultSettings, type DesktopSettings, type ThemeColor } from './desktop-settings';
+import { EditorThemeSettings } from './EditorThemeSettings';
+import type { EditorTheme } from './editor-themes';
 
 const shortcutLabels: Record<string, string> = {
   save: 'บันทึกโปรเจกต์', find: 'ค้นหาในไฟล์', openSettings: 'เปิดการตั้งค่า', selectNext: 'เลือกข้อความซ้ำถัดไป', selectAllMatches: 'เลือกข้อความที่ตรงกันทั้งหมด',
   copyLineDown: 'คัดลอกบรรทัดลง', copyLineUp: 'คัดลอกบรรทัดขึ้น', deleteLine: 'ลบบรรทัด', toggleComment: 'สลับคอมเมนต์', suggestions: 'เปิดคำแนะนำโค้ด',
+  compile: 'คอมไพล์โค้ดใน Studio', upload: 'อัปโหลดลงบอร์ดใน Studio',
 };
-const shortcutOptions = ['Ctrl+S', 'Ctrl+F', 'Ctrl+,', 'Ctrl+D', 'Ctrl+Shift+D', 'Ctrl+Shift+L', 'Alt+Shift+↓', 'Alt+Shift+↑', 'Ctrl+Shift+K', 'Ctrl+/', 'Ctrl+Space'];
+const shortcutOptions = ['Ctrl+S', 'Ctrl+F', 'Ctrl+,', 'Ctrl+D', 'Ctrl+Shift+D', 'Ctrl+Shift+L', 'Alt+Shift+↓', 'Alt+Shift+↑', 'Ctrl+Shift+K', 'Ctrl+/', 'Ctrl+Space', 'Ctrl+R', 'Ctrl+U', 'Ctrl+Shift+R', 'Ctrl+Shift+U'];
 
-export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, desktopMode = true }: {
+export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, onEditorThemePreview, desktopMode = true, initialTab = 'appearance' }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   settings: DesktopSettings;
   onChange(settings: DesktopSettings): void;
+  onEditorThemePreview?(theme: EditorTheme | null): void;
   desktopMode?: boolean;
+  initialTab?: 'appearance' | 'editor';
 }) {
   const [themeName, setThemeName] = useState('');
   const [draftTheme, setDraftTheme] = useState<Omit<ThemeColor, 'id' | 'name'>>({ background: '#15211f', surface: '#1e302b', foreground: '#e8f2e9', accent: '#82e3a1' });
@@ -48,7 +53,7 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, 
         <DialogTitle className="text-xl">การตั้งค่า Drone Studio</DialogTitle>
         <DialogDescription>ตั้งค่าเก็บไว้ในเบราว์เซอร์หรือแอปนี้ · ใช้ได้แม้ไม่มีอินเทอร์เน็ต</DialogDescription>
       </DialogHeader>
-      <Tabs defaultValue="appearance" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <Tabs key={initialTab} defaultValue={initialTab} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <TabsList className="mx-5 mt-4 grid shrink-0 grid-cols-3">
           <TabsTrigger value="appearance"><Palette aria-hidden /> รูปลักษณ์</TabsTrigger>
           <TabsTrigger value="keyboard"><Keyboard aria-hidden /> คีย์ลัด</TabsTrigger>
@@ -57,7 +62,7 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, 
         <TabsContent value="appearance" className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-5">
           <div className="grid gap-6">
             <section className="grid gap-3">
-              <div><h3 className="font-semibold">ธีม</h3><p className="text-sm text-muted-foreground">เลือกสีพื้นหลังสำหรับทั้งแอปและพื้นที่เขียนโค้ด</p></div>
+              <div><h3 className="font-semibold">ธีมแอป</h3><p className="text-sm text-muted-foreground">เลือกสีของหน้าต่างและเมนู</p></div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   { id: 'dark', name: 'Dark', colors: ['#18181b', '#27272a', '#f4f4f5', '#a1a1aa'] },
@@ -95,6 +100,7 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, 
         </TabsContent>
         <TabsContent value="editor" className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-5">
           <div className="grid gap-5">
+            <EditorThemeSettings settings={settings} onChange={onChange} onPreview={onEditorThemePreview} />
             <div><h3 className="font-semibold">ตัวแก้โค้ด C++</h3><p className="text-sm text-muted-foreground">ตั้งขนาดตัวอักษร การเยื้อง และการจัดบรรทัดให้เหมาะกับการเขียนโค้ด</p></div>
             <label className="grid gap-2 text-sm">ขนาดตัวอักษร · {settings.fontSize} px<input type="range" min="11" max="28" value={settings.fontSize} onChange={event => patch({ fontSize: Number(event.target.value) })} /></label>
             <label className="grid gap-2 text-sm">จำนวนช่องว่างเมื่อกด Tab<select className="min-h-11 rounded-xl border border-line bg-canvas px-3" value={settings.tabSize} onChange={event => patch({ tabSize: Number(event.target.value) as 2 | 4 })}><option value={2}>2 ช่อง</option><option value={4}>4 ช่อง</option></select></label>

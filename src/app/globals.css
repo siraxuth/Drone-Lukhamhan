@@ -596,6 +596,13 @@ html[data-model-seen] .model-loader { display: none; }
 .notch-fillet-r { left: 100%; background: radial-gradient(circle at 100% 100%, transparent calc(1.25rem - 1px), var(--line) calc(1.25rem - 1px), var(--line) 1.25rem, var(--canvas) 1.25rem); }
 
 /* Studio + simulator become single-purpose, touch-first workspaces on phones. */
+@media (min-width: 768px) and (max-width: 1023px) {
+	[data-studio-workspace][data-split="true"] { grid-template-rows: minmax(0, var(--studio-code-pane, 64%)) .5rem minmax(0, 1fr); }
+}
+@media (min-width: 1024px) {
+	[data-studio-workspace][data-split="true"] { grid-template-columns: minmax(0, var(--studio-code-pane, 64%)) .5rem minmax(0, 1fr); }
+}
+
 @media (max-width: 767px) {
 	[data-studio-shell] { height: 100dvh; width: 100%; padding-bottom: 0; }
 	[data-studio-shell] > header { min-height: calc(3.25rem + env(safe-area-inset-top)); flex-wrap: nowrap; gap: .25rem; padding: calc(.25rem + env(safe-area-inset-top)) .5rem .25rem; }

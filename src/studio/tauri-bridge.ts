@@ -171,6 +171,13 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       await core.invoke('save_project_file', { path, text });
       return path.split(/[\\/]/).pop() ?? null;
     },
+    saveEditorTheme: async (name, text) => {
+      const selected = await save({ defaultPath: name, filters: [{ name: 'Drone Studio Theme', extensions: ['json'] }] });
+      if (!selected) return;
+      const path = selected.toLowerCase().endsWith('.drone-theme.json')
+        ? selected : selected.replace(/\.json$/i, '') + '.drone-theme.json';
+      await core.invoke('save_editor_theme', { path, text });
+    },
     saveProjectBinary: async(name,bytes)=>{
       const safeName=name.replace(/[\\/:*?"<>|]+/g,'-').slice(0,60)||'Drone Studio';
       const selected=await save({defaultPath:`${safeName}.droneproj`,filters:[{name:'Drone Studio',extensions:['droneproj']}]});if(!selected)return null;

@@ -28,7 +28,7 @@ const commandForSimulator = (step: Step): string | null => {
     case 'servoAngleCustom': return `drone.servoRelease(${a}, ${step.args[2]+(b/180)*(step.args[3]-step.args[2])});`;
     case 'servoAngleDualCustom': return `drone.servoReleaseDual(${a}, ${step.args[2]+(b/180)*(step.args[3]-step.args[2])}, ${step.args[4]}, ${step.args[6]+(step.args[5]/180)*(step.args[7]-step.args[6])});`;
     case 'servoRelease': case 'servoReleaseDual': case 'servoAngle': case 'servoAngleDual': return `drone.${step.name}(${step.args.join(', ')});`;
-    case 'ledColor': case 'ledClear': return `drone.ledColor(${step.args.join(', ')});`;
+    case 'ledColor': case 'ledClear': return `drone.${step.name}(${step.args.join(', ')});`;
     case 'fire_dart_1_only': return 'shoots1();';
     case 'fire_dart_2_only': return 'shoots2();';
     default: return null;

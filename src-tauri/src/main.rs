@@ -699,6 +699,31 @@ fn save_project_file(
 }
 
 #[tauri::command]
+fn save_editor_theme(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    path: PathBuf,
+    text: String,
+) -> Result<(), String> {
+    assert_local_window(&window, &state)?;
+    let valid_name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .is_some_and(|name| name.to_ascii_lowercase().ends_with(".drone-theme.json"));
+    if !path.is_absolute() || !valid_name || text.len() > 32_768 {
+        return Err("เลือกไฟล์ .drone-theme.json ที่มีขนาดไม่เกิน 32 KB".into());
+    }
+    let theme: serde_json::Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    if theme["format"].as_str() != Some("drone-studio-editor-theme")
+        || theme["version"].as_u64() != Some(1)
+        || !theme["colors"].is_object()
+    {
+        return Err("ไฟล์ธีมไม่ถูกต้อง".into());
+    }
+    std::fs::write(path, text.as_bytes()).map_err(|error| format!("บันทึกธีมไม่ได้: {error}"))
+}
+
+#[tauri::command]
 fn recent_projects(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
@@ -949,6 +974,7 @@ fn main() {
             save_project_bytes,
             complete_project_open,
             save_project_file,
+            save_editor_theme,
             recent_projects,
             clear_recent_projects,
             load_studio_storage,

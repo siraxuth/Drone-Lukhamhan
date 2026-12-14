@@ -5,6 +5,7 @@
 export type SymbolKind = 'constant' | 'macro' | 'variable' | 'parameter' | 'function' | 'enumerator' | 'type';
 export type CodeSymbol = {
   name: string; kind: SymbolKind; type: string; init?: string; params?: string; owner?: string;
+  internal?: boolean;
   file: string; line: number; at: number; from: number; to: number; decl: string; doc: string;
 };
 export type SymbolInfo = {
@@ -109,7 +110,7 @@ export function indexFile(file: string, text: string): CodeSymbol[] {
     // An argument list of literals is an object being constructed, e.g. Adafruit_NeoPixel strip(20, A1);
     if (/^(?:\d|"|')/.test(params)) continue;
     if (code[m.index + m[0].length] === ';' && params && params.split(',').some(p => /^\s*[A-Za-z_]\w*\s*$/.test(p) && !(p.trim() in TYPE_NOTES))) continue;
-    push({ name, owner, kind: 'function', type, params, at, scope, decl: `${type} ${m[3]}(${params})` });
+    push({ name, owner, kind: 'function', type, params, at, scope, internal: /\bstatic\b/.test(m[2]), decl: `${type} ${m[3]}(${params})` });
     const body = blocks.find(b => b.from >= m.index + m[0].length - 1 && code.slice(m.index + m[0].length, b.from).trim() === '');
     if (!body || !params) continue;
     let offset = at + name.length;
@@ -212,7 +213,7 @@ export function describeSymbol(index: SymbolIndex, file: string, text: string, o
   const word = wordAt(text, offset);
   if (!word) return null;
   const owner = word.owner ? OWNERS[word.owner] ?? word.owner : undefined;
-  let found = (index.get(word.name) ?? []).filter(s => s.from === 0 || (s.file === file && offset >= s.from - 400 && offset <= s.to && (s.kind === 'parameter' ? offset >= s.at : offset >= s.from)));
+  let found = (index.get(word.name) ?? []).filter(s => (!s.internal || s.file === file) && (s.from === 0 || (s.file === file && offset >= s.from - 400 && offset <= s.to && (s.kind === 'parameter' ? offset >= s.at : offset >= s.from))));
   if (owner) { const members = found.filter(s => s.owner === owner); if (members.length) found = members; else if (OWNERS[word.owner!]) return null; }
   // Closest scope first, then this file, then headers (they carry the declaration and its comment).
   const rank = (s: CodeSymbol) => (s.from > 0 ? 1e9 + s.from : 0) + (s.file === file ? 4 : 0) + (s.file.endsWith('.hpp') ? 2 : 0) + (s.doc ? 1 : 0);
@@ -237,12 +238,15 @@ export function describeSymbol(index: SymbolIndex, file: string, text: string, o
   const shown = (value: number) => Number.isInteger(value) ? String(value) : String(Math.round(value * 10000) / 10000);
 
   const base = symbol.type.replace(/\b(?:const|constexpr|static|volatile|inline|extern)\b/g, '').replace(/\[[^\]]*\]|[*&]/g, '').replace(/\s+/g, ' ').trim();
+  const declarationDoc = symbol.kind === 'function' && !symbol.doc
+    ? found.find(item => item.kind === 'function' && item.owner === symbol.owner && item.params === symbol.params && item.doc)?.doc
+    : undefined;
   const info: SymbolInfo = {
     name: symbol.owner ? `${symbol.owner}::${symbol.name}` : symbol.name,
     kind: KIND_LABEL[symbol.kind] + (symbol.from > 0 && symbol.kind === 'variable' ? ' (ในบล็อกนี้)' : ''),
     type: symbol.kind === 'function' ? `${symbol.type} (${symbol.params ?? ''})` : symbol.type,
     typeNote: /[*[]/.test(symbol.type) ? undefined : TYPE_NOTES[base],
-    decl: symbol.decl, doc: symbol.doc || undefined, where: `${symbol.file}:${symbol.line}`,
+    decl: symbol.decl, doc: symbol.doc || declarationDoc, where: `${symbol.file}:${symbol.line}`,
   };
   const isConstant = symbol.kind === 'constant' || symbol.kind === 'macro' || symbol.kind === 'enumerator';
   if (isConstant && symbol.name in overrides) {

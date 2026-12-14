@@ -23,6 +23,7 @@
     "allow-save-project-bytes",
     "allow-complete-project-open",
     "allow-save-project-file",
+    "allow-save-editor-theme",
     "allow-recent-projects",
     "allow-clear-recent-projects",
     "allow-load-studio-storage",

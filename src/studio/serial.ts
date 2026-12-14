@@ -76,6 +76,7 @@ type NativeSerialBridge = {
   saveProjectBinaryCurrent?(bytes: Uint8Array): Promise<string | null>;
   completeProjectOpen?(id: string, accepted: boolean): Promise<void>;
   saveProject?(name: string, text: string): Promise<string | null>;
+  saveEditorTheme?(name: string, text: string): Promise<void>;
   onProjectPending?(listener: () => void): () => void;
 };
 

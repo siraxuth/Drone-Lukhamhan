@@ -1178,8 +1178,18 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             }
             case "ledclear":
             case "ledcolor": {
-                const [port,r,g,b]=name==='ledclear'?[c.args[0]??5,0,0,0]:c.args.length===4?c.args:[5,...c.args];
-                ev({kind:'info',line:c.line,text:`LED PORT${port} → RGB(${r},${g},${b})`,actuation:{type:'led',port,rgb:[r,g,b]}});break;
+                const clear = name === 'ledclear';
+                if (clear ? c.args.length > 1 : c.args.length !== 3 && c.args.length !== 4) {
+                    ev({ kind: 'error', line: c.line, text: clear ? 'ledClear([PORT])' : 'ledColor([PORT], r, g, b)' });
+                    break;
+                }
+                const [port, r, g, b] = clear ? [c.args[0] ?? 5, 0, 0, 0] : c.args.length === 4 ? c.args : [5, ...c.args];
+                if (!Number.isInteger(port) || port < 1 || port > 6 || [r, g, b].some(value => !Number.isFinite(value) || value < 0 || value > 255)) {
+                    ev({ kind: 'error', line: c.line, text: 'LED ใช้ PORT1–PORT6 และค่าสี RGB 0–255' });
+                    break;
+                }
+                ev({ kind: 'info', line: c.line, text: `LED PORT${port} → RGB(${r},${g},${b})`, actuation: { type: 'led', port, rgb: [r, g, b] } });
+                break;
             }
             case "servoconfig": {
                 const [channel, closed, open] = c.args;

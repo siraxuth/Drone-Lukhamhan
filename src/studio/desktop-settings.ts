@@ -1,7 +1,11 @@
+import { parseEditorTheme, type EditorTheme } from './editor-themes';
+
 export type ThemeColor = { id: string; name: string; background: string; surface: string; foreground: string; accent: string };
 export type DesktopSettings = {
   theme: 'dark' | 'light' | string;
   customThemes: ThemeColor[];
+  editorTheme: string;
+  editorThemes: EditorTheme[];
   fontSize: number;
   tabSize: number;
   wordWrap: boolean;
@@ -16,6 +20,8 @@ export const SETTINGS_KEY = 'drone-studio:desktop-settings';
 export const defaultSettings: DesktopSettings = {
   theme: 'dark',
   customThemes: [],
+  editorTheme: 'follow-app',
+  editorThemes: [],
   fontSize: 15,
   tabSize: 2,
   wordWrap: false,
@@ -26,6 +32,8 @@ export const defaultSettings: DesktopSettings = {
     save: 'Ctrl+S',
     find: 'Ctrl+F',
     openSettings: 'Ctrl+,',
+    compile: 'Ctrl+R',
+    upload: 'Ctrl+U',
     selectNext: 'Ctrl+D',
     selectAllMatches: 'Ctrl+Shift+L',
     copyLineDown: 'Alt+Shift+↓',
@@ -48,6 +56,12 @@ export function readDesktopSettings(raw: string | null): DesktopSettings {
         /^#[\da-f]{6}$/i.test(theme.background) && /^#[\da-f]{6}$/i.test(theme.surface) &&
         /^#[\da-f]{6}$/i.test(theme.foreground) && /^#[\da-f]{6}$/i.test(theme.accent),
       ).slice(0, 12) : [],
+      editorTheme: typeof stored.editorTheme === 'string' ? stored.editorTheme : 'follow-app',
+      editorThemes: (Array.isArray(stored.editorThemes) ? stored.editorThemes : []).flatMap(item => {
+        const theme = parseEditorTheme(item);
+        return theme && typeof item?.id === 'string' && /^custom-[\da-f-]+$/i.test(item.id)
+          ? [{ ...theme, id: item.id }] : [];
+      }).slice(0, 24),
       fontSize: Number.isFinite(stored.fontSize) ? Math.min(28, Math.max(11, stored.fontSize!)) : defaultSettings.fontSize,
       tabSize: stored.tabSize === 4 ? 4 : 2,
       shortcuts: { ...defaultSettings.shortcuts, ...(stored.shortcuts ?? {}) },
@@ -78,10 +92,4 @@ export function applyDesktopTheme(settings: DesktopSettings) {
   root.style.setProperty('--desktop-surface', theme.surface);
   root.style.setProperty('--desktop-foreground', theme.foreground);
   root.style.setProperty('--desktop-accent', theme.accent);
-}
-
-export function monacoTheme(settings: DesktopSettings) {
-  if (settings.theme === 'light') return 'vs';
-  const custom = settings.customThemes.find(item => item.id === settings.theme);
-  return custom ? 'drone-custom' : 'vs-dark';
 }

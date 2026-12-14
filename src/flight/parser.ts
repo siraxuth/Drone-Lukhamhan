@@ -330,7 +330,9 @@ export function parse(code: string, style: Style = "any", selectedKey?: number, 
     const tree = buildTree(tokenize(code, errors), errors);
     const strict = style !== "any";
 
-    const globals = new Map<string, number>();
+    const globals = new Map<string, number>(
+        Array.from({ length: 6 }, (_, index) => [`PORT${index + 1}`, index + 1]),
+    );
     const funcs = new Map<string, { params: string[]; body: Node[]; line: number }>();
     const keyHandlers = new Map<number, { functionName: string; doubleFunctionName?: string; line: number }>();
     const topCalls: Node[] = [];
