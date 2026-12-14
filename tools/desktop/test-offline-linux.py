@@ -24,8 +24,13 @@ env = os.environ.copy()
 node = 'node'
 try:
     if image:
-        subprocess.run([str(image), '--appimage-extract'], cwd=temporary.name, stdout=subprocess.DEVNULL, check=True)
-        installed = Path(temporary.name) / 'squashfs-root/usr/lib/Lukhamhan Drone Studio'
+        offset = int(subprocess.check_output([str(image), '--appimage-offset'], text=True))
+        extracted = Path(temporary.name) / 'squashfs-root'
+        subprocess.run([
+            'unsquashfs', '-strict-errors', '-no-xattrs', '-offset', str(offset),
+            '-d', str(extracted), str(image),
+        ], check=True)
+        installed = extracted / 'usr/lib/Lukhamhan Drone Studio'
         node = str(installed / 'node/node')
         env.update(DRONE_TEST_NODE=node, DRONE_TEST_WEBAPP=str(installed / 'webapp'), DRONE_TEST_RESOURCES=str(installed / 'drone-studio-resources'))
         paths = [installed]

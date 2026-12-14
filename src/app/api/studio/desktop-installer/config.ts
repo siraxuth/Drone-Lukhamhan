@@ -13,14 +13,9 @@ const releaseBase = 'https://github.com/siraxuth/Drone-Lukhamhan/releases/latest
 
 export function resolveInstallerUrl(platform: InstallerPlatform, env: Readonly<Record<string, string | undefined>> = process.env): string {
   const asset = installerAssets[platform];
-  const configured = env[asset.env];
-  const url = configured || `${releaseBase}/${asset.filename}`;
-  let parsed: URL;
-  try { parsed = new URL(url); }
-  catch { throw new Error(`${asset.env} must be a valid HTTPS URL`); }
-  if (parsed.protocol !== 'https:') throw new Error(`${asset.env} must use HTTPS`);
-  if (!parsed.pathname.toLowerCase().endsWith(asset.suffix.toLowerCase())) {
-    throw new Error(`${asset.env} must point to a ${asset.suffix} installer`);
+  const mirror = URL.parse(env[asset.env]?.trim() ?? '');
+  if (mirror?.protocol === 'https:' && mirror.pathname.toLowerCase().endsWith(asset.suffix.toLowerCase())) {
+    return mirror.href;
   }
-  return parsed.toString();
+  return `${releaseBase}/${asset.filename}`;
 }
