@@ -1,5 +1,7 @@
 'use client';
 
+import { useStudioLocale } from './studio-locale';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { MATCH_LIMIT, buildPattern, findMatches, replaceMatches, type Match, type SearchOptions } from './code-search';
@@ -23,6 +25,7 @@ export function CodeSearch({ request, files, activeFile, caret, onScope, onRevea
   onMarks: (marks: { start: number; end: number }[]) => void;
   onClose: () => void;
 }) {
+  const t = useStudioLocale();
   const [query, setQuery] = useState(request.seed);
   const [replacement, setReplacement] = useState('');
   const [showReplace, setShowReplace] = useState(request.replace);
@@ -109,34 +112,34 @@ export function CodeSearch({ request, files, activeFile, caret, onScope, onRevea
     }
   };
 
-  const count = error ? 'รูปแบบผิด' : !query ? '' : !results.length ? 'ไม่พบ'
+  const count = error ? t("รูปแบบผิด", "Invalid pattern") : !query ? '' : !results.length ? t("ไม่พบ", "No results")
     : project ? `${results.length}${results.length >= MATCH_LIMIT ? '+' : ''} จุด · ${new Set(results.map(match => match.file)).size} ไฟล์`
       : `${current + 1}/${results.length}`;
 
-  return <div role="search" aria-label="ค้นหาโค้ด" className={`flex shrink-0 flex-col border-b border-line bg-surface ${project ? 'max-h-[55%] min-h-0' : ''}`}>
+  return <div role="search" aria-label={t("ค้นหาโค้ด", "Find in code")} className={`flex shrink-0 flex-col border-b border-line bg-surface ${project ? 'max-h-[55%] min-h-0' : ''}`}>
     <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
-      <button type="button" className={button} aria-pressed={showReplace} title="แทนที่ (Ctrl+H)" aria-label="แสดงช่องแทนที่" onClick={() => setShowReplace(value => !value)}>{showReplace ? '▾' : '▸'}</button>
-      <input ref={input} className={`${field} basis-40`} value={query} spellCheck={false} aria-label="คำค้น" aria-invalid={!!error}
-        placeholder={project ? 'ค้นหาทุกไฟล์' : `ค้นหาใน ${activeFile}`} onChange={event => setQuery(event.target.value)} onKeyDown={onKeyDown} />
-      {toggle('caseSensitive', 'Aa', 'ตรงตัวพิมพ์ใหญ่เล็ก')}
-      {toggle('wholeWord', '“ab”', 'ทั้งคำ')}
+      <button type="button" className={button} aria-pressed={showReplace} title={t("แทนที่ (Ctrl+H)", "Replace (Ctrl+H)")} aria-label={t("แสดงช่องแทนที่", "Show replacement")} onClick={() => setShowReplace(value => !value)}>{showReplace ? '▾' : '▸'}</button>
+      <input ref={input} className={`${field} basis-40`} value={query} spellCheck={false} aria-label={t("คำค้น", "Search")} aria-invalid={!!error}
+        placeholder={project ? t("ค้นหาทุกไฟล์", "Search all files") : `ค้นหาใน ${activeFile}`} onChange={event => setQuery(event.target.value)} onKeyDown={onKeyDown} />
+      {toggle('caseSensitive', 'Aa', t("ตรงตัวพิมพ์ใหญ่เล็ก", "Match case"))}
+      {toggle('wholeWord', '“ab”', t("ทั้งคำ", "Match whole word"))}
       {toggle('regex', '.*', 'Regular expression')}
       <span role="status" className={`min-w-14 text-center text-xs ${error || (query && !results.length) ? 'text-destructive' : 'text-muted-foreground'}`} title={error}>{count}</span>
-      <button type="button" className={button} aria-label="ก่อนหน้า (Shift+Enter)" title="ก่อนหน้า" disabled={!results.length} onClick={() => go(current - 1)}><ChevronUp aria-hidden className="size-4" /></button>
-      <button type="button" className={button} aria-label="ถัดไป (Enter)" title="ถัดไป" disabled={!results.length} onClick={() => go(current + 1)}><ChevronDown aria-hidden className="size-4" /></button>
-      <button type="button" className={button} onClick={() => onScope(project ? 'file' : 'project')} title="สลับขอบเขต">{project ? 'ทุกไฟล์' : 'ไฟล์นี้'}</button>
-      <button type="button" className={button} aria-label="ปิดการค้นหา (Esc)" title="ปิด (Esc)" onClick={onClose}><X aria-hidden className="size-4" /></button>
+      <button type="button" className={button} aria-label={t("ก่อนหน้า (Shift+Enter)", "Previous (Shift+Enter)")} title={t("ก่อนหน้า", "Previous (Shift+Enter)")} disabled={!results.length} onClick={() => go(current - 1)}><ChevronUp aria-hidden className="size-4" /></button>
+      <button type="button" className={button} aria-label={t("ถัดไป (Enter)", "Next (Enter)")} title={t("ถัดไป", "Next (Enter)")} disabled={!results.length} onClick={() => go(current + 1)}><ChevronDown aria-hidden className="size-4" /></button>
+      <button type="button" className={button} onClick={() => onScope(project ? 'file' : 'project')} title={t("สลับขอบเขต", "Switch search scope")}>{project ? t("ทุกไฟล์", "All files") : t("ไฟล์นี้", "This file")}</button>
+      <button type="button" className={button} aria-label={t("ปิดการค้นหา (Esc)", "Close search (Esc)")} title={t("ปิด (Esc)", "Close (Esc)")} onClick={onClose}><X aria-hidden className="size-4" /></button>
     </div>
     {showReplace && <div className="flex flex-wrap items-center gap-1 px-2 pb-1.5 pl-11">
-      <input className={`${field} basis-40`} value={replacement} spellCheck={false} aria-label="แทนด้วย" placeholder={options.regex ? 'แทนด้วย ($1 ใช้ได้)' : 'แทนด้วย'}
+      <input className={`${field} basis-40`} value={replacement} spellCheck={false} aria-label={t("แทนด้วย", "Replace with")} placeholder={options.regex ? t("แทนด้วย ($1 ใช้ได้)", "Replace with ($1 supported)") : t("แทนด้วย", "Replace with")}
         onChange={event => setReplacement(event.target.value)}
         onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } else if (event.key === 'Enter') { event.preventDefault(); replaceOne(); } }} />
-      <button type="button" className={button} disabled={!results.length} onClick={replaceOne}>แทนจุดนี้</button>
+      <button type="button" className={button} disabled={!results.length} onClick={replaceOne}>{t("แทนจุดนี้", "Replace this match")}</button>
       <button type="button" className={`${button} ${confirmAll ? 'border-destructive text-destructive' : ''}`} disabled={!results.length} onClick={replaceAll}>
-        {confirmAll ? `ยืนยันแทน ${results.length} จุดหลายไฟล์` : 'แทนทั้งหมด'}</button>
-      {undo && <button type="button" className={button} onClick={() => { onReplace(undo); setUndo(null); }}>ย้อนการแทนล่าสุด</button>}
+        {confirmAll ? t(`ยืนยันแทน ${results.length} จุดหลายไฟล์`, `Confirm replacing ${results.length} matches across files`) : t("แทนทั้งหมด", "Replace all")}</button>
+      {undo && <button type="button" className={button} onClick={() => { onReplace(undo); setUndo(null); }}>{t("ย้อนการแทนล่าสุด", "Undo replace")}</button>}
     </div>}
-    {project && results.length > 0 && <div ref={list} role="listbox" aria-label="ผลการค้นหา" className="min-h-0 flex-1 overflow-y-auto border-t border-line font-mono text-xs">
+    {project && results.length > 0 && <div ref={list} role="listbox" aria-label={t("ผลการค้นหา", "Search results")} className="min-h-0 flex-1 overflow-y-auto border-t border-line font-mono text-xs">
       {results.slice(0, 500).map((match, at) => <div key={`${match.file}:${match.start}`}>
         {match.file !== results[at - 1]?.file && <p className="sticky top-0 bg-surface-2 px-3 py-1 font-sans font-bold">{match.file} <span className="font-normal text-muted-foreground">· {results.filter(item => item.file === match.file).length}</span></p>}
         <button type="button" role="option" aria-selected={at === current} onClick={() => go(at)} onDoubleClick={() => go(at, true)}
@@ -145,8 +148,7 @@ export function CodeSearch({ request, files, activeFile, caret, onScope, onRevea
           <span className="truncate whitespace-pre">{match.before}<mark className="rounded-sm bg-amber-400/40 text-foreground">{match.text}</mark>{showReplace && replacement && !options.regex && <ins className="ml-1 bg-emerald-500/30 no-underline">{replacement}</ins>}{match.after}</span>
         </button>
       </div>)}
-      {results.length > 500 && <p className="px-3 py-1 font-sans text-muted-foreground">แสดง 500 จุดแรก · พิมพ์ให้เจาะจงขึ้น</p>}
+      {results.length > 500 && <p className="px-3 py-1 font-sans text-muted-foreground">{t("แสดง 500 จุดแรก · พิมพ์ให้เจาะจงขึ้น", "Showing the first 500 matches. Narrow the search to see more.")}</p>}
     </div>}
-    <p className="px-3 pb-1 text-[11px] text-muted-foreground">{project ? '↑↓ ดูตัวอย่างทันที · Enter เปิด · Esc ปิด' : 'Enter / Shift+Enter ถัดไป-ก่อนหน้า · Ctrl+H แทนที่ · Ctrl+Shift+F ทุกไฟล์ · Esc ปิด'}</p>
   </div>;
 }

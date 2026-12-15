@@ -20,7 +20,9 @@ function improveCppHighlighting() {
       ...language,
       tokenizer: { ...language.tokenizer, root: [
         rawStrings,
-        [/\b(?:void|bool|char|short|int|long|float|double|auto|byte|size_t|u?int(?:8|16|32|64)_t)\b/, 'type'],
+        [/^(\s*#\s*(?:define|ifn?def|elif|if)\b)([ \t]+)([A-Za-z_]\w*)/, ['keyword.directive', '', 'constant.macro']],
+        [/\b(?:const|constexpr|unsigned|signed|void|bool|char|short|int|long|float|double|auto|byte|size_t|u?int(?:8|16|32|64)_t)\b/, 'type'],
+        [/\b(?:drone|pArduino|Serial|Wire)\b(?=[ \t]*(?:\.|->))/, 'identifier.api'],
         [/[A-Za-z_]\w*(?=[ \t]*\()/, { cases: { '@keywords': 'keyword.$0', '@default': 'function' } }],
         ...root,
       ] },

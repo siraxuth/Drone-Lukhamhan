@@ -57,15 +57,15 @@ function Connector() {
   return <group name="GH 1.25 mm · 3 positions">
     <mesh position={[45, -14, 10]}>
       <boxGeometry args={[3.2, 4.3, 6.8]} />
-      <meshStandardMaterial color="#d6d3c9" roughness={0.5} />
+      <meshStandardMaterial color="#22252b" roughness={0.5} />
     </mesh>
     <mesh position={[48.2, -14, 10]}>
       <boxGeometry args={[5.4, 3.5, 5.8]} />
-      <meshStandardMaterial color="#efede4" roughness={0.42} />
+      <meshStandardMaterial color="#282d33" roughness={0.42} />
     </mesh>
     <mesh position={[47.9, -11.9, 10]}>
       <boxGeometry args={[3, 1, 2.8]} />
-      <meshStandardMaterial color="#f2f0e8" roughness={0.42} />
+      <meshStandardMaterial color="#343941" roughness={0.42} />
     </mesh>
     {harness.map((curve, index) => <group key={index}>
       <mesh position={[50.9, -14, 10 + PINS[index]]}>
@@ -108,7 +108,7 @@ export function DroneLedRing({ rgb, statusKey = null, low }: { rgb?: RingRgb; st
   [rgb, keyIndex]);
   const strength = rgb ? Math.max(color.r, color.g, color.b) : statusLit ? 1 : 0;
   const statusLens = rgb || !statusLit ? null : lenses[keyIndex];
-  const darkEmitter = useMemo(() => new THREE.Color('#b6a788'), []);
+  const darkEmitter = useMemo(() => new THREE.Color('#3b3831'), []);
 
   useLayoutEffect(() => {
     const glass = lensGlass.current;
@@ -146,13 +146,13 @@ export function DroneLedRing({ rgb, statusKey = null, low }: { rgb?: RingRgb; st
 
   return <>
     <group scale={0.001} name="20 LED octagonal board">
-      <mesh position-y={BOARD_Y} rotation-x={Math.PI / 2} castShadow receiveShadow>
+      <mesh position-y={BOARD_Y} rotation-x={Math.PI / 2}>
         <extrudeGeometry args={[board, { depth: 2, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.18, bevelThickness: 0.18 }]} />
-        <meshStandardMaterial color="#d9d9cf" roughness={0.49} metalness={0.12} />
+        <meshStandardMaterial color="#22272d" roughness={0.49} metalness={0.12} />
       </mesh>
-      <instancedMesh ref={packages} args={[undefined, undefined, lenses.length]} receiveShadow>
+      <instancedMesh ref={packages} args={[undefined, undefined, lenses.length]}>
         <cylinderGeometry args={[2.65, 2.65, 0.62, 12]} />
-        <meshStandardMaterial color="#e9e7de" roughness={0.37} metalness={0.2} />
+        <meshStandardMaterial color="#343a42" roughness={0.37} metalness={0.2} />
       </instancedMesh>
       <instancedMesh ref={emitters} args={[undefined, undefined, lenses.length]}>
         <sphereGeometry args={[1.32, 10, 6]} />
@@ -160,8 +160,8 @@ export function DroneLedRing({ rgb, statusKey = null, low }: { rgb?: RingRgb; st
       </instancedMesh>
       <instancedMesh ref={lensGlass} args={[undefined, undefined, lenses.length]} renderOrder={2}>
         <sphereGeometry args={[2.4, low ? 10 : 16, low ? 6 : 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
-        <meshPhysicalMaterial color="#e4f3ff" transparent opacity={0.36} depthWrite={false}
-          roughness={0.18} metalness={0.05} clearcoat={1} clearcoatRoughness={0.13} />
+        <meshStandardMaterial color="#3c4c56" transparent opacity={0.37} depthWrite={false}
+          roughness={0.26} metalness={0.04} />
       </instancedMesh>
       <instancedMesh ref={halos} args={[undefined, undefined, lenses.length]} renderOrder={3} visible={strength > 0}>
         <planeGeometry args={[8.6, 8.6]} />
@@ -169,7 +169,7 @@ export function DroneLedRing({ rgb, statusKey = null, low }: { rgb?: RingRgb; st
       </instancedMesh>
       {[[-32, -28], [28, -32], [32, 28], [-28, 32]].map(([x, z]) => <mesh key={x} position={[x, -22.6, z]}>
         <cylinderGeometry args={[1.45, 1.45, 0.8, 12]} />
-        <meshStandardMaterial color="#65696b" roughness={0.29} metalness={0.7} />
+        <meshStandardMaterial color="#383e44" roughness={0.29} metalness={0.7} />
       </mesh>)}
       <Connector />
     </group>
@@ -177,7 +177,6 @@ export function DroneLedRing({ rgb, statusKey = null, low }: { rgb?: RingRgb; st
       <primitive object={socketTarget} />
       <spotLight target={socketTarget} color={color} intensity={strength > 0 ? (rgb ? 1.45 : 0.42) : 0}
         angle={0.8} penumbra={0.95} decay={1.2} distance={3.4} />
-      {!low && <pointLight color={color} intensity={strength > 0 ? (rgb ? 0.035 : 0.012) : 0} decay={2} distance={0.25} />}
     </group>
   </>;
 }

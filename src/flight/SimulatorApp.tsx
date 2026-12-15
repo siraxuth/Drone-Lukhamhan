@@ -14,6 +14,7 @@ import { defaultConfig, setupDefaults } from '@/studio/catalog';
 import { defaultServoTuneSettings } from '@/studio/servo-settings';
 import { useBlueprint } from '@/drone/useBlueprint';
 import { blueprintMass } from '@/drone/blueprint';
+import { StudioLocaleContext, studioTranslations } from '@/studio/studio-locale';
 import { useWorkspaceSettings } from '@/studio/useWorkspaceSettings';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
@@ -315,6 +316,11 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const customDrone=!desktop&&wantsCustomDrone;
   useEffect(()=>{if(!blueprintReady)return;if(qs.get('custom')!=='1'&&localStorage.getItem('drone-studio:sim-custom')==='1')setCustomDrone(true);},[blueprintReady]);
   const [settings, setSettings] = useWorkspaceSettings(desktop);
+  const locale = settings.interfaceLanguage;
+  const t = studioTranslations[locale];
+  const localLevel = (level: string) => ({ 'เริ่มต้น': t('เริ่มต้น', 'Beginner'), 'ง่าย': t('ง่าย', 'Easy'),
+    'ปานกลาง': t('ปานกลาง', 'Intermediate'), 'กลาง': t('กลาง', 'Intermediate'),
+    'ยาก': t('ยาก', 'Advanced') }[level] ?? level);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const codeFileInput = useRef<HTMLInputElement>(null);const projectFileInput=useRef<HTMLInputElement>(null);const [projectMessage,setProjectMessage]=useState('');
   const [radioMode, setRadioMode] = useState(remoteOnly);
@@ -451,14 +457,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         if (!response.ok) throw new Error('workspace save failed');
       }
       setSaveStatus('saved');
-      toast.add({ title: 'บันทึกงาน Simulator แล้ว', description: signedIn ? 'บันทึกในเครื่องและบัญชีแล้ว' : 'บันทึกไว้ในเครื่องนี้', type: 'success' });
+      toast.add({ title: t("บันทึกงาน Simulator แล้ว", "Simulator workspace saved"), description: signedIn ? t("บันทึกในเครื่องและบัญชีแล้ว", "Saved on this device and to your account.") : t("บันทึกไว้ในเครื่องนี้", "Saved on this device."), type: 'success' });
     } catch (error) {
       setSaveStatus('error');
-      toast.add({ title: 'บันทึกงาน Simulator ไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
+      toast.add({ title: t("บันทึกงาน Simulator ไม่สำเร็จ", "Could not save simulator workspace"), description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' });
     }
   };
 
-  useEffect(() => { document.title = `${remoteOnly ? 'สนามรีโมท' : 'ตัวจำลองการบิน'} · ชมรมโดรน ลือคำหาญฯ`; }, [remoteOnly]);
+  useEffect(() => { document.title = `${remoteOnly ? t("สนามรีโมท", "Remote control field") : t("ตัวจำลองการบิน", "Flight simulator")} · ชมรมโดรน ลือคำหาญฯ`; }, [remoteOnly]);
 
   const onFinish = useCallback((result: Result) => {
     setPayloads((current) => ({ ...current, [sc.slug]: result.payloadRemaining }));
@@ -508,7 +514,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${sc.slug}.ino`; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.add({ title: 'ดาวน์โหลดโค้ดแล้ว', description: `${sc.slug}.ino`, type: 'success' });
+    toast.add({ title: t("ดาวน์โหลดโค้ดแล้ว", "Code downloaded"), description: `${sc.slug}.ino`, type: 'success' });
   };
   const useBlockProgram = (targetSlug: string, program: BlockProgram, skipped: number) => {
     setBlockProgram(program);
@@ -567,7 +573,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   };
 
   const categories = [...new Set(scenarios.flatMap((s) => s.config.tags?.length ? s.config.tags : [s.config.event]))];
-  const typeLabel: Record<string, string> = { route: 'วางเส้นทาง', checkpoint: 'Checkpoint', altitude: 'ความสูง', hoop: 'ลอดห่วง', cargo: 'ปล่อยบอล', landing: 'ลงจอด', target: 'ยิงเป้า', mixed: 'ภารกิจผสม', mission: 'ปล่อยบอล', aviation: 'แตะลูกโป่ง', innovation: 'ยิงเป้า' };
+  const typeLabel: Record<string, string> = { route: t("วางเส้นทาง", "Route planning"), checkpoint: 'Checkpoint', altitude: t("ความสูง", "Altitude"), hoop: t("ลอดห่วง", "Fly through hoops"), cargo: t("ปล่อยบอล", "Ball drop"), landing: t("ลงจอด", "Landing"), target: t("ยิงเป้า", "Target course"), mixed: t("ภารกิจผสม", "Combined mission"), mission: t("ปล่อยบอล", "Ball drop"), aviation: t("แตะลูกโป่ง", "Balloon course"), innovation: t("ยิงเป้า", "Target course") };
   const filteredScenarios = scenarios.filter((s) => {
     const tags = s.config.tags?.length ? s.config.tags : [s.config.event];
     return (missionLevel === 'ทุกระดับ' || s.level === missionLevel)
@@ -581,62 +587,61 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
 
   const payloadControls = <>
 
-            <div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto text-sm font-bold">เตรียมโดรน · Shift+S</h2>{sc.config.requiresPayload && <span className="text-xs text-muted-foreground">บอล ซ้าย {payload.L}/20 · ขวา {payload.R}/20</span>}{sc.config.requiresPayload && <Button size="sm" variant="outline" className="min-h-9" onClick={reloadPayload} disabled={!canReload || requestedLoadReady} title={!canReload ? 'ต้องกลับมาลงบนฐานก่อน' : undefined}>{`ใส่บอล ${loadCount.L + loadCount.R} ลูก`}</Button>}</div>
-            {!canReload ? <p className="text-xs text-muted-foreground">เติมบอลได้เมื่อโดรนลงบนฐานแล้ว</p> : requestedLoadReady ? <p className="text-xs text-muted-foreground">ใส่บอลตามจำนวนที่เลือกแล้ว พร้อมบิน</p> : <p className="text-xs text-muted-foreground">ถ้าโจทย์ให้ปล่อยบอล ให้เติมก่อนกด KEY</p>}
+            <div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto text-sm font-bold">{t("เตรียมโดรน · Shift+S", "Prepare drone")}</h2>{sc.config.requiresPayload && <span className="text-xs text-muted-foreground">{t("บอล ซ้าย", "Balls left")}{payload.L}{t("/20 · ขวา", "/20 · right")}{payload.R}/20</span>}{sc.config.requiresPayload && <Button size="sm" variant="outline" className="min-h-9" onClick={reloadPayload} disabled={!canReload || requestedLoadReady} title={!canReload ? t("ต้องกลับมาลงบนฐานก่อน", "Land on the pad first.") : undefined}>{`ใส่บอล ${loadCount.L + loadCount.R} ลูก`}</Button>}</div>
+            {!canReload ? <p className="text-xs text-muted-foreground">{t("เติมบอลได้เมื่อโดรนลงบนฐานแล้ว", "Land on the pad to reload.")}</p> : requestedLoadReady ? <p className="text-xs text-muted-foreground">{t("ใส่บอลตามจำนวนที่เลือกแล้ว พร้อมบิน", "Balls loaded. Ready to fly.")}</p> : <p className="text-xs text-muted-foreground">{t("ถ้าโจทย์ให้ปล่อยบอล ให้เติมก่อนกด KEY", "Load balls before running a drop mission.")}</p>}
           <div className="flex flex-wrap gap-3">
-              {(['L', 'R'] as const).map(side => <label key={side} className="flex items-center gap-2 text-sm">เติมฝั่ง{side === 'L' ? 'ซ้าย' : 'ขวา'}
-                <input aria-label={`จำนวนบอลฝั่ง${side === 'L' ? 'ซ้าย' : 'ขวา'}`} type="number" min={0} max={20} step={1} disabled={!canReload} value={loadDraft[side]} onFocus={e => e.currentTarget.select()} onChange={e => { const raw = e.target.value; setLoadDraft(c => ({ ...c, [side]: raw === '' ? '' : String(Math.max(0, Math.min(20, Math.trunc(Number(raw) || 0)))) })); }} className="h-9 w-16 squircle-xl border border-line bg-surface px-2" /> ลูก
-              </label>)}
+              {(['L', 'R'] as const).map(side => <label key={side} className="flex items-center gap-2 text-sm">{t("เติมฝั่ง", "Load side")}{side === 'L' ? t("ซ้าย", "Left") : t("ขวา", "Right")}
+                <input aria-label={`จำนวนบอลฝั่ง${side === 'L' ? t("ซ้าย", "Left") : t("ขวา", "Right")}`} type="number" min={0} max={20} step={1} disabled={!canReload} value={loadDraft[side]} onFocus={e => e.currentTarget.select()} onChange={e => { const raw = e.target.value; setLoadDraft(c => ({ ...c, [side]: raw === '' ? '' : String(Math.max(0, Math.min(20, Math.trunc(Number(raw) || 0)))) })); }} className="h-9 w-16 squircle-xl border border-line bg-surface px-2" />{t("ลูก", "balls")}</label>)}
             </div>
             <p className="font-mono text-xs text-muted-foreground">L · CH1 {payloadChannels[1]} / CH3 {payloadChannels[3]} · R · CH4 {payloadChannels[4]} / CH6 {payloadChannels[6]}</p>
-            {sc.config.objects.filter((o): o is Extract<SceneObject, { type: 'platform' }> => o.type === 'platform').map(o => <p key={o.id} className="text-xs text-muted-foreground">{o.id}: ต้องใส่ {o.requiredBalls ?? 20} ลูก</p>)}
+            {sc.config.objects.filter((o): o is Extract<SceneObject, { type: 'platform' }> => o.type === 'platform').map(o => <p key={o.id} className="text-xs text-muted-foreground">{o.id}: ต้องใส่ {o.requiredBalls ?? 20}{t("ลูก", "balls")}</p>)}
           
   </>;
   return (
-    <main data-simulator-shell data-desktop={desktop ? 'true' : 'false'} data-mobile-panel={mobilePanel} className={`flex w-full min-w-0 flex-col bg-canvas ${desktop ? 'fixed inset-0 z-40 h-dvh overflow-hidden' : 'min-h-svh pt-[4.75rem] xl:h-svh xl:overflow-hidden'}`}>
+    <StudioLocaleContext.Provider value={locale}><main lang={locale} data-simulator-shell data-desktop={desktop ? 'true' : 'false'} data-mobile-panel={mobilePanel} className={`flex w-full min-w-0 flex-col bg-canvas ${desktop ? 'fixed inset-0 z-40 h-dvh overflow-hidden' : 'min-h-svh pt-[4.75rem] xl:h-svh xl:overflow-hidden'}`}>
       <Toaster />
       <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} onChange={setSettings} desktopMode={desktop} />
-      <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label="เปิดไฟล์โค้ดใน Simulator" onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { try { setCode(await file.text()); setEditorMode('cpp'); toast.add({ title: 'เปิดไฟล์โค้ดแล้ว', description: file.name, type: 'success' }); } catch (error) { toast.add({ title: 'เปิดไฟล์โค้ดไม่สำเร็จ', description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' }); } } }} />
-      <nav data-simulator-toolbar aria-label="เมนูพื้นที่ทำงาน" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
+      <input ref={codeFileInput} type="file" accept=".ino,.cpp,.hpp,.h,.txt" className="sr-only" aria-label={t("เปิดไฟล์โค้ดใน Simulator", "Open a code file in Simulator")} onChange={async event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) { try { setCode(await file.text()); setEditorMode('cpp'); toast.add({ title: t("เปิดไฟล์โค้ดแล้ว", "Code file opened"), description: file.name, type: 'success' }); } catch (error) { toast.add({ title: t("เปิดไฟล์โค้ดไม่สำเร็จ", "Could not open code file"), description: error instanceof Error ? error.message : String(error), type: 'error', timeout: 0, priority: 'high' }); } } }} />
+      <nav data-simulator-toolbar aria-label={t("เมนูพื้นที่ทำงาน", "Workspace menu")} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-3 py-1.5 sm:px-6">
         <span className="mr-2 text-sm font-bold">Drone Simulator</span>
-        <Link href="/" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><House className="size-4" aria-hidden /> หน้าแรก</Link>
-        <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>ไฟล์</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuGroup>
-          <DropdownMenuLabel>โค้ดภารกิจ</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => codeFileInput.current?.click()}><FolderOpen aria-hidden /> เปิดไฟล์โค้ด…</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void saveNow()}><Save aria-hidden /> บันทึกภารกิจ</DropdownMenuItem>
-          <DropdownMenuItem onClick={downloadCode}><Download aria-hidden /> ดาวน์โหลด C++ (.ino)</DropdownMenuItem>
+        <Link href="/" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><House className="size-4" aria-hidden />{t("หน้าแรก", "Home")}</Link>
+        <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>{t("ไฟล์", "File")}</DropdownMenuTrigger><DropdownMenuContent align="start"><DropdownMenuGroup>
+          <DropdownMenuLabel>{t("โค้ดภารกิจ", "Mission code")}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => codeFileInput.current?.click()}><FolderOpen aria-hidden />{t("เปิดไฟล์โค้ด…", "Open code file…")}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void saveNow()}><Save aria-hidden />{t("บันทึกภารกิจ", "Save mission")}</DropdownMenuItem>
+          <DropdownMenuItem onClick={downloadCode}><Download aria-hidden />{t("ดาวน์โหลด C++ (.ino)", "Download C++ (.ino)")}</DropdownMenuItem>
         </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
-        <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>แก้ไข</DropdownMenuTrigger><DropdownMenuContent align="start">
-          <DropdownMenuItem onClick={() => window.__droneStudioMonaco?.undo()}><Undo2 aria-hidden /> Undo</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => window.__droneStudioMonaco?.redo()}><Redo2 aria-hidden /> Redo</DropdownMenuItem>
-          <DropdownMenuSeparator /><DropdownMenuItem onClick={() => window.__droneStudioMonaco?.find()}><Search aria-hidden /> ค้นหาในโค้ด</DropdownMenuItem>
+        <DropdownMenu><DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>{t("แก้ไข", "Edit")}</DropdownMenuTrigger><DropdownMenuContent align="start">
+          <DropdownMenuItem onClick={() => window.__droneStudioMonaco?.undo()}><Undo2 aria-hidden /> {t("เลิกทำ", "Undo")}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => window.__droneStudioMonaco?.redo()}><Redo2 aria-hidden /> {t("ทำซ้ำ", "Redo")}</DropdownMenuItem>
+          <DropdownMenuSeparator /><DropdownMenuItem onClick={() => window.__droneStudioMonaco?.find()}><Search aria-hidden />{t("ค้นหาในโค้ด", "Find in code")}</DropdownMenuItem>
         </DropdownMenuContent></DropdownMenu>
         <Link href="/studio" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><CodeXml className="size-4" aria-hidden /> Studio</Link>
         <span aria-current="page" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl bg-surface-2 px-2.5 text-sm font-semibold"><Gamepad2 className="size-4" aria-hidden /> Simulator</span>
-        <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><BookOpen className="size-4" aria-hidden /> คู่มือ</Link>
-        <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>เปิด .droneproj</Button>{!desktop&&<Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>เก็บโปรเจกต์</Button>}
-        <input ref={projectFileInput} type="file" accept=".droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>100*1024*1024){const message='ไฟล์ใหญ่เกิน 100 MB';setProjectMessage(message);toast.add({title:'เปิดโปรเจกต์ไม่สำเร็จ',description:message,type:'error',timeout:0,priority:'high'});return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage('เปิดโปรเจกต์พร้อมโมเดลแล้ว');toast.add({title:'เปิดโปรเจกต์แล้ว',description:file.name,type:'success'});}).catch(error=>{const message=error instanceof Error?error.message:String(error);setProjectMessage(message);toast.add({title:'เปิดโปรเจกต์ไม่สำเร็จ',description:message,type:'error',timeout:0,priority:'high'});});}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
-        {!desktop&&<><Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">แต่งโดรน</Link>
-        <select aria-label="โดรนที่ใช้จำลอง" className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">โดรนบทเรียนเดิม</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select></>}
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden /> ตั้งค่า</Button>
+        <Link href="/docs" className="inline-flex min-h-9 items-center gap-1.5 squircle-xl px-2.5 text-sm font-medium hover:bg-surface-2"><BookOpen className="size-4" aria-hidden />{t("คู่มือ", "Documentation")}</Link>
+        <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>{t("เปิด .droneproj", "Open .droneproj")}</Button>{!desktop&&<Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>{t("เก็บโปรเจกต์", "Save project")}</Button>}
+        <input ref={projectFileInput} type="file" accept=".droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>100*1024*1024){const message=t("ไฟล์ใหญ่เกิน 100 MB", "The file exceeds 100 MB.");setProjectMessage(message);toast.add({title:t("เปิดโปรเจกต์ไม่สำเร็จ", "Could not open project"),description:message,type:'error',timeout:0,priority:'high'});return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage(t("เปิดโปรเจกต์พร้อมโมเดลแล้ว", "Project and model opened"));toast.add({title:t("เปิดโปรเจกต์แล้ว", "Project opened"),description:file.name,type:'success'});}).catch(error=>{const message=error instanceof Error?error.message:String(error);setProjectMessage(message);toast.add({title:t("เปิดโปรเจกต์ไม่สำเร็จ", "Could not open project"),description:message,type:'error',timeout:0,priority:'high'});});}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
+        {!desktop&&<><Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">{t("แต่งโดรน", "Customize drone")}</Link>
+        <select aria-label={t("โดรนที่ใช้จำลอง", "Drone model")} className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">{t("โดรนบทเรียนเดิม", "Standard drone")}</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select></>}
+        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden />{t("ตั้งค่า", "Settings")}</Button>
       </nav>
       <header data-simulator-heading className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
-        <div className="min-w-0 flex-1"><h1 className="truncate text-base font-extrabold sm:text-2xl">{remoteOnly ? 'สนามรีโมท' : 'สนามฝึกการบินโดรน'}</h1><p className="hidden text-sm text-muted-foreground lg:block">{remoteOnly ? 'บังคับด้วยก้าน สลับมารันโค้ด แล้วกลับไปบังคับได้ระหว่างบิน' : 'วางแผนคำสั่ง ดูเส้นทางจริง แล้วเรียนรู้จากสิ่งที่คลาดเคลื่อน'}</p></div>
-        {!remoteOnly && qs.get('lesson') !== '1' && <Button variant="outline" className="min-h-10 px-2 sm:px-4" data-sim-guide aria-label="วิธีใช้"><CircleHelp className="size-4" /><span className="hidden sm:inline">วิธีใช้</span></Button>}
-        <Link aria-label={remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'} href={remoteOnly ? '/simulator' : '/simulator/remote'} className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Gamepad2 className="size-4" aria-hidden /> <span className="hidden sm:inline">{remoteOnly ? 'สนามเขียนโค้ด' : 'สนามรีโมท'}</span></Link>
-        {remoteOnly && <Link href="/simulator/rescue" className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Map className="size-4" aria-hidden /> ห้องกู้ภัย 3D</Link>}
-        <Button type="button" variant="outline" aria-label={saveStatus === 'saving' ? 'กำลังบันทึก' : 'บันทึก'} className="min-h-10 px-2 sm:px-4" disabled={!workspaceReady || saveStatus === 'saving'} onClick={saveNow}><Save className="size-4" /><span className="hidden sm:inline">{saveStatus === 'saving' ? 'กำลังเซฟ' : 'เซฟ'}</span></Button>
-        <span role="status" className="col-span-2 hidden min-w-0 text-xs text-muted-foreground sm:order-none sm:block sm:w-auto">{saveStatus === 'saving' ? 'กำลังบันทึก…' : saveStatus === 'saved' ? signedIn ? 'บันทึกในบัญชีแล้ว' : 'บันทึกในเครื่องแล้ว' : saveStatus === 'error' ? 'บันทึกไม่สำเร็จ กดเซฟอีกครั้ง' : ''}</span>
-        <Button className="min-h-10 whitespace-nowrap px-2 sm:px-4" aria-label="เลือกภารกิจ" data-tour="sim-pick" onClick={() => setPanel('pick')}><BookOpen className="size-4" /><span className="hidden sm:inline">เลือกภารกิจ</span></Button>
+        <div className="min-w-0 flex-1"><h1 className="truncate text-base font-extrabold sm:text-2xl">{remoteOnly ? t("สนามรีโมท", "Remote control field") : t("สนามฝึกการบินโดรน", "Drone flight training")}</h1><p className="hidden text-sm text-muted-foreground lg:block">{remoteOnly ? t("บังคับด้วยก้าน สลับมารันโค้ด แล้วกลับไปบังคับได้ระหว่างบิน", "Fly with the sticks and switch to code during a flight.") : t("วางแผนคำสั่ง ดูเส้นทางจริง แล้วเรียนรู้จากสิ่งที่คลาดเคลื่อน", "Write a flight plan and compare it with the simulated path.")}</p></div>
+        {!remoteOnly && qs.get('lesson') !== '1' && <Button variant="outline" className="min-h-10 px-2 sm:px-4" data-sim-guide aria-label={t("วิธีใช้", "Help")}><CircleHelp className="size-4" /><span className="hidden sm:inline">{t("วิธีใช้", "Help")}</span></Button>}
+        <Link aria-label={remoteOnly ? t("สนามเขียนโค้ด", "Coding field") : t("สนามรีโมท", "Remote control field")} href={remoteOnly ? '/simulator' : '/simulator/remote'} className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Gamepad2 className="size-4" aria-hidden /> <span className="hidden sm:inline">{remoteOnly ? t("สนามเขียนโค้ด", "Coding field") : t("สนามรีโมท", "Remote control field")}</span></Link>
+        {remoteOnly && <Link href="/simulator/rescue" className="inline-flex min-h-10 items-center gap-1.5 squircle-xl border border-line px-2 text-sm font-semibold hover:bg-surface-2 sm:px-3"><Map className="size-4" aria-hidden />{t("ห้องกู้ภัย 3D", "3D rescue room")}</Link>}
+        <Button type="button" variant="outline" aria-label={saveStatus === 'saving' ? t("กำลังบันทึก", "Saving") : t("บันทึก", "Save")} className="min-h-10 px-2 sm:px-4" disabled={!workspaceReady || saveStatus === 'saving'} onClick={saveNow}><Save className="size-4" /><span className="hidden sm:inline">{saveStatus === 'saving' ? t("กำลังเซฟ", "Saving") : t("เซฟ", "Save")}</span></Button>
+        <span role="status" className="col-span-2 hidden min-w-0 text-xs text-muted-foreground sm:order-none sm:block sm:w-auto">{saveStatus === 'saving' ? t("กำลังบันทึก…", "Saving…") : saveStatus === 'saved' ? signedIn ? t("บันทึกในบัญชีแล้ว", "Saved to your account") : t("บันทึกในเครื่องแล้ว", "Saved on this device") : saveStatus === 'error' ? t("บันทึกไม่สำเร็จ กดเซฟอีกครั้ง", "Could not save. Try again.") : ''}</span>
+        <Button className="min-h-10 whitespace-nowrap px-2 sm:px-4" aria-label={t("เลือกภารกิจ", "Choose mission")} data-tour="sim-pick" onClick={() => setPanel('pick')}><BookOpen className="size-4" /><span className="hidden sm:inline">{t("เลือกภารกิจ", "Choose mission")}</span></Button>
       </header>
       <div data-simulator-workspace className={`grid w-full min-h-0 min-w-0 flex-1 auto-rows-max grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4 xl:min-h-0 xl:auto-rows-[minmax(0,1fr)] xl:overflow-hidden ${radioMode ? 'xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2.6fr)]' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'}`}>
-        <section data-simulator-stage data-tour="sim-stage" aria-label="สนามจำลอง" className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
+        <section data-simulator-stage data-tour="sim-stage" aria-label={t("สนามจำลอง", "Simulator")} className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
           <div className="min-w-0 squircle-2xl border border-line bg-surface">
             <div className="flex min-w-0 items-center gap-2 px-3 py-2">
-            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{sc.level} · {pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
+            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{localLevel(sc.level)} · {pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
               <Button size="sm" variant="outline" className="min-h-9" data-tour="sim-brief-toggle" aria-expanded={briefOpen} aria-controls="sim-mission-brief" onClick={() => setBriefOpen(!briefOpen)}>
                 <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${briefOpen ? 'rotate-180' : ''}`} />
-                {briefOpen ? 'ซ่อนโจทย์' : 'อ่านโจทย์'}
+                {briefOpen ? t("ซ่อนโจทย์", "Hide brief") : t("อ่านโจทย์", "Read brief")}
               </Button>
             </div>
             <div id="sim-mission-brief" inert={!briefOpen} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${briefOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
@@ -649,35 +654,35 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           <div data-tour="sim-stage-canvas" className="min-w-0 squircle-3xl border border-line bg-surface p-2 sm:p-3">
             <FlightRunner event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} blockCommandCounts={blockCommandCounts} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen || settingsOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
           </div>
-          {sc.config.requiresPayload && <section ref={payloadPanel} className="grid gap-2 squircle-2xl border border-line bg-surface p-3" aria-label="เตรียมโดรน" aria-keyshortcuts="Shift+S">{payloadControls}</section>}
+          {sc.config.requiresPayload && <section ref={payloadPanel} className="grid gap-2 squircle-2xl border border-line bg-surface p-3" aria-label={t("เตรียมโดรน", "Prepare drone")} aria-keyshortcuts="Shift+S">{payloadControls}</section>}
           <Dialog open={payloadDialogOpen} onOpenChange={setPayloadDialogOpen}>
             <DialogContent data-payload-dialog overlayClassName="z-[150]" className="z-[151] sm:max-w-md" onKeyDown={event => event.stopPropagation()}>
-              <DialogHeader><DialogTitle>เตรียมโดรน</DialogTitle><DialogDescription>กำหนดจำนวนบอลซ้าย–ขวา แล้วกดใส่บอล</DialogDescription></DialogHeader>
+              <DialogHeader><DialogTitle>{t("เตรียมโดรน", "Prepare drone")}</DialogTitle><DialogDescription>{t("กำหนดจำนวนบอลซ้าย–ขวา แล้วกดใส่บอล", "Select how many balls to load on each side.")}</DialogDescription></DialogHeader>
               <div className="grid gap-3">{payloadControls}</div>
-              <Button onClick={() => setPayloadDialogOpen(false)}>เสร็จแล้ว กลับสนาม</Button>
+              <Button onClick={() => setPayloadDialogOpen(false)}>{t("เสร็จแล้ว กลับสนาม", "Done")}</Button>
             </DialogContent>
           </Dialog>
         </section>
-        {radioMode && <aside className="order-2 grid min-w-0 content-start gap-3 self-start xl:order-1" aria-label="คู่มือฝึกบิน">
+        {radioMode && <aside className="order-2 grid min-w-0 content-start gap-3 self-start xl:order-1" aria-label={t("คู่มือฝึกบิน", "Flight guide")}>
           <section className="grid gap-3 squircle-3xl border border-line bg-surface p-4">
-            <h2 className="flex items-center gap-2 text-lg font-bold"><Gamepad2 aria-hidden className="size-5" /> ฝึกบินบังคับ</h2>
+            <h2 className="flex items-center gap-2 text-lg font-bold"><Gamepad2 aria-hidden className="size-5" />{t("ฝึกบินบังคับ", "Manual flight training")}</h2>
             <ol className="grid gap-2 text-sm">
               {[
-                ['K1', 'สลับได้ระหว่างบิน', 'เข้า Coding แล้วกด K2–K10 เพื่อเรียกฟังก์ชัน กด K1 อีกครั้งเพื่อบังคับต่อ · รีโมต RCSA E01 ใช้ปุ่มเปลี่ยนโหมดบนรีโมตแทน K1 และใช้ปุ่ม calibrate / takeoff แทน K2 / K8'],
-                ['K2', 'ตั้งศูนย์', 'วางก้านไว้กลาง แล้วรอ 3 วินาที'],
-                ['K8', 'ขึ้นบิน', 'ใบพัดเร่งรอบ 3 วินาที แล้วโดรนจึงยกตัว'],
+                ['K1', t("สลับได้ระหว่างบิน", "Switch during flight"), t("เข้า Coding แล้วกด K2–K10 เพื่อเรียกฟังก์ชัน กด K1 อีกครั้งเพื่อบังคับต่อ · รีโมต RCSA E01 ใช้ปุ่มเปลี่ยนโหมดบนรีโมตแทน K1 และใช้ปุ่ม calibrate / takeoff แทน K2 / K8", "In coding mode, press K2–K10 to run a function, then press K1 to return to manual. On the RCSA E01 use the dedicated mode, calibration, and takeoff buttons.")],
+                ['K2', t("ตั้งศูนย์", "Calibrate"), t("วางก้านไว้กลาง แล้วรอ 3 วินาที", "Center both sticks and wait 3 seconds.")],
+                ['K8', t("ขึ้นบิน", "Take off"), t("ใบพัดเร่งรอบ 3 วินาที แล้วโดรนจึงยกตัว", "The propellers spin up for 3 seconds before takeoff.")],
               ].map(([key, title, detail]) => <li key={key} className="grid grid-cols-[auto_1fr] gap-2 squircle-xl border border-line bg-surface-2 p-2">
                 <kbd className="self-start squircle-lg border border-line bg-surface px-2 py-1 font-mono text-xs font-bold">{key}</kbd>
                 <div><p className="font-semibold">{title}</p><p className="text-xs leading-5 text-muted-foreground">{detail}</p></div>
               </li>)}
             </ol>
             <dl className="grid gap-2 border-t border-line pt-3 text-xs leading-5">
-              <div><dt className="font-semibold">ก้านซ้าย</dt><dd className="text-muted-foreground">ขึ้น/ลงเปลี่ยนความสูง · ซ้าย/ขวาหมุนหัว</dd></div>
-              <div><dt className="font-semibold">ก้านขวา</dt><dd className="text-muted-foreground">หน้า/หลัง/ซ้าย/ขวา ตามทิศที่หัวโดรนหันอยู่</dd></div>
+              <div><dt className="font-semibold">{t("ก้านซ้าย", "Left stick")}</dt><dd className="text-muted-foreground">{t("ขึ้น/ลงเปลี่ยนความสูง · ซ้าย/ขวาหมุนหัว", "Up and down change altitude. Left and right rotate the drone.")}</dd></div>
+              <div><dt className="font-semibold">{t("ก้านขวา", "Right stick")}</dt><dd className="text-muted-foreground">{t("หน้า/หลัง/ซ้าย/ขวา ตามทิศที่หัวโดรนหันอยู่", "Move forward, backward, or sideways relative to the drone heading.")}</dd></div>
             </dl>
           </section>
           <section className="grid gap-2 squircle-3xl border border-line bg-surface p-4">
-            <h2 className="text-sm font-bold">โจทย์ฝึกแนะนำ</h2>
+            <h2 className="text-sm font-bold">{t("โจทย์ฝึกแนะนำ", "Suggested practice")}</h2>
             {RADIO_COURSES.map(id => scenarios.find(scenario => scenario.slug === id)).filter(scenario => scenario !== undefined).map(scenario => (
               <Button key={scenario.slug} type="button" variant={scenario.slug === slug ? 'default' : 'outline'} aria-pressed={scenario.slug === slug}
                 className="h-auto min-h-10 justify-start whitespace-normal text-left" onClick={() => pick(scenario.slug)}>{scenario.title}</Button>
@@ -685,19 +690,19 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
           </section>
         </aside>}
         <aside data-simulator-code hidden={radioMode} className={`order-2 ${radioMode ? 'hidden' : 'grid'} min-h-0 min-w-0 content-start gap-2 xl:order-1 xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:pr-1`}>
-          <section className="grid h-[38rem] min-h-[28rem] min-w-0 xl:h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden squircle-3xl border border-line bg-surface xl:min-h-0" data-tour="sim-code" aria-label="โค้ดภารกิจ">
+          <section className="grid h-[38rem] min-h-[28rem] min-w-0 xl:h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden squircle-3xl border border-line bg-surface xl:min-h-0" data-tour="sim-code" aria-label={t("โค้ดภารกิจ", "Mission code")}>
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-              <div className="min-w-0 flex-1"><h2 className="font-bold">เขียนโค้ดภารกิจ</h2><p data-sim-editor-help className="text-xs text-muted-foreground">{editorMode === 'blocks' ? 'Connect commands below a KEY block, then press that key to test.' : remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
-              {!remoteOnly && <Button className="min-h-10" data-sim-course>ฝึกเขียนโค้ด</Button>}
+              <div className="min-w-0 flex-1"><h2 className="font-bold">{t("เขียนโค้ดภารกิจ", "Write mission code")}</h2><p data-sim-editor-help className="text-xs text-muted-foreground">{editorMode === 'blocks' ? 'Connect commands below a KEY block, then press that key to test.' : remoteOnly ? 'ผูก K2–K10 แล้วกดปุ่มบนรีโมทเมื่ออยู่ในโหมด Coding' : 'เขียนฟังก์ชัน → ผูก KEY → กดปุ่มใต้สนาม'}</p></div>
+              {!remoteOnly && <Button className="min-h-10" data-sim-course>{t("ฝึกเขียนโค้ด", "Coding lessons")}</Button>}
               <KeyExamplePopover />
             </div>
             <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-3 py-2">
-        <div role="tablist" aria-label="รูปแบบการเขียนโปรแกรม" className="flex items-center gap-1 squircle-xl border border-line bg-surface p-1">
-          <button type="button" role="tab" aria-selected={editorMode === 'blocks'} onClick={enterBlocks} className={`inline-flex h-8 items-center gap-1.5 squircle-lg px-3 text-sm font-semibold transition-colors ${editorMode === 'blocks' ? 'bg-brand-blue text-background' : 'hover:bg-surface-2'}`}><Blocks className="size-4" /> บล็อก</button>
+        <div role="tablist" aria-label={t("รูปแบบการเขียนโปรแกรม", "Programming mode")} className="flex items-center gap-1 squircle-xl border border-line bg-surface p-1">
+          <button type="button" role="tab" aria-selected={editorMode === 'blocks'} onClick={enterBlocks} className={`inline-flex h-8 items-center gap-1.5 squircle-lg px-3 text-sm font-semibold transition-colors ${editorMode === 'blocks' ? 'bg-brand-blue text-background' : 'hover:bg-surface-2'}`}><Blocks className="size-4" />{t("บล็อก", "Blocks")}</button>
           <button type="button" role="tab" aria-selected={editorMode === 'cpp'} onClick={() => setEditorMode('cpp')} className={`inline-flex h-8 items-center gap-1.5 squircle-lg px-3 text-sm font-semibold transition-colors ${editorMode === 'cpp' ? 'bg-brand-blue text-background' : 'hover:bg-surface-2'}`}><Braces className="size-4" /> C++</button>
         </div>
-        <Button variant="outline" className="min-h-9" onClick={() => setTuningOpen(true)}>ปรับจูนขั้นสูง</Button>
-        {edited && <Button variant="outline" onClick={resetCode}><RotateCcw className="size-4" /> คืนโค้ดตั้งต้น</Button>}
+        <Button variant="outline" className="min-h-9" onClick={() => setTuningOpen(true)}>{t("ปรับจูนขั้นสูง", "Advanced tuning")}</Button>
+        {edited && <Button variant="outline" onClick={resetCode}><RotateCcw className="size-4" />{t("คืนโค้ดตั้งต้น", "Restore starter code")}</Button>}
             </div>
             {editorMode === 'cpp'
               ? <div data-sim-editor className="grid min-h-0 min-w-0"><WorkspaceCodeEditor key={sc.slug} desktop={desktop} value={code} onChange={setCode} commands={commands} settings={settings} /></div>
@@ -706,14 +711,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
                     {blockSkipped > 0 && <p role="status" className="border-b border-line bg-emphasis px-3 py-2 text-xs text-emphasis-foreground">นำเข้าเป็นบล็อกแล้ว ข้าม {blockSkipped} ส่วนที่ไม่มีบล็อกรองรับ โค้ด C++ ส่วนนั้นไม่ได้อยู่ในโปรแกรมบล็อก</p>}
                     <BlockProgramEditor key={`${sc.slug}-${blockRevision}`} program={blockProgram} activeCommand={activeBlockCommand} onChange={onBlockProgramChange} />
                   </div>
-                : <div className="grid min-h-[26rem] place-items-center text-sm text-muted-foreground">กำลังเตรียมโปรแกรมบล็อก…</div>}
+                : <div className="grid min-h-[26rem] place-items-center text-sm text-muted-foreground">{t("กำลังเตรียมโปรแกรมบล็อก…", "Loading block workspace…")}</div>}
           </section>
 
         </aside>
       </div>
-      <nav data-simulator-mobile-nav aria-label="พื้นที่ Simulator" className="hidden shrink-0 grid-cols-2 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-        <button type="button" aria-current={mobilePanel === 'stage' ? 'page' : undefined} onClick={() => setMobilePanel('stage')} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobilePanel === 'stage' ? 'text-brand-blue' : 'text-muted-foreground'}`}><Gamepad2 aria-hidden className="size-5" /><span>สนามจำลอง</span></button>
-        <button type="button" aria-current={mobilePanel === 'code' ? 'page' : undefined} onClick={() => setMobilePanel('code')} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobilePanel === 'code' ? 'text-brand-blue' : 'text-muted-foreground'}`}><Braces aria-hidden className="size-5" /><span>เขียนโค้ด</span></button>
+      <nav data-simulator-mobile-nav aria-label={t("พื้นที่ Simulator", "Simulator workspace")} className="hidden shrink-0 grid-cols-2 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        <button type="button" aria-current={mobilePanel === 'stage' ? 'page' : undefined} onClick={() => setMobilePanel('stage')} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobilePanel === 'stage' ? 'text-brand-blue' : 'text-muted-foreground'}`}><Gamepad2 aria-hidden className="size-5" /><span>{t("สนามจำลอง", "Simulator")}</span></button>
+        <button type="button" aria-current={mobilePanel === 'code' ? 'page' : undefined} onClick={() => setMobilePanel('code')} className={`flex min-h-14 touch-manipulation flex-col items-center justify-center gap-0.5 text-xs font-semibold ${mobilePanel === 'code' ? 'text-brand-blue' : 'text-muted-foreground'}`}><Braces aria-hidden className="size-5" /><span>{t("เขียนโค้ด", "Code")}</span></button>
       </nav>
       {!remoteOnly && qs.get('lesson') !== '1' && <Tour id="simulator-guide-v2" steps={SIM_TOUR} autoOpenImmediately trigger="[data-sim-guide]" allowTargetInteraction paused={panel === 'pick' || tuningOpen || payloadDialogOpen || settingsOpen} />}
       <TuningLab open={tuningOpen} onOpenChange={setTuningOpen} config={config} mission={code}
@@ -726,31 +731,31 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
       <Dialog open={!!pendingBlockImport} onOpenChange={(open) => { if (!open) setPendingBlockImport(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>มีโค้ดบางส่วนที่แปลงเป็นบล็อกไม่ได้</DialogTitle>
+            <DialogTitle>{t("มีโค้ดบางส่วนที่แปลงเป็นบล็อกไม่ได้", "Some code cannot be converted to blocks.")}</DialogTitle>
             <DialogDescription>
               พบ {pendingBlockImport?.skipped ?? 0} ส่วนที่ยังไม่มีบล็อกตรงกัน หากไปต่อ ส่วนเหล่านี้จะไม่อยู่ใน workspace และโค้ดจะถูกสร้างใหม่จากบล็อก
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={() => setPendingBlockImport(null)}>กลับไปใช้ C++</Button>
+            <Button variant="outline" onClick={() => setPendingBlockImport(null)}>{t("กลับไปใช้ C++", "Keep C++")}</Button>
             <Button onClick={() => {
               if (!pendingBlockImport) return;
               useBlockProgram(pendingBlockImport.slug, pendingBlockImport.program, pendingBlockImport.skipped);
-            }}>ข้ามส่วนที่แปลงไม่ได้</Button>
+            }}>{t("ข้ามส่วนที่แปลงไม่ได้", "Skip unsupported code")}</Button>
           </div>
         </DialogContent>
       </Dialog>
       <Dialog open={panel === 'pick'} onOpenChange={(open) => setPanel(open ? 'pick' : null)}>
         <DialogContent className="max-h-[90svh] w-[96vw] gap-4 overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
-          <DialogHeader><DialogTitle className="font-display text-2xl font-extrabold">เลือกภารกิจ</DialogTitle><DialogDescription>เพิ่งเริ่มเขียนโค้ด ให้เริ่มจาก 6 ด่านแรกด้านล่าง หรือค้นหาและกรองจากทั้งหมด กดการ์ดหนึ่งครั้งเพื่อเลือก</DialogDescription></DialogHeader>
-          <section className="flex flex-wrap items-center gap-2 squircle-2xl border border-line bg-surface-2 px-3 py-2" aria-label="ภารกิจที่เลือกอยู่">
-            <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">กำลังใช้ </span><b>{sc.title}</b> · {sc.level}<span className="block text-xs text-muted-foreground">{pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
-            <Button size="sm" className="min-h-9" onClick={() => setPanel(null)}>ใช้ด่านนี้ต่อ</Button>
+          <DialogHeader><DialogTitle className="font-display text-2xl font-extrabold">{t("เลือกภารกิจ", "Choose mission")}</DialogTitle><DialogDescription>เพิ่งเริ่มเขียนโค้ด ให้เริ่มจาก 6 ด่านแรกด้านล่าง หรือค้นหาและกรองจากทั้งหมด กดการ์ดหนึ่งครั้งเพื่อเลือก</DialogDescription></DialogHeader>
+          <section className="flex flex-wrap items-center gap-2 squircle-2xl border border-line bg-surface-2 px-3 py-2" aria-label={t("ภารกิจที่เลือกอยู่", "Selected mission")}>
+            <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
+            <Button size="sm" className="min-h-9" onClick={() => setPanel(null)}>{t("ใช้ด่านนี้ต่อ", "Continue this mission")}</Button>
           </section>
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <input value={missionSearch} onChange={(e) => setMissionSearch(e.target.value)} placeholder="ค้นหาด่าน..." aria-label="ค้นหาภารกิจ" className="h-10 min-w-0 squircle-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-blue" />
-            <select aria-label="กรองตามระดับ" value={missionLevel} onChange={(e) => setMissionLevel(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option>ทุกระดับ</option>{LEVELS.map((level) => <option key={level}>{level}</option>)}</select>
-            <select aria-label="กรองตามชนิดภารกิจ" value={missionType} onChange={(e) => setMissionType(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option>ทุกประเภท</option>{categories.map((type) => <option key={type} value={type}>{typeLabel[type] ?? type}</option>)}</select>
+            <input value={missionSearch} onChange={(e) => setMissionSearch(e.target.value)} placeholder={t("ค้นหาด่าน...", "Search missions…")} aria-label={t("ค้นหาภารกิจ", "Search missions")} className="h-10 min-w-0 squircle-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-blue" />
+            <select aria-label={t("กรองตามระดับ", "Filter by difficulty")} value={missionLevel} onChange={(e) => setMissionLevel(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option value="ทุกระดับ">{t("ทุกระดับ", "All levels")}</option>{LEVELS.map((level) => <option key={level} value={level}>{localLevel(level)}</option>)}</select>
+            <select aria-label={t("กรองตามชนิดภารกิจ", "Filter by mission type")} value={missionType} onChange={(e) => setMissionType(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option value="ทุกประเภท">{t("ทุกประเภท", "All types")}</option>{categories.map((type) => <option key={type} value={type}>{typeLabel[type] ?? type}</option>)}</select>
           </div>
           {(() => {
             const card = (s: ScenarioView, n?: number) => {
@@ -760,9 +765,9 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
                 <ScenePreview config={s.config} className="size-12 squircle-xl" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold">{n ? `${n}. ` : ''}{s.title}</span>
-                  <span className={'mt-1 inline-block squircle-xl px-2 py-0.5 text-xs font-medium ' + (LEVEL_TONE[s.level] ?? 'bg-surface-2 text-foreground')}>{s.level}</span>
+                  <span className={'mt-1 inline-block squircle-xl px-2 py-0.5 text-xs font-medium ' + (LEVEL_TONE[s.level] ?? 'bg-surface-2 text-foreground')}>{localLevel(s.level)}</span>
                   <span className="rich mt-1 block line-clamp-2 text-xs leading-5 text-muted-foreground" dangerouslySetInnerHTML={{ __html: objectiveOf(s.briefHtml) }} />
-                  <span className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs"><span className="font-semibold text-brand-blue">{selected ? 'กำลังใช้งาน' : 'เลือกด่านนี้ →'}</span>{best !== undefined && <span className="text-muted-foreground">✓ บินแล้ว{best > 0 ? ` · ${best} คะแนน` : ''}</span>}</span>
+                  <span className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs"><span className="font-semibold text-brand-blue">{selected ? t("กำลังใช้งาน", "Active") : t("เลือกด่านนี้ →", "Select mission →")}</span>{best !== undefined && <span className="text-muted-foreground">{t("✓ บินแล้ว", "✓ Completed")}{best > 0 ? ` · ${best} คะแนน` : ''}</span>}</span>
                 </span>
               </button>;
             };
@@ -770,13 +775,13 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             const showStart = !missionSearch && missionLevel === 'ทุกระดับ' && missionType === 'ทุกประเภท' && startList.length > 0;
             const rest = showStart ? filteredScenarios.filter((s) => !START_HERE.includes(s.slug)) : filteredScenarios;
             return <>
-              {showStart && <section aria-label="เริ่มจากตรงนี้"><h3 className="mb-2 text-sm font-bold">เริ่มจากตรงนี้ · เรียงจากง่ายไปยาก</h3><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{startList.map((s, i) => card(s, i + 1))}</div></section>}
-              <p className="text-sm text-muted-foreground">{showStart ? `ภารกิจอื่น ๆ ${rest.length} ด่าน` : `พบ ${filteredScenarios.length} ภารกิจ`} · กดการ์ดหนึ่งครั้งเพื่อเลือก</p>
+              {showStart && <section aria-label={t("เริ่มจากตรงนี้", "Start here")}><h3 className="mb-2 text-sm font-bold">{t("เริ่มจากตรงนี้ · เรียงจากง่ายไปยาก", "Start here · Easiest first")}</h3><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{startList.map((s, i) => card(s, i + 1))}</div></section>}
+              <p className="text-sm text-muted-foreground">{showStart ? `ภารกิจอื่น ๆ ${rest.length} ด่าน` : `พบ ${filteredScenarios.length} ภารกิจ`}{t("· กดการ์ดหนึ่งครั้งเพื่อเลือก", "· Select a card to begin")}</p>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{rest.map((s) => card(s))}</div>
             </>;
           })()}
         </DialogContent>
       </Dialog>
-    </main>
+    </main></StudioLocaleContext.Provider>
   );
 }

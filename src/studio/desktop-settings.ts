@@ -1,4 +1,5 @@
 import { parseEditorTheme, type EditorTheme } from './editor-themes';
+import type { StudioLocale } from './studio-locale';
 
 export type ThemeColor = { id: string; name: string; background: string; surface: string; foreground: string; accent: string };
 export type DesktopSettings = {
@@ -6,6 +7,7 @@ export type DesktopSettings = {
   customThemes: ThemeColor[];
   editorTheme: string;
   editorThemes: EditorTheme[];
+  interfaceLanguage: StudioLocale;
   fontSize: number;
   tabSize: number;
   wordWrap: boolean;
@@ -22,6 +24,7 @@ export const defaultSettings: DesktopSettings = {
   customThemes: [],
   editorTheme: 'follow-app',
   editorThemes: [],
+  interfaceLanguage: 'th',
   fontSize: 15,
   tabSize: 2,
   wordWrap: false,
@@ -44,8 +47,9 @@ export const defaultSettings: DesktopSettings = {
   },
 };
 
-export function readDesktopSettings(raw: string | null): DesktopSettings {
-  if (!raw) return defaultSettings;
+export function readDesktopSettings(raw: string | null, previousBlockLanguage?: string | null): DesktopSettings {
+  const interfaceLanguage = previousBlockLanguage === 'en' ? 'en' : 'th';
+  if (!raw) return { ...defaultSettings, interfaceLanguage };
   try {
     const stored = JSON.parse(raw) as Partial<DesktopSettings>;
     return {
@@ -57,6 +61,7 @@ export function readDesktopSettings(raw: string | null): DesktopSettings {
         /^#[\da-f]{6}$/i.test(theme.foreground) && /^#[\da-f]{6}$/i.test(theme.accent),
       ).slice(0, 12) : [],
       editorTheme: typeof stored.editorTheme === 'string' ? stored.editorTheme : 'follow-app',
+      interfaceLanguage: stored.interfaceLanguage === 'en' || stored.interfaceLanguage === 'th' ? stored.interfaceLanguage : interfaceLanguage,
       editorThemes: (Array.isArray(stored.editorThemes) ? stored.editorThemes : []).flatMap(item => {
         const theme = parseEditorTheme(item);
         return theme && typeof item?.id === 'string' && /^custom-[\da-f-]+$/i.test(item.id)

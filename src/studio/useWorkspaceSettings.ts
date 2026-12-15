@@ -12,7 +12,8 @@ export function useWorkspaceSettings(desktop: boolean) {
     void (async () => {
       if (desktop) await window.droneStudioDesktop?.restoreStorage().catch(() => {});
       if (!active) return;
-      try { setSettings(readDesktopSettings(localStorage.getItem(SETTINGS_KEY))); }
+      try { setSettings(readDesktopSettings(localStorage.getItem(SETTINGS_KEY),
+        localStorage.getItem('drone-studio:block-language') ?? localStorage.getItem('drone-studio-block-language'))); }
       catch { /* Private browsing can disable storage. Keep usable defaults. */ }
       setReady(true);
     })();

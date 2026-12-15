@@ -1,5 +1,7 @@
 'use client';
 
+import { useStudioLocale } from './studio-locale';
+
 import { Canvas, useLoader } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Download } from 'lucide-react';
@@ -15,9 +17,9 @@ import { servoExampleCode } from './servo-example';
 
 const input = 'min-h-11 w-full squircle-xl border border-line bg-canvas px-3 text-sm text-foreground';
 const armModels = [
-  { id: 'A1', label: 'ก้านกากบาท A1', path: '/studio/servo/microservoArmA1.STL' },
-  { id: 'A2', label: 'ก้านตรง A2', path: '/studio/servo/microservoArmA2.STL' },
-  { id: 'A3', label: 'ก้านสั้น A3', path: '/studio/servo/microservoArmA3.STL' },
+  { id: 'A1', label: ['ก้านกากบาท A1', 'A1 cross horn'], path: '/studio/servo/microservoArmA1.STL' },
+  { id: 'A2', label: ['ก้านตรง A2', 'A2 straight horn'], path: '/studio/servo/microservoArmA2.STL' },
+  { id: 'A3', label: ['ก้านสั้น A3', 'A3 short horn'], path: '/studio/servo/microservoArmA3.STL' },
 ] as const;
 const outputs = servoPorts.map(item => ({
   port: item.name,
@@ -78,13 +80,14 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
   onUploadFirmware: () => Promise<boolean>;
   onSessionChange: (session: ServoTuningSession | null) => void;
 }) {
+  const t = useStudioLocale();
   const [session, setSession] = useState<ServoTuningSession | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [saveCurrent, setSaveCurrent] = useState(false);
   const sessionRef = useRef<ServoTuningSession | null>(null);
   const streamRef = useRef<ReturnType<typeof streamServoPositions> | null>(null);
   const [connectedDevice, setConnectedDevice] = useState<Port | null>(null);
-  const [liveStatus, setLiveStatus] = useState('ยังไม่ได้เชื่อมต่อกับเซอร์โวจริง');
+  const [liveStatus, setLiveStatus] = useState(t("ยังไม่ได้เชื่อมต่อกับเซอร์โวจริง", "Servo hardware disconnected."));
   const { armId, port, minimum, maximum, pulse } = settings;
   const update = (patch: Partial<ServoTuneSettings>) => {
     const next = { ...settings, ...patch };
@@ -138,27 +141,27 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
     void session.close().finally(() => {
       sessionRef.current = null;
       setSession(null); setConnectedDevice(null); onSessionChange(null);
-      setLiveStatus('พอร์ต USB เปลี่ยนแล้ว · ยกเลิกการเชื่อมต่อเซอร์โวจริง');
+      setLiveStatus(t("พอร์ต USB เปลี่ยนแล้ว · ยกเลิกการเชื่อมต่อเซอร์โวจริง", "USB port changed. The servo was disconnected."));
     });
   }, [device, connectedDevice, session, onSessionChange]);
   const connectLive = async () => {
     if (connecting) return;
-    if (!device) { setLiveStatus('เลือกพอร์ตบอร์ดก่อนเชื่อมต่อ'); return; }
+    if (!device) { setLiveStatus(t("เลือกพอร์ตบอร์ดก่อนเชื่อมต่อ", "Select a board port before connecting.")); return; }
     setConnecting(true);
-    setLiveStatus('กำลังตรวจโค้ดบนบอร์ดจูนสด…');
+    setLiveStatus(t("กำลังตรวจโค้ดบนบอร์ดจูนสด…", "Checking live tuning support on the board…"));
     try {
       let connected: ServoTuningSession | null = null;
       try {
         connected = await openServoTuning(device);
       } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes('ไม่พบส่วนจูนสดในโค้ดบนบอร์ด')) throw error;
-        setLiveStatus('ไม่พบส่วนจูนสด · กำลังคอมไพล์และอัปโหลดโค้ด Studio สำหรับจูนให้บอร์ด…');
+        if (!(error instanceof Error) || !error.message.includes(t("ไม่พบส่วนจูนสดในโค้ดบนบอร์ด", "Live tuning was not detected on the board."))) throw error;
+        setLiveStatus(t("ไม่พบส่วนจูนสด · กำลังคอมไพล์และอัปโหลดโค้ด Studio สำหรับจูนให้บอร์ด…", "Compiling and uploading the live tuning code…"));
         const uploaded = await onUploadFirmware();
-        if (!uploaded) throw new Error('อัปโหลดโค้ด Studio ไม่สำเร็จ · ดูข้อความจากคอมไพเลอร์ด้านล่าง');
+        if (!uploaded) throw new Error(t("อัปโหลดโค้ด Studio ไม่สำเร็จ · ดูข้อความจากคอมไพเลอร์ด้านล่าง", "Upload failed. See the compiler output."));
         let reconnectError: Error | null = null;
         for (let attempt = 1; attempt <= 5; attempt++) {
           setLiveStatus(attempt === 1
-            ? 'อัปโหลดเสร็จ · กำลังเชื่อมต่อบอร์ดอัตโนมัติ…'
+            ? t("อัปโหลดเสร็จ · กำลังเชื่อมต่อบอร์ดอัตโนมัติ…", "Upload complete. Reconnecting to the board…")
             : `บอร์ดกำลังเริ่มใหม่ · เชื่อมต่ออัตโนมัติครั้งที่ ${attempt}/5…`);
           try {
             connected = await openServoTuning(device);
@@ -171,12 +174,12 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
         }
         if (reconnectError || !connected) throw new Error(`อัปโหลดแล้ว แต่เชื่อมต่อจูนสดไม่สำเร็จ: ${reconnectError?.message ?? 'บอร์ดยังไม่ตอบกลับ'}`);
       }
-      if (!connected) throw new Error('เชื่อมต่อจูนสดไม่สำเร็จ · ลองเลือกพอร์ตอีกครั้ง');
+      if (!connected) throw new Error(t("เชื่อมต่อจูนสดไม่สำเร็จ · ลองเลือกพอร์ตอีกครั้ง", "Could not connect for live tuning. Try selecting the port again."));
       sessionRef.current = connected;
       setConnectedDevice(device);
       setSession(connected);
       onSessionChange(connected);
-      setLiveStatus('เชื่อมต่อแล้ว · ขยับ slider เพื่อสั่งเซอร์โวจริง');
+      setLiveStatus(t("เชื่อมต่อแล้ว · ขยับ slider เพื่อสั่งเซอร์โวจริง", "Connected. Move the slider to control the servo."));
     } catch (error) { setLiveStatus((error as Error).message); }
     finally { setConnecting(false); }
   };
@@ -186,18 +189,18 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
     await session?.close();
     setConnectedDevice(null);
     setSession(null); onSessionChange(null);
-    setLiveStatus('ยกเลิกการเชื่อมต่อเซอร์โวจริงแล้ว');
+    setLiveStatus(t("ยกเลิกการเชื่อมต่อเซอร์โวจริงแล้ว", "Servo hardware disconnected."));
   };
 
   return <div className="h-full flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-4 [scrollbar-gutter:stable] [scrollbar-width:thin]">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="text-lg font-bold">Servo tuning · โหมดจูนเซอร์โว</h3><p className="text-sm text-muted-foreground">ปรับพัลส์และดูมุมก้านบนโมเดล SG90 จากไฟล์ CAD ของคุณ</p></div>
-      <span className="squircle-xl border border-line bg-surface-2 px-3 py-1 text-xs font-semibold">ตัวอย่าง 3D · STL</span>
+      <div><h3 className="text-lg font-bold">{t("Servo tuning · โหมดจูนเซอร์โว", "Servo tuning")}</h3><p className="text-sm text-muted-foreground">{t("ปรับพัลส์และดูมุมก้านบนโมเดล SG90 จากไฟล์ CAD ของคุณ", "Adjust the pulse and preview the horn angle on the SG90 model.")}</p></div>
+      <span className="squircle-xl border border-line bg-surface-2 px-3 py-1 text-xs font-semibold">{t("ตัวอย่าง 3D · STL", "3D preview · STL")}</span>
     </div>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.8fr)]">
-      <div className="relative h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label="โมเดล SG90 และก้านเซอร์โวสามมิติ">
-        <Canvas frameloop="demand" camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL</div>}>
+      <div className="relative h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label={t("โมเดล SG90 และก้านเซอร์โวสามมิติ", "3D model of the SG90 servo and horn")}>
+        <Canvas frameloop="demand" camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">{t("อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL", "WebGL is unavailable on this device.")}</div>}>
           <color attach="background" args={['#edf3f8']} />
           <hemisphereLight args={['#ffffff', '#68778b', 2.1]} />
           <directionalLight position={[0.12, 0.18, 0.1]} intensity={2.3} castShadow />
@@ -211,54 +214,52 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
             <input type="checkbox" checked={saveCurrent} onChange={event => saveTuneValue(event.target.checked)} />
             {saveCurrent ? `กำลังบันทึก · ครั้งที่ ${settings.savedValues.length}` : `บันทึกค่าปัจจุบัน · ครั้งที่ ${settings.savedValues.length + 1}`}
           </label>
-          {saveCurrent && <span className="pointer-events-none w-fit rounded-lg bg-canvas/90 px-2 py-1 text-[10px] text-muted-foreground shadow">เลื่อนก้านเพื่อปรับการ์ดนี้ · เอาติ๊กออกเพื่อเก็บค่า</span>}
+          {saveCurrent && <span className="pointer-events-none w-fit rounded-lg bg-canvas/90 px-2 py-1 text-[10px] text-muted-foreground shadow">{t("เลื่อนก้านเพื่อปรับการ์ดนี้ · เอาติ๊กออกเพื่อเก็บค่า", "Move the slider to adjust this card. Clear the checkbox to keep the value.")}</span>}
           {settings.savedValues.length > 0 && <div className="pointer-events-auto flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
             {settings.savedValues.map((value, index) => <div key={`${index}-${value.port}-${value.pulse}`} className="min-w-36 shrink-0 squircle-xl border border-line bg-canvas/95 p-2.5 shadow-lg backdrop-blur">
-              <div className="flex items-center justify-between gap-1"><span className="text-[11px] font-bold">ครั้งที่ {index + 1}</span><button type="button" aria-label={`ลบค่าครั้งที่ ${index + 1}`} className="text-muted-foreground hover:text-foreground" onClick={() => { const savedValues = settings.savedValues.filter((_, itemIndex) => itemIndex !== index); if (saveCurrent && index === settings.savedValues.length - 1) { setSaveCurrent(false); onChange({ ...settings, savedValues }); } else update({ savedValues }); }}>×</button></div>
+              <div className="flex items-center justify-between gap-1"><span className="text-[11px] font-bold">{t("ครั้งที่", "Preset")} {index + 1}</span><button type="button" aria-label={t(`ลบค่าครั้งที่ ${index + 1}`, `Delete preset ${index + 1}`)} className="text-muted-foreground hover:text-foreground" onClick={() => { const savedValues = settings.savedValues.filter((_, itemIndex) => itemIndex !== index); if (saveCurrent && index === settings.savedValues.length - 1) { setSaveCurrent(false); onChange({ ...settings, savedValues }); } else update({ savedValues }); }}>×</button></div>
               <div className="mt-1 font-mono text-xs">{value.angle}° · {value.pulse} µs</div>
-              <div className="text-[10px] text-muted-foreground">{value.port} · ก้าน {value.armId}</div>
-              <button type="button" className="mt-2 w-full squircle-lg border border-line px-2 py-1 text-[10px] font-semibold hover:bg-surface-2" onClick={() => { setSaveCurrent(false); onChange({ ...settings, armId: value.armId, port: value.port, minimum: value.minimum, maximum: value.maximum, pulse: value.pulse }); }}>ใช้ค่านี้ในโค้ด</button>
+              <div className="text-[10px] text-muted-foreground">{value.port} {t("· ก้าน", "· Horn")} {value.armId}</div>
+              <button type="button" className="mt-2 w-full squircle-lg border border-line px-2 py-1 text-[10px] font-semibold hover:bg-surface-2" onClick={() => { setSaveCurrent(false); onChange({ ...settings, armId: value.armId, port: value.port, minimum: value.minimum, maximum: value.maximum, pulse: value.pulse }); }}>{t("ใช้ค่านี้ในโค้ด", "Use this value in code")}</button>
             </div>)}
           </div>}
         </div>
       </div>
 
       <div className="grid min-h-0 max-h-[min(76dvh,34rem)] content-start gap-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] squircle-3xl border border-line bg-surface p-4">
-        <label className="grid gap-1.5 text-sm font-semibold">เลือกก้านเซอร์โว
-          <select className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
+        <label className="grid gap-1.5 text-sm font-semibold">{t("เลือกก้านเซอร์โว", "Servo horn")}<select className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <option key={item.id} value={item.id}>{t(item.label[0], item.label[1])}</option>)}</select>
         </label>
-        <label className="grid gap-1.5 text-sm font-semibold">ช่องต่อบนบอร์ด
-          <select className={input} value={port} onChange={event => update({ port: event.target.value as ServoPortName })}>{outputs.map(item => <option key={item.port} value={item.port}>{item.label}</option>)}</select>
+        <label className="grid gap-1.5 text-sm font-semibold">{t("ช่องต่อบนบอร์ด", "Board port")}<select className={input} value={port} onChange={event => update({ port: event.target.value as ServoPortName })}>{outputs.map(item => <option key={item.port} value={item.port}>{item.label}</option>)}</select>
         </label>
         <div className="grid grid-cols-2 gap-2">
-          <label className="grid gap-1 text-xs font-semibold text-muted-foreground">พัลส์ต่ำสุด (µs)<input className={input} type="number" min={300} max={1500} step={10} value={minimum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value >= 300 && value < maximum) update({ minimum: value, pulse: Math.max(value, pulse) }); }} /></label>
-          <label className="grid gap-1 text-xs font-semibold text-muted-foreground">พัลส์สูงสุด (µs)<input className={input} type="number" min={1500} max={3000} step={10} value={maximum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value > minimum && value <= 3000) update({ maximum: value, pulse: Math.min(value, pulse) }); }} /></label>
+          <label className="grid gap-1 text-xs font-semibold text-muted-foreground">{t("พัลส์ต่ำสุด (µs)", "Minimum pulse (µs)")}<input className={input} type="number" min={300} max={1500} step={10} value={minimum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value >= 300 && value < maximum) update({ minimum: value, pulse: Math.max(value, pulse) }); }} /></label>
+          <label className="grid gap-1 text-xs font-semibold text-muted-foreground">{t("พัลส์สูงสุด (µs)", "Maximum pulse (µs)")}<input className={input} type="number" min={1500} max={3000} step={10} value={maximum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value > minimum && value <= 3000) update({ maximum: value, pulse: Math.min(value, pulse) }); }} /></label>
         </div>
-        <label className="grid gap-1.5 text-sm font-semibold">{session ? `สั่งเซอร์โวจริง · ${port}` : 'ตำแหน่งภาพจำลอง · ยังไม่ส่งไป Nano'} <span className="flex items-center justify-between font-mono text-xs font-normal text-muted-foreground"><span>{angle}°</span><span>{pulse} µs</span></span>
-          <input aria-label="ตำแหน่งเซอร์โวเป็นไมโครวินาที" type="range" min={minimum} max={maximum} step={5} value={pulse} onChange={event => update({ pulse: Number(event.target.value) })} className="w-full accent-blue-600" />
+        <label className="grid gap-1.5 text-sm font-semibold">{session ? `สั่งเซอร์โวจริง · ${port}` : t("ตำแหน่งภาพจำลอง · ยังไม่ส่งไป Nano", "Preview position")} <span className="flex items-center justify-between font-mono text-xs font-normal text-muted-foreground"><span>{angle}°</span><span>{pulse} µs</span></span>
+          <input aria-label={t("ตำแหน่งเซอร์โวเป็นไมโครวินาที", "Servo position in microseconds")} type="range" min={minimum} max={maximum} step={5} value={pulse} onChange={event => update({ pulse: Number(event.target.value) })} className="w-full accent-blue-600" />
         </label>
         <div className="grid gap-2 squircle-2xl border border-line bg-surface-2 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold">จูนกับฮาร์ดแวร์จริง</span>
+            <span className="text-sm font-semibold">{t("จูนกับฮาร์ดแวร์จริง", "Tune the connected servo")}</span>
             {session
-              ? <Button variant="outline" onClick={disconnectLive}>ตัดการเชื่อมต่อ</Button>
-              : <Button variant="outline" disabled={!device || connecting} onClick={() => void connectLive()}>{connecting ? 'กำลังติดตั้ง / เชื่อมต่อ…' : `เชื่อมต่อ ${port}`}</Button>}
+              ? <Button variant="outline" onClick={disconnectLive}>{t("ตัดการเชื่อมต่อ", "Disconnect")}</Button>
+              : <Button variant="outline" disabled={!device || connecting} onClick={() => void connectLive()}>{connecting ? t("กำลังติดตั้ง / เชื่อมต่อ…", "Installing or connecting…") : `เชื่อมต่อ ${port}`}</Button>}
           </div>
           <p role="status" className="text-xs leading-relaxed text-muted-foreground">{liveStatus}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">เมื่อเชื่อมต่อแล้ว slider ส่งตำแหน่งไปยัง PORT ที่เลือกทันที ไม่ต้องกดปุ่มภารกิจหรือรีโมท</p>
-          {!session && <p className="text-xs leading-relaxed text-muted-foreground">ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ</p>}
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("เมื่อเชื่อมต่อแล้ว slider ส่งตำแหน่งไปยัง PORT ที่เลือกทันที ไม่ต้องกดปุ่มภารกิจหรือรีโมท", "Once connected, move the slider to adjust the servo on the selected port.")}</p>
+          {!session && <p className="text-xs leading-relaxed text-muted-foreground">{t("ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ", "If live tuning is missing, Studio compiles and uploads the current sketch with live tuning enabled.")}</p>}
         </div>
         <div className="grid grid-cols-3 gap-2">
-          {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => update({ pulse: value })}>{['ต่ำสุด', 'กึ่งกลาง', 'สูงสุด'][index]}</Button>)}
+          {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => update({ pulse: value })}>{[t("ต่ำสุด", "Minimum"), t("กึ่งกลาง", "Center"), t("สูงสุด", "Maximum")][index]}</Button>)}
         </div>
         <p className="squircle-2xl bg-surface-2 p-3 text-xs leading-relaxed text-muted-foreground">กด “ใส่ค่าจูนในภารกิจ” เพื่อเขียนคำสั่ง `drone.servoRelease(PORTx, pulse)` ลงในโค้ดจริง คำสั่งนี้จะเข้า compile/upload และ export Arduino พร้อมภารกิจ</p>
-        <Button className="min-h-12 text-base" onClick={onApply}>ใส่ค่าจูนในภารกิจ</Button>
-        <Button className="min-h-11" onClick={() => void onDownloadExample(code)}><Download aria-hidden /> ดาวน์โหลดโปรเจกต์ตัวอย่าง Arduino (ZIP)</Button>
+        <Button className="min-h-12 text-base" onClick={onApply}>{t("ใส่ค่าจูนในภารกิจ", "Insert position in sketch")}</Button>
+        <Button className="min-h-11" onClick={() => void onDownloadExample(code)}><Download aria-hidden />{t("ดาวน์โหลดโปรเจกต์ตัวอย่าง Arduino (ZIP)", "Download Arduino example project (ZIP)")}</Button>
       </div>
     </div>
 
     <details className="max-h-72 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface [scrollbar-width:thin]">
-      <summary className="cursor-pointer select-none p-3 text-sm font-semibold">ดูโค้ด C++ สำหรับค่าปัจจุบัน</summary>
+      <summary className="cursor-pointer select-none p-3 text-sm font-semibold">{t("ดูโค้ด C++ สำหรับค่าปัจจุบัน", "View C++ for this position")}</summary>
       <pre className="max-h-52 overflow-auto border-t border-line bg-[#10131a] p-4 font-mono text-xs leading-5 text-emerald-200">{code}</pre>
     </details>
   </div>;

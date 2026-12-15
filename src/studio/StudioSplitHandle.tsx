@@ -1,5 +1,7 @@
 'use client';
 
+import { useStudioLocale } from './studio-locale';
+
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 const storageKey = 'drone-studio:code-pane-percent';
@@ -30,7 +32,8 @@ export function StudioSplitHandle({ host }: { host: RefObject<HTMLDivElement | n
     return () => media.removeEventListener('change', update);
   }, [host]);
 
-  return <div role="separator" tabIndex={0} aria-label="ปรับขนาดพื้นที่โค้ดและสนาม"
+  const t = useStudioLocale();
+  return <div role="separator" tabIndex={0} aria-label={t("ปรับขนาดพื้นที่โค้ดและสนาม", "Resize code and simulator panes")}
     aria-controls="studio-editor-pane studio-simulator-pane" aria-orientation={sideBySide ? 'vertical' : 'horizontal'}
     aria-valuemin={29} aria-valuemax={72} aria-valuenow={size}
     className="hidden min-h-2 min-w-2 touch-none select-none items-center justify-center bg-surface-2 text-muted-foreground outline-none hover:bg-primary/25 focus-visible:bg-primary/25 md:flex md:cursor-row-resize lg:cursor-col-resize"

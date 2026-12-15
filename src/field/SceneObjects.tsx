@@ -41,7 +41,7 @@ export function PlainMat({ pattern, low }: { pattern: ScenarioPattern; low: bool
     return t;
   }, [pattern, low]);
   return (
-    <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
       <planeGeometry args={[10, 10]} />
       <meshStandardMaterial map={tex} roughness={0.95} metalness={0} />
     </mesh>

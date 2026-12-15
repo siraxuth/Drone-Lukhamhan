@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type * as BlocklyTypes from 'blockly';
-import { commandEnglish, commandGroups, retiredCommands, commandImplementation, type StudioConfig } from './catalog';
+import { commandEnglish, commandGroupEnglish, commandGroups, retiredCommands, commandImplementation, type StudioConfig } from './catalog';
 import { addRuleBlocks, defineRuleBlocks, ruleEvent, syncRuleBlocks, type RuleKey } from './rule-blocks';
 import { isCallStep, isIfStep, isRepeatStep, type Mission, type Step, type UserFunction } from './program';
 import { isServoPortArg, servoPorts } from './servo-ports';
@@ -19,12 +19,6 @@ const hexToRgb = (hex: string) => {
   return match ? match.slice(1).map(value => Number.parseInt(value, 16)) : [255, 0, 0];
 };
 const keyList = Array.from({ length: 12 }, (_, index) => index + 1);
-const groupEnglish: Record<string, string> = {
-  'ขึ้นบินและลงจอด': 'Takeoff / Land', 'การเคลื่อนที่': 'Move',
-  'ความสูงและเซนเซอร์': 'Height / Sensors', 'โหมดบินและกล้อง': 'Flight / Camera',
-  'เซอร์โวและกลไก': 'Servo / Mechanism', 'ไฟ LED · NeoPixel': 'LED / NeoPixel',
-};
-
 const compactArgumentLabel = (label: string, language: StudioLanguage) => {
   const thai = label.replace(/\s*\([^)]*\)/g, '').trim();
   if (language === 'th') return thai;
@@ -168,7 +162,7 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
         this.setColour('#2878D0');
         this.setTooltip(() => {
           const key = this.getFieldValue('KEY');
-          return `K${key} ใช้ได้ทั้งสองรูปแบบ: กดครั้งเดียวจะทำคำสั่งในช่อง 1 และกดสองครั้งจะทำคำสั่งในช่อง 2\n\nArduino call:\ndrone.onKeyTap(Arduino::KEY_${key}, key${key}, key${key}Double);`;
+          return `K${key} ใช้ได้ทั้งสองรูปแบบ: กดครั้งเดียวจะทำคำสั่งในช่อง 1 และกดสองครั้งจะทำคำสั่งในช่อง 2\n\nคำสั่ง Arduino:\ndrone.onKeyTap(Arduino::KEY_${key}, key${key}, key${key}Double);`;
         });
       },
     };
@@ -180,17 +174,15 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
       this.appendStatementInput('DO').appendField(language === 'th' ? 'ทำ' : 'Then');
       this.appendStatementInput('ELSE').appendField(language === 'th' ? 'มิฉะนั้น' : 'Else');
       this.setPreviousStatement(true); this.setNextStatement(true); this.setColour('#8A5BD3');
-      this.setTooltip(() => `Branch on the relayed height; takes the else branch when none is arriving · เลือกจากความสูงที่รีโมตส่งต่อมา ถ้าไม่มีค่าจะไปทาง else\n\nC++:\nif (drone.heightCm() ${this.getFieldValue('OP')} ${this.getFieldValue('VALUE')}) { ... } else { ... }`);
+      this.setTooltip(() => `เลือกจากความสูงที่รีโมตส่งต่อมา ถ้าไม่มีค่าจะไปทาง else\n\nC++:\nif (drone.heightCm() ${this.getFieldValue('OP')} ${this.getFieldValue('VALUE')}) { ... } else { ... }`);
     },
   };
   Blockly.Blocks[setupType] = {
     init(this: BlocklyTypes.Block) {
-      this.appendDummyInput().appendField(language === 'th' ? 'setup() · drone.beginDefault()' : 'setup() · drone.beginDefault()');
+      this.appendDummyInput().appendField('setup() · drone.beginDefault()');
       this.appendStatementInput('BODY').appendField(language === 'th' ? 'คำสั่งตอนเริ่ม' : 'Startup actions');
       this.setColour('#3E8E68');
-      this.setTooltip(language === 'th'
-        ? 'โค้ดในส่วนนี้จะอยู่ใน setup() หลัง drone.beginDefault() และทำงานครั้งเดียวตอนเปิดบอร์ด'
-        : 'These actions are emitted in setup() after drone.beginDefault() and run once at startup.');
+      this.setTooltip('โค้ดในส่วนนี้จะอยู่ใน setup() หลัง drone.beginDefault() และทำงานครั้งเดียวตอนเปิดบอร์ด');
     },
   };
   Blockly.Blocks.studio_repeat = {
@@ -198,7 +190,7 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
       this.appendDummyInput().appendField(language === 'th' ? 'ทำซ้ำ' : 'Repeat').appendField(new Blockly.FieldNumber(3, 0, 100, 1), 'COUNT').appendField(language === 'th' ? 'ครั้ง' : 'times');
       this.appendStatementInput('DO').appendField(language === 'th' ? 'คำสั่ง' : 'Commands');
       this.setPreviousStatement(true); this.setNextStatement(true); this.setColour('#D78320');
-      this.setTooltip(() => `Repeat the nested commands ${this.getFieldValue('COUNT')} times · ทำคำสั่งที่ต่ออยู่ซ้ำตามจำนวนครั้ง\n\nC++:\nfor (uint8_t i = 0; i < ${this.getFieldValue('COUNT')}; i++) { ... }`);
+      this.setTooltip(() => `ทำคำสั่งที่ต่ออยู่ซ้ำตามจำนวนครั้ง\n\nC++:\nfor (uint8_t i = 0; i < ${this.getFieldValue('COUNT')}; i++) { ... }`);
     },
   };
   Blockly.Blocks.studio_function = {
@@ -206,14 +198,14 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
       this.appendDummyInput().appendField(language === 'th' ? 'ฟังก์ชัน' : 'function').appendField(new Blockly.FieldTextInput('armOpenDown'), 'NAME');
       this.appendStatementInput('BODY').appendField(language === 'th' ? 'คำสั่ง' : 'Commands');
       this.setColour('#5B6DA5');
-      this.setTooltip(() => `Reusable function · ฟังก์ชันที่เรียกซ้ำจากภารกิจอื่นได้\n\nC++:\nvoid ${this.getFieldValue('NAME')}() { ... }`);
+      this.setTooltip(() => `ฟังก์ชันที่เรียกซ้ำจากภารกิจอื่นได้\n\nC++:\nvoid ${this.getFieldValue('NAME')}() { ... }`);
     },
   };
   Blockly.Blocks.studio_call = {
     init(this: BlocklyTypes.Block) {
       this.appendDummyInput().appendField(language === 'th' ? 'เรียกฟังก์ชัน' : 'call function').appendField(new Blockly.FieldTextInput('armOpenDown'), 'NAME');
       this.setPreviousStatement(true); this.setNextStatement(true); this.setColour('#5B6DA5');
-      this.setTooltip(() => `Call a reusable function · เรียกใช้ฟังก์ชัน ${this.getFieldValue('NAME')}\n\nC++:\n${this.getFieldValue('NAME')}();`);
+      this.setTooltip(() => `เรียกใช้ฟังก์ชัน ${this.getFieldValue('NAME')}\n\nC++:\n${this.getFieldValue('NAME')}();`);
     },
   };
   const definitions = commandGroups.flatMap(group => group.commands).map(command => {
@@ -272,7 +264,7 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
                 ? [Number(this.getFieldValue('ARG0')), Number(this.getFieldValue('ARG1')), ...hexToRgb(String(this.getFieldValue('COLOR')))]
                 : command.args.map((_, index) => Number(this.getFieldValue(`ARG${index}`)));
             const values = args.length ? args : command.args.map(argument => argument.value);
-            return `${commandEnglish(command.name)} · ${command.description}\n\nArduino mapping:\n${commandImplementation(command.name, values)}`;
+            return `${command.description}\n\nคำสั่ง Arduino:\n${commandImplementation(command.name, values)}`;
           });
         },
     };
@@ -281,7 +273,7 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
 
 function toolboxXml(language: StudioLanguage) {
   const escapeXml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  const categories = commandGroups.map(group => `<category name="${escapeXml(language === 'th' ? (group.label === 'ไฟ LED · NeoPixel' ? 'ไฟ LED' : group.label) : groupEnglish[group.label] ?? group.label)}" colour="#2878D0">${group.commands
+  const categories = commandGroups.map(group => `<category name="${escapeXml(language === 'th' ? (group.label === 'ไฟ LED · NeoPixel' ? 'ไฟ LED' : group.label) : commandGroupEnglish[group.label] ?? group.label)}" colour="#2878D0">${group.commands
     .filter(command => !retiredCommands[command.name]).map(command => `<block type="studio_${command.name}"/>`).join('')}</category>`).join('');
   const basics = language === 'th'
     ? ['ปุ่มรีโมต', 'ฟังก์ชัน', 'เงื่อนไข', 'วนซ้ำ']
