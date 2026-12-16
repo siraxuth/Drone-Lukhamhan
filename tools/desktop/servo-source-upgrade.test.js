@@ -74,3 +74,18 @@ test('saved servo-only recovery also restores the captured Studio LED setup', ()
   expect(upgraded['Servo.ino']).toBe(servoOnly['Servo.ino']);
   expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
 });
+
+test('saved height-relay firmware without the newer position reset still recovers setup outputs', () => {
+  const stock = openFirmware(readFileSync(new URL('../../firmware/studio.avr.aes', import.meta.url)));
+  const protocol = stock['protocol.cpp'].replace(
+    /(      fcTiltKeyState = FcTiltKeyState::Idle;)[\s\S]*?(\n    }\n  }\n  if \(fcTiltKeyState != FcTiltKeyState::Idle\) return;)/,
+    '$1$2',
+  );
+  expect(protocol).not.toBe(stock['protocol.cpp']);
+  const saved = { ...stock, 'protocol.cpp': protocol };
+  const upgraded = upgradeLegacyServoSources(saved);
+  expect(upgraded['protocol.cpp']).toContain('studioRestoreLedSetup();\n    studioStartServoRecovery();');
+  expect(upgraded['protocol.cpp']).toContain('if (studioServoRecoveryActive()) {\n    awaitingFreshKey = true;\n    awaitingRelease = true;');
+  expect(upgraded['protocol.cpp']).not.toContain('Drop the old position mode after a flip');
+  expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
+});

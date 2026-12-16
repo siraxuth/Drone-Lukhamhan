@@ -134,10 +134,13 @@ int main() {
       servoReturnPending = false;
       returnServos = true;
     }`],
-  ['      awaitingFreshKey = true;\n      awaitingRelease = false;', `      awaitingFreshKey = true;
-      awaitingRelease = true;`],
   ['  if (fcTiltKeyState != FcTiltKeyState::Idle) return;\n  if (!missionActive', `  if (returnServos) studioStartServoRecovery();
-  if (fcTiltKeyState != FcTiltKeyState::Idle || studioServoRecoveryActive()) return;
+  if (studioServoRecoveryActive()) {
+    awaitingFreshKey = true;
+    awaitingRelease = true;
+    return;
+  }
+  if (fcTiltKeyState != FcTiltKeyState::Idle) return;
   if (!missionActive`],
 ];
 
