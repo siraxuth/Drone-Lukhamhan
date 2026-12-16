@@ -15,8 +15,7 @@ function platformFromRequest(request: Request): InstallerPlatform | null {
 }
 
 function redirectToInstaller(platform: InstallerPlatform) {
-  try { return Response.redirect(resolveInstallerUrl(platform), 302); }
-  catch (error) { return Response.json({ error: (error as Error).message }, { status: 503 }); }
+  return Response.redirect(resolveInstallerUrl(platform), 302);
 }
 
 async function installerResponse(request: Request, includeBody: boolean) {
