@@ -329,10 +329,17 @@ function AdaptiveQuality({ onDecline, onFail, atMin }: { onDecline: () => void; 
 }
 
 /** ให้ 3D วาดในจังหวะเดียวกับ Lenis (gsap.ticker) — ตำแหน่ง scroll กับภาพจึงตรงกันทุกเฟรม ไม่สั่น */
-function SyncedLoop() {
+function SyncedLoop({ onFail }: { onFail: () => void }) {
   const advance = useThree((s) => s.advance);
+  const canvas = useThree((s) => s.gl.domElement);
   useEffect(() => {
-    const tick = (time: number) => advance(time); // frameloop="never": r3f ใช้ค่านี้เป็นวินาทีโดยตรง
+    canvas.addEventListener('webglcontextlost', onFail);
+    return () => canvas.removeEventListener('webglcontextlost', onFail);
+  }, [canvas, onFail]);
+  useEffect(() => {
+    const tick = (time: number) => {
+      if (!document.hidden) advance(time);
+    };
     gsap.ticker.add(tick);
     return () => gsap.ticker.remove(tick);
   }, [advance]);
@@ -355,7 +362,7 @@ export default function Drone3D({ quality, onFail, onReady }: { quality: Exclude
       aria-hidden
     >
       <AdaptiveQuality atMin={step === steps.length - 1} onDecline={() => setStep((s) => Math.min(steps.length - 1, s + 1))} onFail={onFail} />
-      <SyncedLoop />
+      <SyncedLoop onFail={onFail} />
       <ambientLight intensity={fx ? 0.9 : 1.6} />
       <hemisphereLight args={['#c7d7ff', '#1a1a22', fx ? 0.4 : 1.2]} />
       <directionalLight position={[4, 6, 5]} intensity={3.2} />

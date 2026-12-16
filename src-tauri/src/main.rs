@@ -248,11 +248,37 @@ fn assert_local_window(
     Ok(())
 }
 
+const WORKSPACE_SETTINGS_KEY: &str = "drone-studio:desktop-settings";
+
+fn english_interface(storage: &HashMap<String, String>) -> bool {
+    let language = storage
+        .get(WORKSPACE_SETTINGS_KEY)
+        .and_then(|settings| serde_json::from_str::<serde_json::Value>(settings).ok())
+        .and_then(|settings| {
+            settings
+                .get("interfaceLanguage")?
+                .as_str()
+                .map(str::to_owned)
+        });
+    match language.as_deref() {
+        Some("en") => true,
+        Some("th") => false,
+        _ => storage
+            .get("drone-studio:block-language")
+            .is_some_and(|value| value == "en"),
+    }
+}
+
 fn create_tray_menu(
     app: &tauri::AppHandle,
-    projects: &ProjectState,
+    state: &DesktopState,
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let paths = projects.recent_paths().unwrap_or_default();
+    let english = state
+        .web_storage
+        .lock()
+        .is_ok_and(|storage| english_interface(&storage));
+    let label = |th, en| if english { en } else { th };
+    let paths = state.projects.recent_paths().unwrap_or_default();
     let recent_items: Vec<MenuItem<tauri::Wry>> = paths
         .iter()
         .take(8)
@@ -269,14 +295,14 @@ fn create_tray_menu(
         Box::new(MenuItem::with_id(
             app,
             "show",
-            "แสดงหน้าต่าง",
+            label("แสดงหน้าต่าง", "Show window"),
             true,
             None::<&str>,
         )?),
         Box::new(MenuItem::with_id(
             app,
             "check-updates",
-            "ตรวจสอบอัปเดต",
+            label("ตรวจสอบอัปเดต", "Check for updates"),
             true,
             None::<&str>,
         )?),
@@ -291,21 +317,21 @@ fn create_tray_menu(
         Box::new(MenuItem::with_id(
             app,
             "tray-simulator",
-            "Simulator",
+            label("สนามจำลอง", "Simulator"),
             true,
             None::<&str>,
         )?),
         Box::new(MenuItem::with_id(
             app,
             "tray-parts",
-            "แต่งโดรน",
+            label("แต่งโดรน", "Customize drone"),
             true,
             None::<&str>,
         )?),
         Box::new(MenuItem::with_id(
             app,
             "tray-docs",
-            "คู่มือ",
+            label("คู่มือ", "Documentation"),
             true,
             None::<&str>,
         )?),
@@ -316,7 +342,7 @@ fn create_tray_menu(
             recent_items.iter().map(|item| item as _).collect();
         tray_items.push(Box::new(tauri::menu::Submenu::with_items(
             app,
-            "โปรเจกต์ล่าสุด",
+            label("โปรเจกต์ล่าสุด", "Recent projects"),
             true,
             &recent_refs,
         )?));
@@ -325,7 +351,7 @@ fn create_tray_menu(
     tray_items.push(Box::new(MenuItem::with_id(
         app,
         "quit",
-        "ออกจาก Drone Studio",
+        label("ออกจาก Drone Studio", "Quit Drone Studio"),
         true,
         None::<&str>,
     )?));
@@ -334,9 +360,9 @@ fn create_tray_menu(
     Menu::with_items(app, &refs)
 }
 
-fn refresh_tray_menu(app: &AppHandle, projects: &ProjectState) {
+fn refresh_tray_menu(app: &AppHandle, state: &DesktopState) {
     if let Some(tray) = app.tray_by_id("main-tray") {
-        if let Ok(menu) = create_tray_menu(app, projects) {
+        if let Ok(menu) = create_tray_menu(app, state) {
             let _ = tray.set_menu(Some(menu));
         }
     }
@@ -665,7 +691,7 @@ fn complete_project_open(
         }
         if accepted {
             state.projects.remember(PathBuf::from(path))?;
-            refresh_tray_menu(&app, &state.projects);
+            refresh_tray_menu(&app, &state);
         }
     }
     Ok(())
@@ -694,7 +720,7 @@ fn save_project_file(
     }
     std::fs::write(&path, text.as_bytes()).map_err(|error| format!("บันทึกโปรเจกต์ไม่ได้: {error}"))?;
     state.projects.remember(path)?;
-    refresh_tray_menu(&app, &state.projects);
+    refresh_tray_menu(&app, &state);
     Ok(())
 }
 
@@ -713,7 +739,8 @@ fn save_editor_theme(
     if !path.is_absolute() || !valid_name || text.len() > 32_768 {
         return Err("เลือกไฟล์ .drone-theme.json ที่มีขนาดไม่เกิน 32 KB".into());
     }
-    let theme: serde_json::Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let theme: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| error.to_string())?;
     if theme["format"].as_str() != Some("drone-studio-editor-theme")
         || theme["version"].as_u64() != Some(1)
         || !theme["colors"].is_object()
@@ -771,6 +798,7 @@ fn load_studio_storage(
 
 #[tauri::command]
 fn save_studio_storage_entry(
+    app: AppHandle,
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     key: String,
@@ -784,7 +812,10 @@ fn save_studio_storage_entry(
         .web_storage
         .lock()
         .map_err(|_| "Studio storage is unavailable")?;
+    let is_settings = key == WORKSPACE_SETTINGS_KEY;
+    let was_english = is_settings && english_interface(&storage);
     storage.insert(key, value);
+    let language_changed = is_settings && english_interface(&storage) != was_english;
     let bytes = serde_json::to_vec(&*storage).map_err(|error| error.to_string())?;
     if bytes.len() > 8_000_000 {
         return Err("Studio app data is full; remove old projects before saving more".into());
@@ -792,7 +823,12 @@ fn save_studio_storage_entry(
     let target = state.projects.data_dir.join("studio-storage.json");
     let temporary = state.projects.data_dir.join("studio-storage.json.tmp");
     std::fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
-    std::fs::rename(temporary, target).map_err(|error| error.to_string())
+    std::fs::rename(temporary, target).map_err(|error| error.to_string())?;
+    drop(storage);
+    if language_changed {
+        refresh_tray_menu(&app, &state);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -881,7 +917,7 @@ fn main() {
                 });
                 let icon = Image::from_bytes(include_bytes!("../../src/app/icon.png"))?;
                 let tray_menu =
-                    create_tray_menu(app.handle(), &app.state::<DesktopState>().projects)?;
+                    create_tray_menu(app.handle(), &app.state::<DesktopState>())?;
                 TrayIconBuilder::with_id("main-tray")
                     .icon(icon)
                     .tooltip("Lukhamhan Drone Studio")

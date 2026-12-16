@@ -57,7 +57,7 @@ function TourText({ text }: { text: string }) {
  * ทัวร์แนะนำการใช้งานหน้านั้น: ขึ้นเองครั้งแรกที่เข้า มีกรอบไฮไลต์ + ข้อความ + ปุ่มถัดไป
  * จำใน localStorage ว่าดูแล้ว · ปุ่ม "วิธีใช้" มุมขวาล่างเปิดดูซ้ำได้ทุกเมื่อ
  */
-export function Tour({ id, steps, waitForLoader = false, forceQuery, autoOpenImmediately = false, startOnFocus, trigger, allowTargetInteraction = false, paused = false }: { id: string; steps: TourStep[]; waitForLoader?: boolean; forceQuery?: string; autoOpenImmediately?: boolean; startOnFocus?: string; trigger?: string; allowTargetInteraction?: boolean; /** ซ่อนการ์ดชั่วคราวระหว่างที่มีหน้าต่างอื่นเปิดทับ (เช่น หน้าต่างเลือกภารกิจ) */ paused?: boolean }) {
+export function Tour({ id, steps, waitForLoader = false, forceQuery, manual = false, autoOpenImmediately = false, startOnFocus, trigger, allowTargetInteraction = false, paused = false }: { id: string; steps: TourStep[]; waitForLoader?: boolean; forceQuery?: string; manual?: boolean; autoOpenImmediately?: boolean; startOnFocus?: string; trigger?: string; allowTargetInteraction?: boolean; /** ซ่อนการ์ดชั่วคราวระหว่างที่มีหน้าต่างอื่นเปิดทับ (เช่น หน้าต่างเลือกภารกิจ) */ paused?: boolean }) {
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
   const [complete, setComplete] = useState(false);
@@ -90,6 +90,7 @@ export function Tour({ id, steps, waitForLoader = false, forceQuery, autoOpenImm
     let seen = false;
     try { seen = localStorage.getItem(KEY(id)) === '1'; } catch { /* ถือว่ายังไม่เคยดู */ }
     const force = forceQuery ? new URLSearchParams(location.search).get(forceQuery) === '1' : false;
+    if (manual && !force) return;
     if ((seen && !force) || new URLSearchParams(location.search).has('notour')) return;
     if (startOnFocus && !force) {
       const onFocus = (event: FocusEvent) => {
@@ -124,7 +125,7 @@ export function Tour({ id, steps, waitForLoader = false, forceQuery, autoOpenImm
     events.forEach((e) => addEventListener(e, arm, { passive: true, once: true }));
     timer = setTimeout(arm, 15000);
     return () => { cancelled = true; clearTimeout(timer); events.forEach((e) => removeEventListener(e, arm)); };
-  }, [id, waitForLoader, start, forceQuery, autoOpenImmediately, startOnFocus]);
+  }, [id, waitForLoader, start, forceQuery, manual, autoOpenImmediately, startOnFocus]);
 
   useEffect(() => {
     if (!trigger) return;

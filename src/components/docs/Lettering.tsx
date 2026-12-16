@@ -1,9 +1,6 @@
 import { Figure } from './Figure';
 
-/** สื่อบทเรียนโดรนแปรอักษรอยู่ใน R2 ที่ drone_lukhamhan/lessons/lettering/ (ชื่อโฟลเดอร์บน R2 ยังเป็นชื่อเดิม) */
-const BASE = process.env.DRONE_STUDIO_LOCAL === '1'
-  ? '/desktop-docs/lettering'
-  : `${process.env.R2_PUBLIC_URL ?? 'https://cdn.dekgp.com'}/drone_lukhamhan/lessons/lettering`;
+import { LIGHTSHOW_LESSON_MEDIA as BASE, LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
 
 /** คลิปสอน: โหลดเมื่อกดเล่น (preload none) มีภาพปกให้เห็นก่อน ไฟล์ต้นทางมีเฉพาะภาพหน้าจอ ไม่มีเสียง */
 export function LessonVideo({ name, caption, loop }: { name: string; caption: string; loop?: boolean }) {
@@ -28,7 +25,7 @@ export function LessonVideo({ name, caption, loop }: { name: string; caption: st
 
 /** ภาพหน้าจอ Blender จาก R2 (ไฟล์ .webp) ใช้แทน Figure ที่ต้องใส่ URL เต็ม */
 export function LessonImage({ name, caption, ext = 'webp', ...rest }: { name: string; caption: string; ext?: 'webp' | 'gif'; width?: number; height?: number; narrow?: boolean; alt?: string }) {
-  const src = `${BASE}/${name}.${ext}`;
+  const src = name === 'demo-result' && ext === 'webp' ? LIGHTSHOW_LION_IMAGE : `${BASE}/${name}.${ext}`;
   if (ext === 'gif') {
     return (
       <figure className="not-prose my-8">

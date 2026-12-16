@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
+import { conf, language } from 'monaco-editor/languages/definitions/cpp/cpp.js';
 import type { Cmd } from '@/flight/commands';
 import type { DesktopSettings } from './desktop-settings';
 import { activeEditorTheme, monacoEditorTheme } from './editor-themes';
@@ -12,21 +13,22 @@ import type { HoverInfo } from '@/components/CodeEditor';
 
 loader.config({ monaco });
 
-let cppHighlighting: Promise<void> | undefined;
-function improveCppHighlighting() {
-  cppHighlighting ??= import('monaco-editor/languages/definitions/cpp/cpp.js').then(({ language }) => {
-    const [rawStrings, ...root] = language.tokenizer.root;
-    monaco.languages.setMonarchTokensProvider('cpp', {
-      ...language,
-      tokenizer: { ...language.tokenizer, root: [
-        rawStrings,
-        [/\b(?:void|bool|char|short|int|long|float|double|auto|byte|size_t|u?int(?:8|16|32|64)_t)\b/, 'type'],
-        [/[A-Za-z_]\w*(?=[ \t]*\()/, { cases: { '@keywords': 'keyword.$0', '@default': 'function' } }],
-        ...root,
-      ] },
-    });
-  }).catch(() => { cppHighlighting = undefined; });
-}
+// Use one tokenizer for sketches and headers, including the .ino extension.
+const cppLanguage = 'drone-cpp';
+monaco.languages.register({ id: cppLanguage });
+monaco.languages.setLanguageConfiguration(cppLanguage, conf);
+const [rawStrings, ...cppRoot] = language.tokenizer.root;
+monaco.languages.setMonarchTokensProvider(cppLanguage, {
+  ...language,
+  tokenizer: { ...language.tokenizer, root: [
+    rawStrings,
+    [/^(\s*#\s*(?:define|ifn?def|elif|if)\b)([ \t]+)([A-Za-z_]\w*)/, ['keyword.directive', '', 'constant.macro']],
+    [/\b(?:const|constexpr|unsigned|signed|void|bool|char|short|int|long|float|double|auto|byte|size_t|u?int(?:8|16|32|64)_t)\b/, 'type'],
+    [/\b(?:drone|pArduino|Serial|Wire)\b(?=[ \t]*(?:\.|->))/, 'identifier.api'],
+    [/[A-Za-z_]\w*(?=[ \t]*\()/, { cases: { '@keywords': 'keyword.$0', '@default': 'function' } }],
+    ...cppRoot,
+  ] },
+});
 
 type MonacoWorkerEnvironment = typeof globalThis & { MonacoEnvironment?: { getWorker(moduleId: string, label: string): Worker } };
 (globalThis as MonacoWorkerEnvironment).MonacoEnvironment = {
@@ -141,8 +143,13 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   settingsRef.current = settings;
 
   const onMount: OnMount = editor => {
-    improveCppHighlighting();
     editorRef.current = editor;
+    const setCppLanguage = () => {
+      const model = editor.getModel();
+      if (model && model.getLanguageId() !== cppLanguage) monaco.editor.setModelLanguage(model, cppLanguage);
+    };
+    setCppLanguage();
+    registrations.current.push(editor.onDidChangeModel(setCppLanguage));
     const handle: EditorHandle = {
       value: () => editor.getValue(),
       caret: () => editor.getModel()?.getOffsetAt(editor.getPosition() ?? new monaco.Position(1, 1)) ?? 0,
@@ -195,7 +202,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
       }
     }));
     let completionCache: { version: number; candidates: Array<{ name: string; insert: string; detail: string; documentation: string }> } | null = null;
-    registrations.current.push(monaco.languages.registerCompletionItemProvider('cpp', {
+    registrations.current.push(monaco.languages.registerCompletionItemProvider(cppLanguage, {
       triggerCharacters: ['.', '>', ':', '_'],
       provideCompletionItems(model, position) {
         if (model !== editor.getModel()) return { suggestions: [] };
@@ -221,8 +228,8 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
             }
           }
           candidates.push(...functions.map(([name, insert, documentation]) => ({ name, insert, detail: name, documentation })));
-          if ('drone'.startsWith(typed.toLowerCase())) candidates.push({ name: 'drone', insert: 'drone.', detail: 'Drone Studio API', documentation: 'เรียกคำสั่งผ่านออบเจ็กต์ drone' });
-          if ('pArduino'.toLowerCase().startsWith(typed.toLowerCase())) candidates.push({ name: 'pArduino', insert: 'pArduino->', detail: 'Drone Studio C++ API', documentation: 'เรียกเมธอด C++ ผ่าน pArduino' });
+          if (commandsRef.current.some(item => item.owner === 'drone') && 'drone'.startsWith(typed.toLowerCase())) candidates.push({ name: 'drone', insert: 'drone.', detail: 'Drone Studio API', documentation: 'เรียกคำสั่งผ่านออบเจ็กต์ drone' });
+          if (commandsRef.current.some(item => item.owner === 'pArduino') && 'parduino'.startsWith(typed.toLowerCase())) candidates.push({ name: 'pArduino', insert: 'pArduino->', detail: 'Drone Studio C++ API', documentation: 'เรียกเมธอด C++ ผ่าน pArduino' });
           const { symbols, filename } = projectRef.current;
           const followedByCall = /^\s*\(/.test(model.getLineContent(position.lineNumber).slice(position.column - 1));
           if (symbols) for (const [name, declarations] of symbols) {
@@ -279,7 +286,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     }));
     registrations.current.push({ dispose: () => touchQuery.removeEventListener('change', updateTouch) });
 
-    registrations.current.push(monaco.languages.registerHoverProvider('cpp', {
+    registrations.current.push(monaco.languages.registerHoverProvider(cppLanguage, {
       provideHover(model, position) {
         if (model !== editor.getModel()) return null;
         const offset = model.getOffsetAt(position);
@@ -390,6 +397,17 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     }
   }, []);
 
+  const workspaceFiles = workspace?.files;
+  useEffect(() => {
+    if (!workspaceFiles) return;
+    for (const model of monaco.editor.getModels()) {
+      const path = model.uri.path;
+      if (path.startsWith('/workspace/') && !(path.slice('/workspace/'.length) in workspaceFiles)) {
+        model.dispose();
+      }
+    }
+  }, [workspaceFiles]);
+
   const theme = 'drone-editor';
   const editorTheme = activeEditorTheme(settings);
   const appColors = settings.editorTheme === 'follow-app' ? settings.customThemes.find(item => item.id === settings.theme) : undefined;
@@ -405,7 +423,7 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     <div className="min-h-0 flex-1"><Editor
       path={path}
       height="100%"
-      language="cpp"
+      language={cppLanguage}
       theme={theme}
       defaultValue={value}
       onChange={next => {

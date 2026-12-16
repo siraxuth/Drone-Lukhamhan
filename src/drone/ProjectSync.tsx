@@ -1,4 +1,6 @@
 'use client';
+
+import { useStudioLocale } from '@/studio/studio-locale';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, Download, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,6 +40,7 @@ export function ProjectSync({
   autoSyncByDefault?: boolean;
   autoSyncStorageKey?: string;
 }) {
+  const t = useStudioLocale();
   const id = projectId ?? blueprint.id;
   const [projects, setProjects] = useState<Saved[]>([]);
   const [status, setStatus] = useState('');
@@ -61,7 +64,7 @@ export function ProjectSync({
         cloudRevisions.current[p.id] = p.cloudRevision;
   }, []);
   useEffect(() => {
-    void refresh().catch(() => setStatus('อ่านที่เก็บโปรเจกต์ในเครื่องไม่ได้'));
+    void refresh().catch(() => setStatus(t("อ่านที่เก็บโปรเจกต์ในเครื่องไม่ได้", "Could not read local project storage")));
     const savedAutoSync = localStorage.getItem(autoSyncStorageKey);
     setAutomatic(savedAutoSync === null ? autoSyncByDefault : savedAutoSync === '1');
     return () => abortLink.current?.abort();
@@ -94,7 +97,7 @@ export function ProjectSync({
         current.blueprint.modules.flatMap((m) => (m.asset ? [m.asset] : [])),
       )) {
         const asset = await getAsset(hash);
-        if (!asset) throw new Error('ไม่พบไฟล์โมเดลในเครื่อง');
+        if (!asset) throw new Error(t("ไม่พบไฟล์โมเดลในเครื่อง", "Local model file missing"));
         const form = new FormData();
         form.set('hash', hash);
         form.set('type', asset.type);
@@ -136,8 +139,8 @@ export function ProjectSync({
       await refresh();
       setStatus(
         result.conflict
-          ? 'เก็บเป็นสำเนาขัดแย้งแล้ว · เลือกสำเนาจากรายการเพื่อทำงานต่อ'
-          : 'ซิงก์เข้าบัญชีแล้ว',
+          ? t("เก็บเป็นสำเนาขัดแย้งแล้ว · เลือกสำเนาจากรายการเพื่อทำงานต่อ", "Saved a conflict copy. Select it from the list to continue.")
+          : t("ซิงก์เข้าบัญชีแล้ว", "Synced to your account"),
       );
     } catch (error) {
       setStatus(
@@ -191,7 +194,7 @@ export function ProjectSync({
         )) {
           if (await getAsset(hash)) continue;
           const r = await cloudFetch(`/api/studio/assets/${hash}`);
-          if (!r.ok) throw new Error('ดาวน์โหลดโมเดลไม่สำเร็จ');
+          if (!r.ok) throw new Error(t("ดาวน์โหลดโมเดลไม่สำเร็จ", "Could not download model"));
           const info = data.assets?.find(
             (a: { hash: string }) => a.hash === hash,
           );
@@ -211,7 +214,7 @@ export function ProjectSync({
         cloudRevisions.current[p.id] = p.revision;
       }
       await refresh();
-      setStatus('โหลดจากบัญชีแล้ว · งานในเครื่องที่ยังไม่ได้ซิงก์เก็บเป็นสำเนา');
+      setStatus(t("โหลดจากบัญชีแล้ว · งานในเครื่องที่ยังไม่ได้ซิงก์เก็บเป็นสำเนา", "Loaded from your account. Unsynced changes were saved as a local copy."));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -223,7 +226,7 @@ export function ProjectSync({
       const response = await cloudFetch(
         `/api/studio/projects/history?project=${encodeURIComponent(id)}`,
       );
-      if (!response.ok) throw new Error('ยังไม่มีประวัติในบัญชี');
+      if (!response.ok) throw new Error(t("ยังไม่มีประวัติในบัญชี", "No account history yet"));
       setHistory((await response.json()).revisions);
     } catch (error) {
       setStatus(String(error));
@@ -235,7 +238,7 @@ export function ProjectSync({
       const response = await cloudFetch(
         `/api/studio/projects/history?project=${encodeURIComponent(id)}&revision=${revision}`,
       );
-      if (!response.ok) throw new Error('อ่านประวัติไม่สำเร็จ');
+      if (!response.ok) throw new Error(t("อ่านประวัติไม่สำเร็จ", "Could not read project history"));
       const record = await response.json();
       const blueprint = blueprintSchema.parse(record.data.blueprint);
       onLoad(blueprint);
@@ -248,35 +251,29 @@ export function ProjectSync({
   return (
     <section className="space-y-2 squircle-2xl border border-line bg-surface p-3">
       <h3 className="text-sm font-semibold">
-        {studio ? 'โปรเจกต์ของฉัน' : 'โดรนของฉัน'}
+        {studio ? t("โปรเจกต์ของฉัน", "My projects") : t("โดรนของฉัน", "My drones")}
       </h3>
       <div className="flex flex-wrap gap-1">
         <Button
           size="sm"
           variant="outline"
-          onClick={() => void local().then(() => setStatus('บันทึกในเครื่องแล้ว'))}
+          onClick={() => void local().then(() => setStatus(t("บันทึกในเครื่องแล้ว", "Saved on this device")))}
         >
-          <Save />
-          เก็บในเครื่อง
-        </Button>
+          <Save />{t("เก็บในเครื่อง", "Save locally")}</Button>
         <Button
           size="sm"
           variant="outline"
           disabled={busy}
           onClick={() => void upload()}
         >
-          <Cloud />
-          ซิงก์
-        </Button>
+          <Cloud />{t("ซิงก์", "Sync")}</Button>
         <Button
           size="sm"
           variant="outline"
           disabled={busy}
           onClick={() => void pull()}
         >
-          <Download />
-          จากบัญชี
-        </Button>
+          <Download />{t("จากบัญชี", "From account")}</Button>
       </div>
       <label className="flex items-center gap-2 text-xs">
         <input
@@ -289,9 +286,7 @@ export function ProjectSync({
               e.target.checked ? '1' : '0',
             );
           }}
-        />
-        ซิงก์อัตโนมัติเมื่อออนไลน์
-      </label>
+        />{t("ซิงก์อัตโนมัติเมื่อออนไลน์", "Sync automatically when connected")}</label>
       <Button
         size="sm"
         variant="ghost"
@@ -303,29 +298,24 @@ export function ProjectSync({
           }
           abortLink.current?.abort();
           abortLink.current = new AbortController();
-          setStatus('กำลังเชื่อมบัญชี…');
+          setStatus(t("กำลังเชื่อมบัญชี…", "Connecting account…"));
           void connectCloud((code, url) => {
             setAccountCode(code);
             setAccountUrl(url);
           }, abortLink.current.signal)
             .then(() => {
-              setStatus('เชื่อมบัญชีแล้ว · กดซิงก์ได้เลย');
+              setStatus(t("เชื่อมบัญชีแล้ว · กดซิงก์ได้เลย", "Account connected. You can sync now."));
               setAccountCode('');
             })
             .catch((error) => setStatus(String(error)));
         }}
-      >
-        เชื่อมบัญชีโรงเรียน
-      </Button>
+      >{t("เชื่อมบัญชีโรงเรียน", "Connect school account")}</Button>
       {accountCode && (
-        <p className="break-all text-xs">
-          รหัส <b className="font-mono">{accountCode}</b> · เปิด {accountUrl}{' '}
-          ในเบราว์เซอร์เพื่ออนุญาต
-        </p>
+        <p className="break-all text-xs">{t("รหัส", "Code")} <b className="font-mono">{accountCode}</b> {t("· เปิด", "· Open")} {accountUrl}{' '}{t("ในเบราว์เซอร์เพื่ออนุญาต", "in your browser to authorize")}</p>
       )}
       {projects.length > 0 && (
         <select
-          aria-label="โปรเจกต์ที่บันทึก"
+          aria-label={t("โปรเจกต์ที่บันทึก", "Saved projects")}
           className="min-h-9 w-full squircle-xl border border-line bg-canvas px-2 text-xs"
           value=""
           onChange={(e) => {
@@ -336,7 +326,7 @@ export function ProjectSync({
             }
           }}
         >
-          <option value="">เลือกงานที่บันทึกไว้…</option>
+          <option value="">{t("เลือกงานที่บันทึกไว้…", "Choose a saved project…")}</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -350,20 +340,17 @@ export function ProjectSync({
           variant="ghost"
           disabled={busy}
           onClick={() => void loadHistory()}
-        >
-          ประวัติในบัญชี
-        </Button>
+        >{t("ประวัติในบัญชี", "Account history")}</Button>
         {history.length > 0 && (
           <select
-            aria-label="เปิดรุ่นก่อนหน้า"
+            aria-label={t("เปิดรุ่นก่อนหน้า", "Open previous version")}
             className="min-h-9 min-w-0 flex-1 squircle-xl border border-line bg-canvas px-2 text-xs"
             value=""
             onChange={(e) => void restore(Number(e.target.value))}
           >
-            <option value="">เลือกรุ่นที่จะเปิด…</option>
+            <option value="">{t("เลือกรุ่นที่จะเปิด…", "Choose a version…")}</option>
             {history.map((v) => (
-              <option key={v.revision} value={v.revision}>
-                รุ่น {v.revision} · {new Date(v.createdAt).toLocaleString()}
+              <option key={v.revision} value={v.revision}>{t("รุ่น", "Version")} {v.revision} · {new Date(v.createdAt).toLocaleString()}
               </option>
             ))}
           </select>

@@ -35,18 +35,19 @@ export function ClubTimeline() {
     <section
       id="club-timeline"
       aria-labelledby="club-timeline-title"
-      className="mx-auto max-w-[84rem] scroll-mt-24 px-4 py-14 sm:px-6 sm:py-20 xl:px-10"
+      className="landing-container scroll-mt-24 py-14 sm:py-20"
     >
-      <div className="grid grid-cols-1 gap-y-6 squircle-panel border border-line bg-surface p-4 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-8 xl:gap-x-12 xl:p-10">
+      <div className="grid grid-cols-1 gap-y-6 squircle-panel border border-line landing-panel p-4 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-8 xl:gap-x-12 xl:p-10">
         <h2
           id="club-timeline-title"
+          data-reveal-item
           className="px-1 font-display text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-[1.13] tracking-tight lg:col-start-1 lg:row-start-1"
         >
           เส้นทางของ
           <span className="block text-brand-blue">ชมรมโดรน</span>
         </h2>
 
-        <figure className="relative min-w-0 self-center squircle-3xl border border-line bg-surface-2 p-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 sm:p-3">
+        <figure data-reveal-item className="relative min-w-0 self-center squircle-3xl border border-line bg-surface/75 p-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 sm:p-3">
           <div className="group relative aspect-[16/10] overflow-hidden squircle-2xl lg:aspect-[4/3]">
             <Image
               src={about.cover.src}
@@ -74,7 +75,7 @@ export function ClubTimeline() {
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">
           <ol className="ms-2 border-s border-brand-blue/35">
             {highlights.map((entry) => (
-              <li key={entry.id} className="relative ps-3 sm:ps-4">
+              <li key={entry.id} data-reveal-item className="relative ps-3 sm:ps-4">
                 <span
                   aria-hidden
                   className="absolute -start-[5px] top-[1.1rem] size-[9px] rotate-45 border border-surface bg-brand-blue sm:top-[1.25rem]"

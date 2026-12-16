@@ -7,7 +7,7 @@ import { DroneRuntimeContext, RuntimeDrone, PhysicalParticles } from '@/drone/Dr
 import { useContext } from 'react';
 import { PayloadRig } from './PayloadRig';
 import type { GatePositions, Payload } from '@/flight/payload';
-import { LANDING_DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
+import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { DroneLedRing, type RingRgb } from './DroneLedRing';
 import { simulatorAirframe } from './simulator-airframe';
 
@@ -45,6 +45,7 @@ type Props = {
   shot: Shot;
   low: boolean;
   live?: boolean;
+  animate?: boolean;
   readOnly?: boolean;
   poseRef?: React.RefObject<LivePose>;
   capturePhone?: React.RefObject<CapturePhoneFrame | null>;
@@ -95,7 +96,7 @@ export function Mat({ low }: { low: boolean }) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = low ? 2 : 8;
   return (
-    <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
       <planeGeometry args={[FIELD.size, FIELD.size]} />
       <meshStandardMaterial map={tex} roughness={0.9} metalness={0} />
     </mesh>
@@ -104,7 +105,7 @@ export function Mat({ low }: { low: boolean }) {
 
 function Surround() {
   return (
-    <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]}>
       <planeGeometry args={[40, 40]} />
       <meshStandardMaterial color="#111318" roughness={1} />
     </mesh>
@@ -334,7 +335,7 @@ export function Takeoff({ color, hoop = true }: { color: 'green' | 'red'; hoop?:
   const col = color === 'green' ? C.green : C.red;
   return (
     <group>
-      <mesh receiveShadow position={[0, h / 2, 0]}>
+      <mesh position={[0, h / 2, 0]}>
         <boxGeometry args={[s, h, s]} />
         <meshStandardMaterial color={col} roughness={0.7} />
       </mesh>
@@ -358,7 +359,7 @@ export function Platforms() {
     <>
       {FIELD.platform.positions.map(([x, y], i) => (
         <group key={i} position={p3(x, y)}>
-          <mesh receiveShadow position={[0, height / 2, 0]}>
+          <mesh position={[0, height / 2, 0]}>
             <cylinderGeometry args={[radius, radius, height, 48]} />
             <meshStandardMaterial color={C.blue} roughness={0.55} />
           </mesh>
@@ -562,11 +563,11 @@ export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.M
   const runtime=useContext(DroneRuntimeContext);
   return runtime.blueprint
     ? <group rotation={[0, Math.PI, 0]}><RuntimeDrone /></group>
-    : <LandingAirframe low={low} propsRef={propsRef} />;
+    : <FlightAirframe low={low} propsRef={propsRef} />;
 }
 
-function LandingAirframe({ low, propsRef }: { low: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
-  const { scene } = useGLTF(low ? LANDING_DRONE_MODEL.low : LANDING_DRONE_MODEL.high, DRACO_DECODER_PATH);
+function FlightAirframe({ low, propsRef }: { low: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
+  const { scene } = useGLTF(low ? DRONE_MODEL.low : DRONE_MODEL.high, DRACO_DECODER_PATH);
   const model = useMemo(() => simulatorAirframe(scene).clone(true), [scene]);
   useEffect(() => {
     if (!propsRef) return;
@@ -615,7 +616,7 @@ function GripHand() {
 /** ยกจากพื้น จับบริเวณแบตเตอรี่ แล้วพลิกทั้งตัวโดรนในมือ */
 function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low: boolean; start: LivePose; walker: React.RefObject<WalkPose>; view: ViewPreset; loaded: Payload; gatePositions: GatePositions }) {
   const customDrone=useContext(DroneRuntimeContext).blueprint;
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const carrier = useRef<THREE.Group>(null);
   const grip = useRef<THREE.Group>(null);
   const began = useRef<number | null>(null);
@@ -633,6 +634,7 @@ function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low:
     carrier.current.position.copy(origin).lerp(target, lift);
     carrier.current.quaternion.copy(yaw).slerp(view === 'walk' ? camera.quaternion : yaw, lift);
     grip.current.rotation.x = Math.PI * flip;
+    if (elapsed < 0.92) invalidate();
   });
   return <group ref={carrier} position={origin} quaternion={yaw}>
     <group ref={grip} scale={1.4}>
@@ -645,13 +647,35 @@ function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low:
 }
 
 /** ความสูงพื้นผิวใต้โดรน: บนแท่น Takeoff/แท่นวงกลมสูง 20 ซม. นอกนั้นคือพื้นสนาม */
-function groundY(x: number, y: number, platforms: boolean) {
-  if (Math.abs(x) <= FIELD.takeoff.size / 2 && Math.abs(y) <= FIELD.takeoff.size / 2) return FIELD.takeoff.height + 0.004;
+const centerPad = { x: 0, y: 0 };
+function groundY(x: number, y: number, platforms: boolean, pad: typeof centerPad | null) {
+  if (pad && Math.abs(x - pad.x) <= FIELD.takeoff.size / 2 && Math.abs(y - pad.y) <= FIELD.takeoff.size / 2) return FIELD.takeoff.height + 0.004;
   if (platforms && FIELD.platform.positions.some(([px, py]) => Math.hypot(px - x, py - y) <= FIELD.platform.radius)) return FIELD.platform.height + 0.004;
   return 0.016;
 }
 
-function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, placement, poseRef, platforms, loaded, gatePositions, dartInventory, dartRack, needle, statusKey, ledRgb }: { drone: DroneState; onDrone: Props['onDrone']; onRotate?: (yaw: number) => void; setDragging: (v: boolean) => void; low: boolean; live: boolean; readOnly: boolean; placement?: boolean; poseRef?: React.RefObject<LivePose>; platforms: boolean; loaded: Payload; gatePositions: GatePositions; dartInventory: { front: number; back: number }; dartRack: boolean; needle: boolean; statusKey?: number | null; ledRgb?: RingRgb }) {
+let projectedShadow: THREE.DataTexture | undefined;
+function contactShadowTexture() {
+  if (projectedShadow) return projectedShadow;
+  const size = 48;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = (x + 0.5) / size - 0.5;
+    const v = (y + 0.5) / size - 0.5;
+    const center = Math.exp(-65 * (u * u + v * v));
+    const rotor = Math.exp(-94 * ((Math.abs(u) - 0.19) ** 2 + (Math.abs(v) - 0.19) ** 2));
+    const edge = Math.max(0, 1 - (Math.max(Math.abs(u), Math.abs(v)) * 2) ** 6);
+    pixels[(y * size + x) * 4 + 3] = Math.round(255 * Math.max(center, rotor * 0.88) * edge);
+  }
+  projectedShadow = new THREE.DataTexture(pixels, size, size);
+  projectedShadow.minFilter = projectedShadow.magFilter = THREE.LinearFilter;
+  projectedShadow.needsUpdate = true;
+  return projectedShadow;
+}
+
+const shadowOpacity = (distance: number) => Math.max(0.07, 0.48 / (1 + distance * 1.7));
+const shadowScale = (distance: number) => 1 + Math.min(1.5, distance * 0.55);
+function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, placement, poseRef, platforms, pad, loaded, gatePositions, dartInventory, dartRack, needle, statusKey, ledRgb }: { drone: DroneState; onDrone: Props['onDrone']; onRotate?: (yaw: number) => void; setDragging: (v: boolean) => void; low: boolean; live: boolean; readOnly: boolean; placement?: boolean; poseRef?: React.RefObject<LivePose>; platforms: boolean; pad: typeof centerPad | null; loaded: Payload; gatePositions: GatePositions; dartInventory: { front: number; back: number }; dartRack: boolean; needle: boolean; statusKey?: number | null; ledRgb?: RingRgb }) {
   const dragging = useRef(false);
   const rotating = useRef(false);
   const lim = placement ? 5.8 : FIELD.size / 2 - 0.15;
@@ -659,14 +683,12 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
   const yawGroup = useRef<THREE.Group>(null);
   const tiltGroup = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
-  const shadowRig = useRef<THREE.Group>(null);
-  const shadowTarget = useMemo(() => new THREE.Object3D(), []);
+
   const beacon = useRef<THREE.Mesh>(null);
   const plumb = useRef<THREE.Mesh>(null);
   const propNodes = useRef<THREE.Object3D[]>([]);
   const customDrone=useContext(DroneRuntimeContext).blueprint;
   const spinAngle = useRef(0);
-  const { invalidate } = useThree();
 
   // ระหว่างบินจำลอง: อ่านท่าจาก poseRef ทุกเฟรมแล้วตั้งค่าตรงๆ (ไม่ผ่าน React)
   useFrame((_, rawDt) => {
@@ -675,39 +697,44 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
     const dt = Math.min(rawDt, 1 / 20);
     const [px, py, pz] = p3(p.x, p.y, p.alt);
     yawGroup.current?.position.set(px, py, pz);
-    shadowRig.current?.position.set(px, py, pz);
     if (yawGroup.current) yawGroup.current.rotation.y = Math.PI - (p.yaw * Math.PI) / 180;
     if (tiltGroup.current) tiltGroup.current.rotation.set(((customDrone?-p.pitch:p.pitch) * Math.PI) / 180, 0, ((customDrone?-p.roll:p.roll) * Math.PI) / 180, 'XYZ');
-    const gy = groundY(p.x, p.y, platforms);
+    const gy = groundY(p.x, p.y, platforms, pad);
     beacon.current?.position.set(px, gy + 0.004, pz);
-    if (shadow.current) { shadow.current.position.set(px, gy, pz); (shadow.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0.12, 0.5 - p.alt * 0.25); }
-    if (plumb.current) { plumb.current.position.set(px, (p.alt + gy) / 2, -p.y); plumb.current.scale.y = Math.max(0.01, p.alt - gy); }
+    if (shadow.current) {
+      const distance = Math.max(0, py - gy);
+      shadow.current.position.set(px, gy, pz);
+      shadow.current.rotation.z = (p.yaw * Math.PI) / 180;
+      shadow.current.scale.setScalar(shadowScale(distance));
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = shadowOpacity(distance);
+    }
+    if (plumb.current) {
+      plumb.current.visible = p.alt - gy > 0.10;
+      plumb.current.position.set(px, (p.alt + gy) / 2, -p.y);
+      plumb.current.scale.y = Math.max(0.01, p.alt - gy);
+    }
     spinAngle.current += p.spin * dt * Math.PI * 2 * 9; // รอบต่อวินาทีสูงสุด ~9 (ภาพจะเห็นเป็นใบพัดหมุนเร็ว)
     propNodes.current.forEach((n, idx) => { n.rotation.y = (idx % 2 === 0 ? -1 : 1) * spinAngle.current; });
-    invalidate();
   });
 
   const base = live && poseRef?.current ? poseRef.current : null;
   const ax = base ? base.x : drone.x, ay = base ? base.y : drone.y, aalt = base ? base.alt : drone.alt, ayaw = base ? base.yaw : drone.yaw;
+  const ground = groundY(ax, ay, platforms, pad);
+  const distance = Math.max(0, aalt - ground);
   return (
     <>
-      {customDrone ? <mesh ref={shadow} position={p3(ax, ay, groundY(ax, ay, platforms))} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.2, 24]} />
-        <meshBasicMaterial color="#000" transparent opacity={Math.max(0.12, 0.5 - aalt * 0.25)} depthWrite={false} />
-      </mesh> : <group ref={shadowRig} position={p3(ax, ay, aalt)}>
-        <primitive object={shadowTarget} />
-        <directionalLight target={shadowTarget} position={[0.8, 3.5, 0.45]} intensity={0.9} castShadow
-          shadow-mapSize={low ? [512, 512] : [1024, 1024]}
-          shadow-camera-left={-0.85} shadow-camera-right={0.85} shadow-camera-top={0.85} shadow-camera-bottom={-0.85}
-          shadow-camera-near={0.1} shadow-camera-far={10} shadow-normalBias={0.0015} shadow-bias={-0.00015} />
-      </group>}
+      <mesh ref={shadow} position={p3(ax, ay, ground)} scale={shadowScale(distance)}
+        rotation={[-Math.PI / 2, 0, ayaw * Math.PI / 180]}>
+        <planeGeometry args={[0.4, 0.4]} />
+        <meshBasicMaterial map={contactShadowTexture()} transparent opacity={shadowOpacity(distance)} depthWrite={false} />
+      </mesh>
       {/* วงสีฟ้ารอบจุดใต้โดรน ให้เห็นตำแหน่งแม้โดรนสีดำบนพื้นมืด */}
-      <mesh ref={beacon} position={p3(ax, ay, groundY(ax, ay, platforms) + 0.004)} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={beacon} position={p3(ax, ay, ground + 0.004)} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.3, 0.34, 40]} />
         <meshBasicMaterial color="#4aa3ff" transparent opacity={0.9} depthWrite={false} />
       </mesh>
       {/* เส้นดิ่งลงพื้น (สูง 1 ม. แล้วยืดตามความสูง) */}
-      <mesh ref={plumb} position={p3(ax, ay, (aalt + groundY(ax, ay, platforms)) / 2)} scale={[1, Math.max(0.01, aalt - groundY(ax, ay, platforms)), 1]}>
+      <mesh ref={plumb} visible={distance > 0.10} position={p3(ax, ay, (aalt + ground) / 2)} scale={[1, Math.max(0.01, aalt - ground), 1]}>
         <cylinderGeometry args={[0.004, 0.004, 1, 6]} />
         <meshBasicMaterial color="#9aa3b2" transparent opacity={0.6} />
       </mesh>
@@ -746,7 +773,6 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <mesh visible={false}>
           <sphereGeometry args={[0.35, 8, 8]} />
         </mesh>
-        <pointLight position={[0, 0.5, 0.2]} intensity={2.2} distance={3} color="#cfe0ff" />
         <group ref={tiltGroup}>
           <DroneModel low={low} propsRef={propNodes} />
           {!customDrone && <DroneLedRing low={low} rgb={ledRgb} statusKey={statusKey} />}
@@ -1135,19 +1161,19 @@ function CameraRig({ view, topH, drone, dragging, live, poseRef, highlight, plac
   );
 }
 
-export default function Field3D({ event, drone, onDrone, view, shot, low, live = false, readOnly = false, poseRef, capturePhone, playheadRef, marks = NO_MARKS, highlight = null, dartInventory = { front: 2, back: 2 }, holdKey = 0, statusKey = null, ledRgb, loaded = { L: 0, R: 0 }, gatePositions = {}, scene, measurements = [], showDimensions = false, dimensionFrom = 'start', dimensionTo, lights, ceilingLights, walkPoseRef, walkInputRef, walkControlsEnabled = true, onWalk, placement, dropPreview, carryingDrone = false, rescuePose = null }: Props) {
+export default function Field3D({ event, drone, onDrone, view, shot, low, live = false, animate = live, readOnly = false, poseRef, capturePhone, playheadRef, marks = NO_MARKS, highlight = null, dartInventory = { front: 2, back: 2 }, holdKey = 0, statusKey = null, ledRgb, loaded = { L: 0, R: 0 }, gatePositions = {}, scene, measurements = [], showDimensions = false, dimensionFrom = 'start', dimensionTo, lights, ceilingLights, walkPoseRef, walkInputRef, walkControlsEnabled = true, onWalk, placement, dropPreview, carryingDrone = false, rescuePose = null }: Props) {
   const [dragging, setDragging] = useState(false);
   // โจทย์ฝึกบนกริด/พื้นว่าง: วาดวัตถุจาก scene แทนของตามกติกา และให้โดรนมีเข็ม/ลูกดอกตามวัตถุที่วางไว้
   const custom = !!scene && scene.pattern !== 'standard';
+  const pad = custom && scene ? baseAt(scene) : centerPad;
   const has = (t: string) => !!scene && scene.objects.some((o) => o.type === t);
   const hasBalloons = custom ? has('balloon') : event.field.balloons;
   const hasTargets = custom ? has('target') : event.field.targets;
   const fieldLit = !!(lights?.some(light => light.enabled) || ceilingLights?.some(enabled => enabled));
   return (
     <Canvas
-      shadows="percentage"
-      frameloop={live || view === 'walk' ? 'always' : 'demand'}
-      dpr={low ? [1, 1.4] : [1, 2]}
+      frameloop={animate || (view === 'walk' && !!walkPoseRef) ? 'always' : 'demand'}
+      dpr={low ? 1 : [1, 1.5]}
       camera={{ position: [0, 15.5, 0.01], fov: 42, near: 0.05, far: 80 }}
       gl={{ antialias: !low, powerPreference: low ? 'low-power' : 'high-performance', stencil: false }}
       className="squircle-2xl"
@@ -1168,15 +1194,12 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       <Surroundings />
       {lights && <CornerLeds lights={lights} ceilingLights={ceilingLights ?? [false, false, false, false]} low={low} />}
       {scene && !placement && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
-      {(() => {
-        const pb = custom ? baseAt(scene) : { x: 0, y: 0 };
-        return pb ? <group position={[pb.x, 0, -pb.y]}><Takeoff color={event.field.takeoffColor} hoop={!custom && !placement} /></group> : null;
-      })()}
+      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff color={event.field.takeoffColor} hoop={!custom && !placement} /></group>}
       {!placement && !custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}
       <PhysicalParticles/>
-      {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} loaded={loaded} gatePositions={gatePositions} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} statusKey={statusKey} ledRgb={ledRgb} />}
+      {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} pad={pad} loaded={loaded} gatePositions={gatePositions} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} statusKey={statusKey} ledRgb={ledRgb} />}
       {rescuePose && walkPoseRef && <RescueDrone low={low} start={rescuePose} walker={walkPoseRef} view={view} loaded={loaded} gatePositions={gatePositions} />}
       {dropPreview && <mesh position={[dropPreview.x, dropPreview.height + 0.008, -dropPreview.y]} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[0.15, 0.18, 32]} />

@@ -6,9 +6,11 @@ import { CodeEditor } from '@/components/CodeEditor';
 import { useTouchControls } from '@/hooks/use-touch-controls';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import type { EditorHandle, WorkspaceCodeEditorProps } from './DesktopCodeEditor';
+import { useStudioLocale } from './studio-locale';
 
 function EditorLoading() {
-  return <div className="grid h-full place-items-center text-sm text-muted-foreground">กำลังเปิดตัวแก้โค้ด…</div>;
+  const t = useStudioLocale();
+  return <div className="grid h-full place-items-center text-sm text-muted-foreground">{t('กำลังเปิดตัวแก้โค้ด…', 'Loading code editor…')}</div>;
 }
 
 const DesktopCodeEditor = dynamic(() => import('./DesktopCodeEditor').then(module => module.DesktopCodeEditor), {
@@ -26,6 +28,7 @@ export function WorkspaceCodeEditor(props: WorkspaceCodeEditorProps) {
 }
 
 function TouchCodeEditor({ value, onChange, commands, settings, workspace, describe, marks, reveal }: WorkspaceCodeEditorProps) {
+  const t = useStudioLocale();
   const input = useRef<HTMLTextAreaElement>(null);
   const [search, setSearch] = useState<SearchRequest | null>(null);
   const [searchMarks, setSearchMarks] = useState<NonNullable<WorkspaceCodeEditorProps['marks']>>([]);
@@ -64,7 +67,7 @@ function TouchCodeEditor({ value, onChange, commands, settings, workspace, descr
       onReplace={changes => { if (filename in changes) onChange(changes[filename]); }} onMarks={setSearchMarks}
       onClose={() => { setSearch(null); setSearchReveal(null); input.current?.focus({ preventScroll: true }); }} />}
     <div className="min-h-0 flex-1">
-      <CodeEditor inputRef={input} label="ตัวแก้โค้ด C++" value={value} onChange={onChange}
+      <CodeEditor inputRef={input} label={t('ตัวแก้โค้ด C++', 'C++ editor')} value={value} onChange={onChange}
         commands={commands} language="cpp" fill large showQuick={false} fontSize={Math.max(16, settings.fontSize)}
         tabSize={settings.tabSize} autoIndent={settings.autoIndent} describe={describe}
         marks={search ? searchMarks : marks} reveal={search ? searchReveal : reveal} />

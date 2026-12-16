@@ -11,7 +11,8 @@ export function ShowcaseCard({ id, title, summary, image, year, location, n }: P
     <Link
       href={`/works/${id}`}
       draggable={false}
-      className="group flex w-[16rem] shrink-0 snap-start flex-col squircle-3xl border border-line bg-surface p-3 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+      data-reveal-item
+      className="group flex w-[16rem] shrink-0 snap-start flex-col squircle-3xl border border-line landing-panel p-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
     >
       <div className="relative aspect-video overflow-hidden squircle-2xl bg-[#0b0d12]">
         {image ? (

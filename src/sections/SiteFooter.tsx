@@ -44,13 +44,13 @@ export function SiteFooter() {
   const news = latest?.groups.flatMap((g) => g.items.map((t) => ({ tag: g.title, text: t.replace(/`/g, '') }))).slice(0, 3) ?? [];
   return (
     <footer className="relative z-10 border-t border-line bg-background/95 px-4 pb-8 pt-12 backdrop-blur sm:px-6 xl:px-10">
-      <div className="mx-auto grid max-w-[84rem] gap-10 lg:grid-cols-[1.2fr_2fr_1.3fr]">
-        <div className="grid content-start gap-4">
+      <div className="landing-container mx-auto grid max-w-[84rem] gap-10 lg:grid-cols-[1.2fr_2fr_1.3fr]">
+        <div data-reveal-item className="grid content-start gap-4">
           <Logo />
           <p className="max-w-sm text-base leading-7 text-muted-foreground">เรียนโดรนจากศูนย์ ซ้อมในตัวจำลอง แล้วลงสนามแข่งจริง ทำโดยนักเรียนชมรมโดรน {SITE.school} จังหวัดอุบลราชธานี</p>
         </div>
 
-        <nav aria-label="ลิงก์ท้ายเว็บ" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3">
+        <nav data-reveal-item aria-label="ลิงก์ท้ายเว็บ" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3">
           {COLUMNS.map((c) => (
             <div key={c.title}>
               <p className="text-sm font-semibold text-foreground">{c.title}</p>
@@ -61,7 +61,7 @@ export function SiteFooter() {
           ))}
         </nav>
 
-        <section aria-labelledby="footer-new" className="grid content-start gap-3 squircle-2xl border border-line bg-surface p-5">
+        <section data-reveal-item aria-labelledby="footer-new" className="grid content-start gap-3 squircle-2xl border border-line bg-surface p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 id="footer-new" className="flex items-center gap-2 text-base font-bold"><Sparkles className="size-4 text-brand-blue" aria-hidden /> มีอะไรใหม่</h2>
             <span className="squircle-xl bg-brand-blue/10 px-2.5 py-0.5 text-sm font-semibold text-brand-blue">v{latest?.version ?? SITE.version}</span>
@@ -78,7 +78,7 @@ export function SiteFooter() {
         </section>
       </div>
 
-      <div className="mx-auto mt-10 flex max-w-[84rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-6 text-sm text-muted-foreground">
+      <div className="landing-container mx-auto mt-10 flex max-w-[84rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-6 text-sm text-muted-foreground">
         <p>© {new Date().getFullYear()} ชมรมโดรน {SITE.school}</p>
         <p>drone.dekgp.com · เวอร์ชัน {SITE.version}</p>
       </div>

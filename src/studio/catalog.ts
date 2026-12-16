@@ -16,6 +16,12 @@ type Command = { name: string; label: string; description: string; args: Argumen
 const command = (name: string, label: string, description: string, args: Argument[] = [], preview = true): Command =>
   ({ name, label, description, args, preview });
 
+export const commandGroupEnglish: Record<string, string> = {
+  'ขึ้นบินและลงจอด': 'Takeoff / Land', 'การเคลื่อนที่': 'Move',
+  'ความสูงและเซนเซอร์': 'Height / Sensors', 'โหมดบินและกล้อง': 'Flight / Camera',
+  'เซอร์โวและกลไก': 'Servo / Mechanism', 'ไฟ LED · NeoPixel': 'LED / NeoPixel',
+};
+
 export const commandGroups = [
   {
     label: 'ขึ้นบินและลงจอด',

@@ -1,12 +1,10 @@
-import { LANDING_DRONE_MODEL } from '@/lib/drone-assets';
-import { SmoothScroll } from '@/motion/SmoothScroll';
-import { SceneLayer } from '@/scene/SceneLayer';
+import { LandingMotion } from '@/motion/LandingMotion';
 import { Header } from '@/sections/Header';
+import { SceneLayer } from '@/scene/SceneLayer';
+import { Hero, HeroBackdrop } from '@/sections/Hero';
+import { LandingTrace } from '@/sections/LandingTrace';
+import { LearningPaths } from '@/sections/LearningPaths';
 import { Stage } from '@/sections/Stage';
-import { Ribbon } from '@/sections/Ribbon';
-import { About } from '@/sections/About';
-import { Numbers } from '@/sections/Numbers';
-import { Events } from '@/sections/Events';
 import { Lettering } from '@/sections/Lettering';
 import { Steps } from '@/sections/Steps';
 import { Field } from '@/sections/Field';
@@ -21,25 +19,19 @@ export const revalidate = 60;
 export default function Home() {
   return (
     <>
-      {/* ดึงไฟล์โมเดลล่วงหน้าตั้งแต่ HTML มาถึง: ใช้ URL รุ่นเดียวกับตัวแสดง 3D เพื่อไม่โหลดซ้ำ */}
-      <link rel="preload" href={LANDING_DRONE_MODEL.high} as="fetch" crossOrigin="anonymous" media="(min-width: 768px)" fetchPriority="high" />
-      <link rel="preload" href={LANDING_DRONE_MODEL.low} as="fetch" crossOrigin="anonymous" media="(max-width: 767px)" fetchPriority="high" />
-      <SmoothScroll />
-      <SceneLayer />
-      <Tour id="home" steps={homeTour} waitForLoader />
+      <LandingMotion />
+      <Tour id="home" steps={homeTour} manual />
       <Header frame />
-      <main className="relative z-10">
-        <Stage />
-        <Ribbon words={['ชมรมโดรน', 'ลือคำหาญฯ', 'เรียน', 'ซ้อม', 'แข่ง']} />
-        <About />
-        {/* <Numbers /> */}
-        <Events />
-        <Lettering />
-        <Ribbon words={['ผลงาน', 'ของพวกเรา', 'ทุกปี', 'ทุกรุ่น']} reverse />
-        <Showcase />
-        <ClubTimeline />
-        <Field />
-        <Steps />
+      <HeroBackdrop />
+      <SceneLayer />
+      <main className="landing-home relative z-10">
+        <Stage><Hero /></Stage>
+        <LandingTrace trace="course"><LearningPaths /></LandingTrace>
+        <LandingTrace trace="sweep" tone="rose"><Lettering /></LandingTrace>
+        <LandingTrace trace="course" side="left" tone="violet"><Showcase /></LandingTrace>
+        <LandingTrace trace="orbit"><ClubTimeline /></LandingTrace>
+        <LandingTrace trace="sweep" side="left" tone="aqua"><Field /></LandingTrace>
+        <LandingTrace trace="course" tone="violet"><Steps /></LandingTrace>
         <Closing />
       </main>
     </>

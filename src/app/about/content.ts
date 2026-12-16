@@ -1,3 +1,4 @@
+import { LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
 type Milestone = {
   id: string;
   date: string;
@@ -349,7 +350,7 @@ export const milestones: readonly Milestone[] = [
     description:
       'เปิดอีกทางให้คนที่ชอบออกแบบได้ลองใช้ Blender จัดตำแหน่งจุดแสงให้เป็นตัวอักษรและรูปทรง แล้ววางจังหวะเปลี่ยนภาพทีละฉาก',
     image: {
-      src: 'https://cdn.dekgp.com/drone_lukhamhan/lessons/lettering/demo-result.webp',
+      src: LIGHTSHOW_LION_IMAGE,
       width: 743,
       height: 528,
       alt: 'ตัวอย่างแผนการบินแปรอักษรรูปสิงโตและข้อความ 2569 ใน Blender',

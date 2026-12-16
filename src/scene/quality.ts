@@ -1,3 +1,5 @@
+export const LANDING_STORY_QUERY = '(min-height: 680px) and (prefers-reduced-motion: no-preference)';
+
 export type Quality = 'off' | 'low' | 'high';
 
 /**

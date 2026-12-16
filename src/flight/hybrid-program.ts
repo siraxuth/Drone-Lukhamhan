@@ -4,18 +4,18 @@ export function hybridStarter(scenario: ScenarioView): string {
   const hasBall = scenario.config.requiresPayload;
   return `// ขึ้นบินใน Manual แล้วกด K1 เข้า Coding
 void setup() {
+  onKey2(hover);
+  onKey3(forward);
+  onKey4(backward);
+  onKey5(left);
+  onKey6(right);
+  onKey7(turnRight);
+  onKey8(raiseToHoop);
+  onKey9(${hasBall ? 'releaseBall' : 'turnLeft'});
+  onKey10(land);
 }
 
 void loop() {
-  drone.onKey2(hover);
-  drone.onKey3(forward);
-  drone.onKey4(backward);
-  drone.onKey5(left);
-  drone.onKey6(right);
-  drone.onKey7(turnRight);
-  drone.onKey8(raiseToHoop);
-  drone.onKey9(${hasBall ? 'releaseBall' : 'turnLeft'});
-  drone.onKey10(land);
 }
 
 void hover() { poshold(); }

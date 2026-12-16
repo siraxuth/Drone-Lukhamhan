@@ -1,3 +1,4 @@
+import { bindStarterToKey } from '@/flight/key-program';
 import type { ArrangeStep, FillStep, QuizStep, SkillId, WriteStep } from '../types';
 
 type L = 1 | 2 | 3 | 4 | 5;
@@ -8,4 +9,4 @@ export const quiz = (title: string, question: string, correct: string, wrong: st
 };
 export const fill = (title: string, question: string, code: string, blanks: FillStep['blanks'], skills: SkillId[], level: L, explain: string): FillStep => ({ kind: 'fill', title, question, code, blanks, skills, level, explain });
 export const arrange = (a: Omit<ArrangeStep, 'kind'>): ArrangeStep => ({ kind: 'arrange', ...a });
-export const write = (w: Omit<WriteStep, 'kind'>): WriteStep => ({ kind: 'write', ...w });
+export const write = (w: Omit<WriteStep, 'kind'>): WriteStep => ({ kind: 'write', ...w, starter: bindStarterToKey(w.starter) });

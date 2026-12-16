@@ -2,7 +2,7 @@ import type { Track, TrackId, Unit } from '../types';
 import { basicsTrack } from './basics';
 import { codeTrack } from './code';
 import { EXERCISES } from './exercises';
-import { letteringTrack as dronelightshowTrack } from './lettering';
+import { dronelightshowTrack } from './lettering';
 import { dronelightshow_EXERCISES } from './lettering-exercises';
 import { physicsTrack } from './physics';
 import { systemsTrack } from './systems';

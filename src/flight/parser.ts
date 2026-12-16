@@ -178,7 +178,7 @@ export function parseBlockProgram(code: string): { program: BlockProgram; skippe
     let skipped = errors.length;
 
     for (const node of tree) {
-        if (node.kind !== "block") { skipped++; continue; }
+        if (node.kind !== "block") continue;
         const fn = FUNC.exec(node.header);
         if (!fn || fn[2].trim() !== "" && fn[2].trim() !== "void") { skipped++; continue; }
         if (functions.has(fn[1])) { skipped++; continue; }
@@ -214,7 +214,7 @@ export function parseBlockProgram(code: string): { program: BlockProgram; skippe
             const name = call[3];
             if (prefix && (name === "poll" || name === "beginDefault" || name === "begin")) continue;
             const rawArgs = call[4].trim() === "" ? [] : splitArgs(call[4]).map((x) => x.trim());
-            const keyMatch = prefix && /^onKey(1[0-2]|[1-9])$/.exec(name);
+            const keyMatch = /^onKey(1[0-2]|[1-9])$/.exec(name);
             if (keyMatch) {
                 if (!bindsKeys || rawArgs.length !== 1 || !/^[A-Za-z_]\w*$/.test(rawArgs[0]) || !functions.has(rawArgs[0])) { skipped++; continue; }
                 out.push({ kind: "key", key: Number(keyMatch[1]), functionName: rawArgs[0] });
@@ -243,12 +243,12 @@ export function parseBlockProgram(code: string): { program: BlockProgram; skippe
     const setupBody = setup ? parseBody(setup.body, true) : [];
     const loopBody = loop ? parseBody(loop.body, true) : [];
     const handlers = new Map<number, string>();
-    const setupActions: ParsedBlockStatement[] = [];
+    const setupActions = parseBody(tree.filter(node => node.kind === "stmt"), false);
     for (const statement of setupBody) {
         if (statement.kind === "key") handlers.set(statement.key, statement.functionName);
         else setupActions.push(statement);
     }
-    // loop() is where the real drone watches its keys; anything else there has no block form.
+    // Keep support for sketches with key bindings in loop().
     for (const statement of loopBody) {
         if (statement.kind === "key") handlers.set(statement.key, statement.functionName);
         else skipped++;
@@ -486,12 +486,12 @@ export function parse(code: string, style: Style = "any", selectedKey?: number, 
             keyHandlers.set(key, { functionName: singleName ?? doubleName!, doubleFunctionName: doubleName, line });
             return;
         }
-        const keyMatch = (prefix === "drone" || prefix === "parduino") ? /^onKey(1[0-2]|[1-9])$/.exec(rawName) : null;
+        const keyMatch = /^onKey(1[0-2]|[1-9])$/.exec(rawName);
         if (keyMatch) {
             const key = Number(keyMatch[1]);
             const functionName = argv[0]?.trim();
             if (argv.length !== 1 || !functionName || !/^[A-Za-z_]\w*$/.test(functionName)) {
-                once(line, `drone.onKey${key}() ต้องรับชื่อฟังก์ชันหนึ่งตัว เช่น drone.onKey${key}(flyMission);`);
+                once(line, `onKey${key}() ต้องรับชื่อฟังก์ชันหนึ่งตัว เช่น onKey${key}(runMission);`);
             } else if (!funcs.has(functionName)) {
                 once(line, `ยังไม่มี void ${functionName}() ให้ KEY ${key} เรียก`);
             } else keyHandlers.set(key, { functionName, line });
@@ -539,7 +539,7 @@ export function parse(code: string, style: Style = "any", selectedKey?: number, 
     }
     if (selectedKey !== undefined) {
         const binding = keyHandlers.get(selectedKey);
-        if (!binding) once(1, `KEY ${selectedKey} ยังไม่ได้ผูกกับฟังก์ชันใน void loop()`);
+        if (!binding) once(1, `KEY ${selectedKey} ยังไม่ได้ผูกกับฟังก์ชันใน setup() หรือ loop()`);
         else {
             const fn = funcs.get(selectedTap === "double" ? binding.doubleFunctionName ?? binding.functionName : binding.functionName);
             if (fn) run(fn.body, new Map(globals), 0);

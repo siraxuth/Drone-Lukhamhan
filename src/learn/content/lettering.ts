@@ -1,14 +1,15 @@
 import type { ReadImage, ReadVideo, Track } from '../types';
 
-const M = `${process.env.R2_PUBLIC_URL ?? 'https://cdn.dekgp.com'}/drone_lukhamhan/lessons/lettering`;
-const img = (name: string, alt: string, caption: string, page: string): ReadImage => ({ src: `${M}/${name}.webp`, alt, caption, href: `/docs/dronelightshow/${page}` });
+import { LIGHTSHOW_LESSON_MEDIA as M, LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
+
+const img = (name: string, alt: string, caption: string, page: string): ReadImage => ({ src: name === 'demo-result' ? LIGHTSHOW_LION_IMAGE : `${M}/${name}.webp`, alt, caption, href: `/docs/dronelightshow/${page}` });
 const clip = (name: string, title: string): ReadVideo => ({ title, src: `${M}/${name}.mp4`, poster: `${M}/${name}-poster.webp` });
 
 /**
  * สาย D: โดรนแปรอักษร (ออกแบบโชว์ใน Blender 4.5 LTS) เรียงตามบทใน /docs/dronelightshow
  * ตรวจได้เฉพาะแบบฝึกเลือกตอบและเติมคำ เพราะงานจริงทำใน Blender ตัวจำลองบินตรวจให้ไม่ได้
  */
-export const letteringTrack: Track = {
+export const dronelightshowTrack: Track = {
   id: 'dronelightshow',
   title: 'โดรนแปรอักษร',
   tagline: 'ออกแบบโชว์โดรนเป็นตัวอักษรและรูปทรงด้วย Blender 4.5 LTS ตั้งแต่ติดตั้งจนลงสี',
@@ -19,7 +20,7 @@ export const letteringTrack: Track = {
       id: 'lt-start', title: 'เริ่มต้น: Blender และ add-on', summary: 'ลง Blender 4.5 LTS ติดตั้ง add-on แล้วหาแถบ RCSA ให้เจอ', minutes: 7, xp: 40,
       docs: [{ label: 'บทเรียนเต็ม: ติดตั้ง Blender', href: '/docs/dronelightshow/install-blender' }, { label: 'บทเรียนเต็ม: ติดตั้ง add-on', href: '/docs/dronelightshow/rcsa-addon' }],
       steps: [
-        { kind: 'read', title: 'โดรนแปรอักษรทำงานยังไง', body: ['โดรนแต่ละลำเป็นหนึ่งจุดแสง พอบินพร้อมกันหลายสิบลำก็เรียงเป็นตัวอักษรหรือรูปทรงบนท้องฟ้า', 'งานนี้ไม่ได้เขียนโค้ดสั่งบินทีละลำ แต่ออกแบบฉากใน Blender ว่าแต่ละลำอยู่ตรงไหน เปลี่ยนสีเมื่อไร แล้วส่งไฟล์เข้าระบบแข่งขัน'], images: [img('demo-result', 'ตัวอย่างงานแปรอักษรใน Blender: ลายสิงโตกับข้อความ 2569', 'ตัวอย่างที่ออกแบบใน Blender ประกอบจากจุดโดรนเป็นร้อยจุด', '')] },
+        { kind: 'read', title: 'โดรนแปรอักษรทำงานยังไง', body: ['โดรนแต่ละลำเป็นหนึ่งจุดแสง พอบินพร้อมกันหลายสิบลำก็เรียงเป็นตัวอักษรหรือรูปทรงบนท้องฟ้า', 'งานนี้ไม่ได้เขียนโค้ดสั่งบินทีละลำ แต่ออกแบบฉากใน Blender ว่าแต่ละลำอยู่ตรงไหน เปลี่ยนสีเมื่อไร แล้วส่งไฟล์เข้าระบบแข่งขัน'], images: [img('demo-result', 'ตัวอย่างงานแปรอักษรใน Blender: ลายสิงโตกับข้อความ 2569', 'ตัวอย่างการจัดจุดแสงใน Blender', '')] },
         { kind: 'read', title: 'ใช้ Blender 4.5.x LTS เท่านั้น', body: ['ดาวน์โหลดจากหน้ารวมรุ่น 4.5 ของ blender.org แล้วเลือกแถบ 4.5 LTS', 'สไลด์ของชมรมใช้รุ่น 4.5.6 LTS ถ้ามีรุ่นย่อยใหม่กว่าในตระกูล 4.5 ใช้ได้เหมือนกัน แต่ให้ทุกคนในทีมใช้รุ่นเดียวกัน'], tip: 'ไฟล์ .blend จากรุ่นใหม่ เปิดในรุ่นเก่าอาจเพี้ยน', images: [img('blender-download', 'หน้าดาวน์โหลด Blender 4.5 LTS', 'หน้าดาวน์โหลด Blender 4.5 LTS', 'install-blender')] },
         { kind: 'read', title: 'ติดตั้ง add-on ด้วย Install from Disk', body: ['โหลดไฟล์ add-on (.zip) จาก Google Drive ของชมรม แล้วอย่าแตกไฟล์', 'ไปที่ Edit → Preferences → Add-ons กดลูกศรลงมุมขวาบน เลือก Install from Disk ชี้ไปที่ไฟล์ .zip แล้วติ๊กเปิดใช้งาน', 'เอาเมาส์ไว้กลาง Viewport กดปุ่ม `N` จะเห็นแถบ RCSA ที่ขอบขวา'], video: clip('addon-install', 'ติดตั้ง add-on RCSA ใน Blender 4.5') },
       ],

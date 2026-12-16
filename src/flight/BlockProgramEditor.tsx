@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useStudioLocale, type StudioTranslate } from '@/studio/studio-locale';
 import type * as BlocklyTypes from 'blockly';
 import type { BlockCommand, BlockProgram, BlockStatement } from './parser';
 import { Button } from '@/components/ui/button';
@@ -8,11 +9,11 @@ import { BLOCK_KEYS, blockCommandLineMap, blockProgramKeys } from './block-progr
 
 type BlocklyApi = typeof import('blockly');
 type FieldMap = Record<string, string | number>;
-let blocksDefined = false;
+let definedLanguage: StudioTranslate | undefined;
 
-const TOOLBOX = `<xml xmlns="https://developers.google.com/blockly/xml">
-  <category name="FLIGHT" custom="FLIGHT_COMMANDS" colour="#2878D0"/>
-  <category name="MISSION" colour="#D78320">
+const toolboxXml = (t: StudioTranslate) => `<xml xmlns="https://developers.google.com/blockly/xml">
+  <category name="${t('การบิน', 'Flight')}" custom="FLIGHT_COMMANDS" colour="#2878D0"/>
+  <category name="${t('ภารกิจ', 'Mission')}" colour="#D78320">
     <block type="flight_turn_by_hand"/><block type="flight_drop"/><block type="flight_drop_l"/><block type="flight_drop_r"/><block type="flight_drop_pair"/><block type="flight_pop"/><block type="flight_shoot"/><block type="flight_shot_b"/>
   </category>
 </xml>`;
@@ -44,8 +45,8 @@ const COMMAND_BLOCKS: Array<{ type: string; command: BlockCommand; message: stri
   { type: 'flight_shot_b', command: 'shot_b', message: 'shoot_b()' },
 ];
 
-function defineBlocks(Blockly: BlocklyApi) {
-  if (blocksDefined) return;
+function defineBlocks(Blockly: BlocklyApi, t: StudioTranslate) {
+  if (definedLanguage === t) return;
   Blockly.Blocks.flight_key_selector = {
     isCopyable: () => false,
     isDuplicatable: () => false,
@@ -55,10 +56,10 @@ function defineBlocks(Blockly: BlocklyApi) {
         const target = workspace.isFlyout ? workspace.targetWorkspace ?? workspace : workspace;
         return availableKeys(target, this).map((key) => [`KEY ${key}`, String(key)]);
       });
-      this.appendDummyInput().appendField('When').appendField(dropdown, 'KEY').appendField('is pressed');
+      this.appendDummyInput().appendField(t('เมื่อกด', 'When')).appendField(dropdown, 'KEY').appendField(t('ให้ทำคำสั่งด้านล่าง', 'is pressed'));
       this.setNextStatement(true);
       this.setColour('#2878D0');
-      this.setTooltip('Run these commands when the selected key is pressed.');
+      this.setTooltip('ทำคำสั่งด้านล่างเมื่อกดปุ่มที่เลือก');
     },
   };
   const definitions: Array<Record<string, unknown>> = [];
@@ -67,9 +68,9 @@ function defineBlocks(Blockly: BlocklyApi) {
       definitions.push({
         type: spec.type, message0: spec.message,
         args0: [
-          { type: 'field_dropdown', name: 'DIRECTION', options: [['Right', '1'], ['Left', '2']] },
+          { type: 'field_dropdown', name: 'DIRECTION', options: [[t('ขวา', 'Right'), '1'], [t('ซ้าย', 'Left'), '2']] },
           { type: 'field_number', name: 'ANGLE', value: 90, min: 1, max: 360, precision: 1 },
-        ], previousStatement: null, nextStatement: null, colour: '#2878D0', tooltip: 'Rotate the drone in place.',
+        ], previousStatement: null, nextStatement: null, colour: '#2878D0', tooltip: 'หมุนหัวโดรนอยู่กับที่',
       });
       continue;
     }
@@ -80,7 +81,7 @@ function defineBlocks(Blockly: BlocklyApi) {
     });
   }
   Blockly.common.defineBlocksWithJsonArray(definitions);
-  blocksDefined = true;
+  definedLanguage = t;
 }
 
 function connectStatements(workspace: BlocklyTypes.WorkspaceSvg, parent: BlocklyTypes.Block, statements: BlockStatement[]) {
@@ -196,6 +197,7 @@ function createTheme(Blockly: BlocklyApi, host: HTMLElement) {
 }
 
 export function BlockProgramEditor({ program, onChange, activeCommand = null }: { program: BlockProgram; onChange: (program: BlockProgram) => void; activeCommand?: { key: number; line: number } | null }) {
+  const t = useStudioLocale();
   const hostRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<BlocklyTypes.WorkspaceSvg | null>(null);
   const onChangeRef = useRef(onChange);
@@ -216,10 +218,10 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
       try {
         const Blockly = await import('blockly');
         if (disposed || !hostRef.current) return;
-        defineBlocks(Blockly);
+        defineBlocks(Blockly, t);
         workspace = Blockly.inject(hostRef.current, {
           media: '/blockly/',
-          toolbox: TOOLBOX,
+          toolbox: toolboxXml(t),
           renderer: 'zelos',
           theme: createTheme(Blockly, hostRef.current),
           grid: { spacing: 24, length: 3, colour: getComputedStyle(hostRef.current).getPropertyValue('--line').trim() || '#d7dce0', snap: true },
@@ -290,11 +292,12 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
       themeObserver?.disconnect();
       workspace?.dispose();
       if (audioRef.current) void audioRef.current.close();
+      audioRef.current = null;
       workspaceRef.current = null;
     };
-  // Workspace is initialized once per mission/editor mount; its refs hold live edits.
+  // Rebuild labels on language change. The current program is kept in React state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const workspace = workspaceRef.current;
@@ -349,10 +352,12 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
   return <div className="grid h-full min-h-[26rem] grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
     <div data-block-editor-status className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
       <span aria-hidden="true" className={`size-2 rounded-full ${status === 'error' ? 'bg-destructive' : 'bg-brand-blue'}`} />
-      <span data-block-editor-hint>{status === 'loading' ? 'Loading block editor…' : status === 'error' ? 'Could not load the block editor. Switch to C++ and try again.' : 'Open FLIGHT, drag out a “When KEY is pressed” block, choose a key, and connect commands below.'}</span>
-      {status === 'ready' && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={addKey} disabled={blockProgramKeys(program).length === BLOCK_KEYS.length}>Add KEY</Button>}
+      <span data-block-editor-hint>{status === 'loading' ? t('กำลังโหลดตัวแก้บล็อก…', 'Loading block editor…') : status === 'error'
+        ? t('เปิดตัวแก้บล็อกไม่ได้ ลองสลับไป C++ แล้วเปิดใหม่', 'Could not load the block editor. Switch to C++ and try again.')
+        : t('ลากบล็อกเมื่อกด KEY จากหมวดการบิน แล้วต่อคำสั่งไว้ด้านล่าง', 'Drag a key block from Flight and connect commands below it.')}</span>
+      {status === 'ready' && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={addKey} disabled={blockProgramKeys(program).length === BLOCK_KEYS.length}>{t("เพิ่มปุ่ม", "Add key")}</Button>}
     </div>
-    <div ref={hostRef} className="flight-blockly min-h-0 min-w-0 overflow-hidden bg-canvas" aria-label="Drone block workspace" />
+    <div ref={hostRef} className="flight-blockly min-h-0 min-w-0 overflow-hidden bg-canvas" aria-label={t("พื้นที่เขียนบล็อก", "Drone block workspace")} />
   </div>;
 }
 

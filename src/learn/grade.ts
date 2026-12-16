@@ -29,9 +29,11 @@ export function gradeCode(code: string, scenario: ScenarioConfig, minScore: numb
     return { passed: false, score: 0, max: maxScore(scenario), problems: ['โค้ดยาวเกินกว่าที่แบบฝึกนี้รับ'], missing: [], timeMs: null };
   }
   const cfg = { ...buildScenarioConfig(scenario), style: 'full' as const };
-  const r = simulate(code, cfg);
+  const sketch = parse(code, cfg.style);
+  const key = sketch.keyBindings.some(binding => binding.key === 1) ? 1 : undefined;
+  const r = simulate(code, cfg, 0, key);
   // mustInclude ต้องมีครบ "ตามลำดับ" (เป็นลำดับย่อยของคำสั่งที่เรียก) เช่น calibration → takeOff → autoLand
-  const used = parse(code, 'full').calls.map((c) => canon(c.name));
+  const used = (key === undefined ? sketch : parse(code, cfg.style, key)).calls.map((c) => canon(c.name));
   const missing: string[] = [];
   let from = 0;
   for (const n of mustInclude) {

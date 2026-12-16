@@ -1,0 +1,554 @@
+.landing-home,
+.club-docs {
+  --club-blue-surface: color-mix(in oklab, var(--brand-blue) 9%, var(--canvas));
+  --club-red-surface: color-mix(in oklab, var(--brand-red) 8%, var(--canvas));
+  --club-action-ink: var(--canvas);
+}
+
+.dark :is(.landing-home, .club-docs) {
+  --club-blue-surface: color-mix(in oklab, var(--brand-blue) 13%, var(--canvas));
+  --club-red-surface: color-mix(in oklab, var(--brand-red) 12%, var(--canvas));
+}
+
+.landing-home {
+  --landing-card-surface: var(--surface);
+}
+
+.dark .landing-home {
+  --landing-card-surface: color-mix(in oklab, var(--surface) 97%, var(--foreground));
+}
+
+.landing-home .landing-primary {
+  color: var(--club-action-ink);
+  background-color: color-mix(in oklab, var(--brand-blue) 89%, var(--foreground));
+}
+
+.landing-home .landing-primary:hover {
+  background-color: color-mix(in oklab, var(--brand-blue) 77%, var(--foreground));
+}
+
+.landing-backdrop {
+  mask-image: linear-gradient(to bottom, black 52%, rgb(0 0 0 / 84%) 72%, rgb(0 0 0 / 34%) 91%, transparent);
+}
+
+.landing-field-image {
+  object-position: 63% 58%;
+}
+
+.landing-route {
+  color: var(--emphasis-foreground);
+  opacity: 0.67;
+}
+
+.landing-backdrop-shade {
+  --hero-copy-shade: linear-gradient(108deg,
+    var(--canvas) 5%,
+    color-mix(in oklab, var(--canvas) 91%, transparent) 27%,
+    color-mix(in oklab, var(--canvas) 58%, transparent) 44%,
+    color-mix(in oklab, var(--canvas) 18%, transparent) 65%,
+    transparent 84%);
+  background: var(--hero-copy-shade);
+}
+
+.dark .landing-backdrop-shade {
+  background: linear-gradient(to bottom,
+    transparent 48%,
+    color-mix(in oklab, oklch(0.33 0.021 251) 74%, transparent) 76%,
+    var(--canvas) 100%),
+    var(--hero-copy-shade);
+}
+
+.dark .landing-field-image {
+  filter: brightness(0.63) saturate(0.83);
+}
+
+.dark .landing-route {
+  color: var(--foreground);
+  opacity: 0.47;
+}
+
+.landing-hero {
+  padding-top: 5.5rem;
+}
+
+.scene-poster {
+  background: url('/landing/drone-preview-light.webp') center / contain no-repeat;
+}
+
+.dark .scene-poster {
+  background-image: url('/landing/drone-preview-dark.webp');
+}
+
+.landing-hero-poster {
+  aspect-ratio: 960 / 650;
+  top: 50%;
+  right: 3%;
+  width: min(45vw, 45rem);
+  transform: translateY(-50%);
+}
+
+@media (max-width: 899px) {
+  .landing-field-image { object-position: 68% 60%; }
+  .landing-route { transform-origin: center top; }
+  .landing-backdrop-shade {
+    --hero-copy-shade: linear-gradient(to bottom,
+      transparent 15%,
+      color-mix(in oklab, var(--canvas) 30%, transparent) 34%,
+      color-mix(in oklab, var(--canvas) 90%, transparent) 58%,
+      var(--canvas) 87%);
+  }
+  .landing-hero {
+    align-items: end;
+    padding-top: clamp(17rem, 42svh, 25rem);
+  }
+  .landing-hero-poster {
+    top: 10svh;
+    right: 50%;
+    width: min(66vw, 23rem);
+    transform: translateX(50%);
+  }
+}
+
+.lightshow-preview {
+  background: color-mix(in oklab, var(--landing-card-surface) 93%, var(--brand-red));
+  transition: border-color 180ms ease;
+}
+
+.lightshow-preview:hover { border-color: var(--brand-red); }
+
+.lightshow-preview-media {
+  background: linear-gradient(153deg,
+    color-mix(in oklab, var(--brand-blue) 12%, var(--canvas)),
+    color-mix(in oklab, var(--club-aqua) 5%, var(--canvas)));
+}
+
+.landing-home .lesson-feature {
+  --feature-color: var(--brand-blue);
+  background: color-mix(in oklab, var(--landing-card-surface) 95%, var(--feature-color));
+}
+
+.landing-home .lesson-feature[data-lesson-feature="red"] {
+  --feature-color: var(--brand-red);
+}
+
+.lesson-feature-icon {
+  background: var(--canvas);
+  color: var(--brand-blue);
+}
+
+[data-lesson-feature="red"] .lesson-feature-icon {
+  color: var(--brand-red);
+}
+
+.flight-illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.flight-track {
+  --track-ink: var(--brand-blue);
+  --track-surface: var(--club-blue-surface);
+  background: linear-gradient(155deg, var(--track-surface), color-mix(in oklab, var(--track-surface) 36%, transparent) 92%);
+  background-color: transparent;
+  color: var(--track-ink);
+}
+
+.flight-track[data-flight-track="lightshow"] {
+  --track-ink: var(--brand-red);
+  --track-surface: var(--club-red-surface);
+}
+
+.flight-track[data-flight-track="beginner"] {
+  --track-surface: var(--surface);
+}
+
+a.flight-track:hover {
+  border-color: var(--track-ink);
+  background-color: color-mix(in oklab, var(--track-ink) 5%, transparent);
+}
+
+.flight-track-art {
+  color: var(--track-ink);
+  min-width: 0;
+}
+
+.landing-home .flight-track-art {
+  margin-inline: auto;
+  max-width: 20rem;
+  width: 100%;
+}
+
+.landing-home :is(#about, #showcase, #field, #join, #club-timeline) {
+  scroll-margin-top: 5rem;
+}
+
+.club-docs :is([data-search-full], :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"]) {
+  border-radius: 0.75rem;
+  corner-shape: squircle;
+  font-weight: 650;
+}
+
+.club-docs [data-search-full] {
+  color: var(--foreground);
+  background: var(--club-blue-surface);
+  border-color: color-mix(in oklab, var(--brand-blue) 26%, var(--line));
+  min-height: 2.5rem;
+}
+
+.club-docs [data-search-full]:hover {
+  background: color-mix(in oklab, var(--brand-blue) 15%, var(--canvas));
+}
+
+.club-docs :is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
+  color: var(--brand-blue);
+  background: var(--club-blue-surface);
+}
+
+.club-docs [data-layout-content] :is(a, button):focus-visible,
+.landing-home :is(a, button):focus-visible {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 3px;
+}
+
+:root {
+  --club-aqua: oklch(0.51 0.13 177);
+  --club-violet: oklch(0.54 0.21 302);
+  --club-amber: oklch(0.55 0.15 63);
+}
+
+.dark {
+  --club-aqua: oklch(0.77 0.16 174);
+  --club-violet: oklch(0.75 0.17 300);
+  --club-amber: oklch(0.81 0.14 73);
+}
+
+.landing-signal-detail {
+  color: var(--emphasis-foreground);
+  opacity: 0.55;
+}
+
+.dark .landing-signal-detail {
+  color: var(--foreground);
+  opacity: 0.39;
+}
+
+.landing-home .landing-path-card {
+  --path-border: color-mix(in oklab, var(--track-ink) 11%, var(--line));
+  background-color: var(--landing-card-surface);
+  background-image: linear-gradient(142deg, color-mix(in oklab, var(--track-ink) 7%, transparent), transparent 72%);
+  border-color: var(--path-border);
+  border-start-end-radius: 2.75rem;
+  border-end-start-radius: 0.9rem;
+}
+
+.landing-path-card[data-flight-track="simulator"] {
+  --track-ink: color-mix(in oklab, var(--club-aqua) 65%, var(--foreground));
+  --track-surface: color-mix(in oklab, var(--club-aqua) 6%, var(--canvas));
+}
+
+.landing-path-card[data-flight-track="showcase"] {
+  --track-ink: color-mix(in oklab, var(--club-violet) 45%, var(--foreground));
+  --track-surface: color-mix(in oklab, var(--club-violet) 6%, var(--canvas));
+}
+
+.landing-home .landing-path-card:hover {
+  background-color: var(--surface-2);
+  border-color: color-mix(in oklab, var(--track-ink) 23%, var(--line));
+}
+
+.path-card-icon {
+  color: var(--track-ink);
+  background: var(--track-surface);
+  border: 1px solid var(--path-border);
+  box-shadow: 0 0 0 3px var(--canvas);
+  position: relative;
+  margin-top: -1.75rem;
+}
+
+.path-card-art::before {
+  content: "";
+  position: absolute;
+  inset: 14% 7% 9%;
+  pointer-events: none;
+  border: 1px solid color-mix(in oklab, var(--track-ink) 20%, transparent);
+  border-radius: 50%;
+  transform: rotate(-11deg);
+}
+
+.path-card-art svg {
+  position: relative;
+  opacity: 0.82;
+}
+
+.path-card-arrow {
+  color: var(--track-ink);
+}
+
+.landing-home .lesson-feature[data-lesson-feature="aqua"] {
+  --feature-color: var(--club-aqua);
+}
+
+[data-lesson-feature="aqua"] .lesson-feature-icon {
+  color: var(--club-aqua);
+}
+
+.club-docs {
+  position: relative;
+  isolation: isolate;
+}
+
+.docs-canopy {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: var(--fd-docs-row-2);
+  inset-inline-start: var(--fd-sidebar-col);
+  width: calc(100% - var(--fd-sidebar-col));
+  height: clamp(11rem, 27vw, 17rem);
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, black 38%, rgb(0 0 0 / 64%) 63%, transparent);
+  opacity: 0.8;
+}
+
+.club-docs:has([data-docs-track="lightshow"]) .docs-canopy {
+  --club-violet: var(--brand-red);
+}
+
+.docs-canopy-signal { color: var(--brand-blue); }
+.docs-canopy-signal[data-signal-color="red"] { color: var(--brand-red); }
+.docs-canopy-signal[data-signal-color="aqua"] { color: var(--club-aqua); }
+.docs-canopy-signal[data-signal-color="violet"] { color: var(--club-violet); }
+.docs-canopy-signal[data-signal-color="amber"] { color: var(--club-amber); }
+
+.club-docs .docs-opening {
+  border-color: color-mix(in oklab, var(--track-ink) 23%, var(--line));
+  background: linear-gradient(112deg,
+    color-mix(in oklab, var(--track-surface) 90%, transparent) 24%,
+    color-mix(in oklab, var(--track-surface) 53%, transparent) 100%);
+}
+
+@media (max-width: 767px) {
+  .docs-canopy {
+    inset-inline-start: 0;
+    width: 100%;
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .docs-canopy-signal {
+    animation: club-signal-drop 1.45s cubic-bezier(0.2, 0.72, 0.3, 1) backwards;
+  }
+
+  .landing-signal-glints {
+    animation: club-signal-glints 1.8s ease-in-out 2 alternate;
+  }
+
+  .landing-route-dashes {
+    animation: club-route-flow 2.4s ease-out both;
+  }
+
+  .landing-path-card,
+  .path-card-art svg,
+  .path-card-arrow {
+    transition: transform 240ms ease, background-color 200ms ease, border-color 200ms ease;
+  }
+
+  .landing-path-card:is(:hover, :focus-visible) {
+    transform: translateY(-3px);
+  }
+
+  .landing-path-card:is(:hover, :focus-visible) .path-card-art svg {
+    transform: scale(1.055) translateY(-2px);
+  }
+
+  .landing-path-card:is(:hover, :focus-visible) .path-card-arrow {
+    transform: translate(2px, -2px);
+  }
+
+  .landing-path-card:is(:hover, :focus-visible) .flight-signal-path {
+    animation: club-route-flow 800ms ease-out both;
+  }
+}
+
+@keyframes club-signal-drop {
+  from { opacity: 0; transform: translateY(-38px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes club-signal-glints {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+@keyframes club-route-flow {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.landing-home .landing-panel {
+  background-color: var(--landing-card-surface);
+  background-image: linear-gradient(139deg, color-mix(in oklab, var(--landing-trace-ink, var(--brand-blue)) 4%, transparent), transparent 70%);
+}
+
+.landing-home a.landing-panel:hover {
+  background-color: var(--surface-2);
+  border-color: color-mix(in oklab, var(--brand-blue) 24%, var(--line));
+}
+
+.landing-lightshow {
+  background: radial-gradient(ellipse 40% 38% at 60% 47%, color-mix(in oklab, var(--brand-red) 7%, transparent), transparent);
+}
+
+.landing-closing {
+  background: radial-gradient(ellipse 47% 38% at 50% 50%, color-mix(in oklab, var(--brand-blue) 7%, transparent), transparent);
+}
+
+.landing-closing-art {
+  opacity: 0.32;
+  mask-image: linear-gradient(to right, black, transparent 34%, transparent 66%, black);
+}
+
+.landing-home footer {
+  background: var(--surface);
+  backdrop-filter: none;
+}
+
+.dark .landing-home .landing-closing-art { opacity: 0.22; }
+.dark .landing-home .path-section-rule { opacity: 0.7; }
+.dark .landing-home .path-card-art svg { opacity: 0.68; }
+.dark .landing-home .path-card-detail { opacity: 0.38; }
+.dark .landing-home .landing-trace { opacity: 0.72; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-hero [data-hero-intro] {
+    animation: landing-hero-rise 840ms cubic-bezier(0.2, 0.76, 0.32, 1) backwards;
+  }
+
+  .landing-hero [data-hero-intro="title"] { animation-delay: 85ms; }
+  .landing-hero [data-hero-intro="name"] { animation-delay: 165ms; }
+  .landing-hero [data-hero-intro="description"] { animation-delay: 245ms; }
+  .landing-hero [data-hero-intro="actions"] { animation-delay: 310ms; }
+
+  .landing-hero [data-hero-intro="actions"]:focus-within {
+    animation: none;
+  }
+}
+
+@keyframes landing-hero-rise {
+  from { opacity: 0.16; transform: translateY(1rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-hero-copy:has(:focus-visible) {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .landing-home [data-landing-reveal="pending"] {
+    opacity: 0.38;
+    translate: 0 0.8rem;
+  }
+
+  .landing-home [data-landing-reveal="visible"] {
+    animation: landing-section-rise 640ms cubic-bezier(0.2, 0.76, 0.32, 1) var(--landing-reveal-delay, 0ms) backwards;
+  }
+
+  .landing-home [data-landing-reveal]:is(:focus-visible, :focus-within) {
+    animation: none;
+    opacity: 1;
+    translate: none;
+  }
+}
+
+@keyframes landing-section-rise {
+  from { opacity: 0.38; translate: 0 0.8rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.landing-trace-section {
+  position: relative;
+  isolation: isolate;
+  --landing-trace-ink: var(--brand-blue);
+}
+
+.landing-trace-section[data-trace-tone="rose"] { --landing-trace-ink: var(--brand-red); }
+.landing-trace-section[data-trace-tone="violet"] { --landing-trace-ink: var(--club-violet); }
+.landing-trace-section[data-trace-tone="aqua"] { --landing-trace-ink: var(--club-aqua); }
+
+.landing-trace {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  color: var(--landing-trace-ink);
+}
+
+.landing-trace svg {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: clamp(17rem, 66vw, 67rem);
+  height: auto;
+}
+
+.landing-trace-section[data-trace-side="left"] .landing-trace svg {
+  inset-inline: 0 auto;
+  transform: scaleX(-1);
+}
+
+.path-card-detail {
+  color: var(--track-ink);
+  opacity: 0.54;
+}
+
+@media (max-width: 639px) {
+  .landing-trace svg {
+    width: clamp(15rem, 78vw, 24rem);
+    opacity: 0.67;
+  }
+
+  .landing-trace-section[data-trace-side="right"] .landing-trace svg {
+    inset-inline-end: -2.5rem;
+  }
+
+  .landing-trace-section[data-trace-side="left"] .landing-trace svg {
+    inset-inline-start: -2.5rem;
+  }
+}
+
+.landing-home { --landing-gutter: 1rem; }
+
+.landing-home .landing-container {
+  width: min(79rem, calc(100% - 2 * var(--landing-gutter)));
+  margin-inline: auto;
+}
+
+.landing-home footer { padding-inline: 0; }
+
+.landing-clouds {
+  inset-inline: -5%;
+  inset-block-start: 8%;
+  height: clamp(10rem, 28vw, 26rem);
+  opacity: 0.74;
+}
+
+.dark .landing-clouds { opacity: 0.56; }
+
+@media (max-width: 639px) {
+  .landing-clouds {
+    inset-inline: -18%;
+    height: 28svh;
+    opacity: 0.65;
+  }
+}
+
+@media (min-width: 640px) {
+  .landing-home { --landing-gutter: 1.5rem; }
+}
+
+@media (min-width: 1280px) {
+  .landing-home { --landing-gutter: 2.5rem; }
+}

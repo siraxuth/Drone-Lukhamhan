@@ -11,8 +11,8 @@ function withoutInlineReload(code: string) {
 function learnerBrief(html: string) {
   return clean(html
     .replace(/<b>\s*ภารกิจ\s+[AB]\s*<\/b>\s*·\s*/gi, '')
-    .replace(/reload\s*\(\s*\)/gi, 'เติมสัมภาระจากแผงด้านขวา')
-    .replace(/ตำแหน่ง reload\(\)/gi, 'แผงเตรียมโดรนด้านขวา')
+    .replace(/ตำแหน่ง reload\(\)|แผงเตรียมโดรนด้านขวา/gi, 'ช่องใส่ลูกบอลใต้สนาม')
+    .replace(/reload\s*\(\s*\)/gi, 'ใส่ลูกบอลใต้สนาม')
     .replace(/ผ่านจุดตรวจตามลำดับ/g, 'ผ่านจุดตรวจให้ครบ โดยเลือกทางบินเองได้')
     .replace(/ผ่านจุดตรวจ\s*\d+\s*จุดตามลำดับ/g, (text) => text.replace('ตามลำดับ', 'ให้ครบ เลือกทางบินเองได้'))
     .replace(/จุดผ่านต้องผ่านตามลำดับ ถ้าข้ามจุดจะไม่นับ/g, 'จุดผ่านต้องผ่านให้ครบ เลือกผ่านก่อนหลังเองได้'));

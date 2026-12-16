@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import { RootProvider } from 'fumadocs-ui/provider/next';
 import '@fontsource-variable/noto-sans-thai';
 import './globals.css';
+import './club-pages.css';
 import { OG_IMAGE, SITE } from '@/lib/site';
 import { JsonLd } from '@/components/JsonLd';
 import { siteSchema } from '@/lib/schema';
-import Script from 'next/script';
 import { TauriDesktopRuntime } from '@/studio/TauriDesktopRuntime';
 
 export const metadata: Metadata = {
@@ -46,8 +46,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="th" suppressHydrationWarning>
       <body>
-        {/* อ่านสถานะก่อน hydration เพื่อไม่ให้หน้าโหลดโมเดลกะพริบ */}
-        <Script id="restore-model-seen" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('model-seen-v1'))document.documentElement.dataset.modelSeen='1'}catch(e){}" }} />
         <JsonLd data={siteSchema()} />
         {/* hotKey false: Fumadocs toggles the theme on a bare "d", which swallows that letter in the code editor. */}
         <RootProvider theme={{ attribute: 'class', defaultTheme: 'system', enableSystem: true, hotKey: false }}>

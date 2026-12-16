@@ -100,4 +100,3 @@ export function RcsaPart({ module, fallback, selected, xray, explode, spin, slot
     </group>
   );
 }
-useGLTF.preload(LANDING_DRONE_MODEL.high, DRACO_DECODER_PATH);
