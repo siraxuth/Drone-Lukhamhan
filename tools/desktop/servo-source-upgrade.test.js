@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { openFirmware } from '../../src/studio/firmware-bundle';
 import { upgradeLegacyServoSources } from '../../src/studio/servo-source-upgrade';
 
 const legacy = {
@@ -43,4 +45,18 @@ test('the new handshake is added only to projects with the PWM polling hook', ()
   expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
   const custom = { ...old, 'protocol.cpp': ping + '\nvoid Arduino::service(){customService();}' };
   expect(upgradeLegacyServoSources(custom)['protocol.cpp']).not.toContain('"PING2"');
+});
+
+test('stock saved firmware gets both setup servo recovery hooks without rewriting the user sketch', () => {
+  const stock = openFirmware(readFileSync(new URL('../../firmware/studio.avr.aes', import.meta.url)));
+  const sketch = 'void setup() { drone.beginDefault(); drone.servoRelease(PORT4, 1700); }';
+  const saved = { ...stock, 'Main.ino': sketch };
+  const upgraded = upgradeLegacyServoSources(saved);
+  expect(upgraded['Servo.ino']).toContain('rememberSetupPulse(position, pulseWidth);');
+  expect(upgraded['Servo.ino']).toContain('studioReturningSetupServos = false;');
+  expect(upgraded['protocol.cpp']).toContain('studioBeginServoSetup();\n  setup();\n  const bool hasSetupServos = studioFinishServoSetup();');
+  expect(upgraded['protocol.cpp']).toContain('if (returnServos) studioStartServoRecovery();');
+  expect(upgraded['Main.ino']).toBe(sketch);
+  expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
+  expect(upgradeLegacyServoSources({ ...saved, 'protocol.cpp': 'void Arduino::service() {}' })['Servo.ino']).toBe(stock['Servo.ino']);
 });

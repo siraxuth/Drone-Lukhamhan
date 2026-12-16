@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { unzipSync } from 'fflate';
 import { arduinoProjectSources } from '../../../src/studio/arduino-project';
-import { buildFirmwareResult, fqbn, readStudioFirmwareFiles } from '../../../src/studio/build';
+import { buildFirmwareResult, fqbn } from '../../../src/studio/build';
 import { defaultConfig } from '../../../src/studio/catalog';
 import { downloadStudioBundle } from '../../../src/studio/download';
+import { openFirmware } from '../../../src/studio/firmware-bundle';
 import { prepareLocalToolchain } from '../../../src/studio/local-toolchain';
 import { starter } from '../../../src/studio/program';
 import { servoExampleCode } from '../../../src/studio/servo-example';
@@ -30,7 +31,8 @@ export async function verifyArduinoProject(resources: string) {
   const temporary = await mkdtemp(join(tmpdir(), 'studio-arduino-export-'));
   try {
     const data = await prepareLocalToolchain(resources, temporary);
-    const code = await readStudioFirmwareFiles();
+    const bundle = process.env.STUDIO_FIRMWARE_BUNDLE ?? join(resources, 'firmware', 'studio.avr.aes');
+    const code = openFirmware(await readFile(bundle));
     // Reproduce the old project cache: commands ACK, but neither polling hook drives PWM.
     const legacy = {
       ...code,
@@ -41,6 +43,7 @@ export async function verifyArduinoProject(resources: string) {
     if (!liveTune.hex.startsWith(':')) throw new Error('Legacy saved servo project did not compile');
     const files = arduinoProjectSources(starter, legacy, { ...defaultConfig, MIN_HEIGHT_CM: 30, SERVO_MOVE_STEPS: 17 });
     if (!files['protocol.cpp'].includes('  studioServoTuneService();') || !files['DroneEasy.cpp'].includes('void DroneEasy::poll() const { pArduino->service();')) throw new Error('Export omitted live PWM polling');
+    if (!files['protocol.cpp'].includes('if (returnServos) studioStartServoRecovery();')) throw new Error('Export omitted setup servo recovery');
     let blob: Blob | undefined;
     const oldDocument = globalThis.document;
     const oldCreate = URL.createObjectURL;

@@ -1,4 +1,6 @@
-/** Repair the two stock polling hooks omitted by old, saved Studio board files. */
+import { upgradeServoSetupRecovery } from './servo-setup-recovery';
+
+/** Repair the stock polling hooks and add recovery support to saved Studio board files. */
 export function upgradeLegacyServoSources(files: Record<string, string>) {
   if (!/\bvoid\s+studioServoTuneService\s*\(/.test(files['Servo.ino'] ?? '')) return files;
   let upgraded = files;
@@ -28,5 +30,5 @@ export function upgradeLegacyServoSources(files: Record<string, string>) {
       upgraded['protocol.cpp'] = after;
     }
   }
-  return upgraded;
+  return upgradeServoSetupRecovery(upgraded);
 }

@@ -105,11 +105,14 @@ void loop() { drone.onKeyTap(Arduino::KEY_1, key1, key1Double); drone.poll(); }`
   });
 
   test('exports editable missions with a compiled library', { skip: !process.env.STUDIO_TEST_AVR, timeout: 90_000 }, async () => {
-    const missions = parseProgram('void check() { drone.fw(50); } void loop() { drone.onKey2(check); }');
+    const missions = parseProgram(`void setup() { drone.beginDefault(); drone.servoRelease(PORT4, 1700); }
+void check() { drone.fw(50); }
+void loop() { drone.onKey2(check); }`);
     const project = unzipSync(await exportArduino(missions, defaultConfig));
     const sketch = Buffer.from(project['DroneStudio/DroneStudio.ino']).toString();
     const library = unzipSync(project['DroneStudioRuntime.zip']);
-    assert.match(sketch, /drone.onKey2\(mission_check\)/);
+    assert.match(sketch, /drone\.onKey2\(check\)/);
+    assert.match(sketch, /drone\.servoRelease\(PORT4, 1700\)/);
     assert.ok(library['DroneStudioRuntime/src/atmega328p/libDroneStudioRuntime.a'].length > 1000);
     assert.equal(Object.keys(library).some(name => name.endsWith('.cpp') || name.includes('/protocol.')), false);
   });
