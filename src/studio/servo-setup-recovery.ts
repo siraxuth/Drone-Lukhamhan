@@ -141,7 +141,100 @@ int main() {
   if (!missionActive`],
 ];
 
-export function upgradeServoSetupRecovery(files: Record<string, string>) {
+const ledEdits: readonly SourceEdit[] = [
+  ['unsigned long studioLedLastFrame = 0;', `unsigned long studioLedLastFrame = 0;
+
+// The Studio strip is RGB/GRB. Keep the already brightness-scaled bytes so
+// static colors and individually set pixels come back exactly as displayed.
+struct StudioLedSetup {
+  uint8_t pixels[studioLedCount * 3];
+  uint8_t pin;
+  uint8_t brightness;
+  bool flowing;
+  bool valid;
+};
+StudioLedSetup studioLedSetup;`],
+  [`void serviceStudioLedStrip() {
+  if (!studioLedFlowing || millis() - studioLedLastFrame < 50) return;
+  studioLedLastFrame = millis();
+  for`, `void showStudioLedFlowFrame() {
+  studioLedLastFrame = millis();
+  for`],
+  ['  studioLedHue += 3;\n}\n}', `  studioLedHue += 3;
+}
+
+void serviceStudioLedStrip() {
+  if (studioLedFlowing && millis() - studioLedLastFrame >= 50) showStudioLedFlowFrame();
+}
+}
+
+bool studioSaveLedSetup() {
+  const uint8_t* pixels = studioLedStrip.getPixels();
+  if (!studioLedStarted || !pixels) return false;
+  memcpy(studioLedSetup.pixels, pixels, sizeof studioLedSetup.pixels);
+  studioLedSetup.pin = studioLedPin;
+  studioLedSetup.brightness = studioLedStrip.getBrightness();
+  studioLedSetup.flowing = studioLedFlowing;
+  studioLedSetup.valid = true;
+  return true;
+}
+
+void studioRestoreLedSetup() {
+  if (!studioLedSetup.valid) return;
+  selectStudioLedPort(studioLedSetup.pin);
+  beginStudioLedStrip();
+  uint8_t* pixels = studioLedStrip.getPixels();
+  if (!pixels) return;
+  studioLedStrip.setBrightness(studioLedSetup.brightness);
+  studioLedFlowing = studioLedSetup.flowing;
+  if (studioLedFlowing) {
+    studioLedHue = 0;
+    showStudioLedFlowFrame();
+  } else {
+    memcpy(pixels, studioLedSetup.pixels, sizeof studioLedSetup.pixels);
+    studioLedStrip.show();
+  }
+}
+
+void studioTickSetupLed() { serviceStudioLedStrip(); }`],
+];
+
+const ledProtocolEdits: readonly SourceEdit[] = [
+  ['extern bool studioFinishServoSetup();', `extern bool studioFinishServoSetup();
+extern bool studioSaveLedSetup();
+extern void studioRestoreLedSetup();
+extern void studioTickSetupLed();`],
+  [`  const bool hasSetupServos = studioFinishServoSetup();
+  for (;;) {
+    if (hasSetupServos) pArduino->service();
+    loop();`, `  const bool hasSetupServos = studioFinishServoSetup();
+  const bool hasSetupLed = studioSaveLedSetup();
+  for (;;) {
+    if (hasSetupServos || hasSetupLed) pArduino->service();
+    loop();
+    if (hasSetupLed) studioTickSetupLed();`],
+  ['  bool returnServos = false;', '  bool restoreSetupOutputs = false;'],
+  ['      returnServos = true;', '      restoreSetupOutputs = true;'],
+  ['  if (returnServos) studioStartServoRecovery();', `  if (restoreSetupOutputs) {
+    studioRestoreLedSetup();
+    studioStartServoRecovery();
+  }`],
+];
+
+function upgradeLedSetupRecovery(files: Record<string, string>) {
+  const drone = files['DroneEasy.cpp'];
+  const protocol = files['protocol.cpp'];
+  if (!drone || !protocol) return files;
+
+  const updatedDrone = drone.includes('bool studioSaveLedSetup() {') ? drone
+    : applyEdits(drone.replace(/\r\n/g, '\n'), ledEdits);
+  const updatedProtocol = protocol.includes('extern bool studioSaveLedSetup();') ? protocol
+    : applyEdits(protocol.replace(/\r\n/g, '\n'), ledProtocolEdits);
+  if (!updatedDrone || !updatedProtocol || (updatedDrone === drone && updatedProtocol === protocol)) return files;
+  return { ...files, 'DroneEasy.cpp': updatedDrone, 'protocol.cpp': updatedProtocol };
+}
+
+export function upgradeStudioSetupRecovery(files: Record<string, string>) {
   const servo = files['Servo.ino'];
   const protocol = files['protocol.cpp'];
   if (!servo || !protocol) return files;
@@ -150,6 +243,8 @@ export function upgradeServoSetupRecovery(files: Record<string, string>) {
     : applyEdits(servo.replace(/\r\n/g, '\n'), servoEdits);
   const updatedProtocol = protocol.includes('static volatile bool servoReturnPending') ? protocol
     : applyEdits(protocol.replace(/\r\n/g, '\n'), protocolEdits);
-  if (!updatedServo || !updatedProtocol || (updatedServo === servo && updatedProtocol === protocol)) return files;
-  return { ...files, 'Servo.ino': updatedServo, 'protocol.cpp': updatedProtocol };
+  if (!updatedServo || !updatedProtocol) return files;
+  const upgraded = updatedServo === servo && updatedProtocol === protocol
+    ? files : { ...files, 'Servo.ino': updatedServo, 'protocol.cpp': updatedProtocol };
+  return upgradeLedSetupRecovery(upgraded);
 }

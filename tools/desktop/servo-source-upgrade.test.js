@@ -55,8 +55,22 @@ test('stock saved firmware gets both setup servo recovery hooks without rewritin
   expect(upgraded['Servo.ino']).toContain('rememberSetupPulse(position, pulseWidth);');
   expect(upgraded['Servo.ino']).toContain('studioReturningSetupServos = false;');
   expect(upgraded['protocol.cpp']).toContain('studioBeginServoSetup();\n  setup();\n  const bool hasSetupServos = studioFinishServoSetup();');
-  expect(upgraded['protocol.cpp']).toContain('if (returnServos) studioStartServoRecovery();');
+  expect(upgraded['protocol.cpp']).toContain('studioStartServoRecovery();');
   expect(upgraded['Main.ino']).toBe(sketch);
   expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
   expect(upgradeLegacyServoSources({ ...saved, 'protocol.cpp': 'void Arduino::service() {}' })['Servo.ino']).toBe(stock['Servo.ino']);
+});
+
+test('saved servo-only recovery also restores the captured Studio LED setup', () => {
+  const stock = openFirmware(readFileSync(new URL('../../firmware/studio.avr.aes', import.meta.url)));
+  const servoOnly = upgradeLegacyServoSources({ ...stock, 'DroneEasy.cpp': '' });
+  expect(servoOnly['protocol.cpp']).toContain('if (returnServos) studioStartServoRecovery();');
+  const saved = { ...servoOnly, 'DroneEasy.cpp': stock['DroneEasy.cpp'] };
+  const upgraded = upgradeLegacyServoSources(saved);
+  expect(upgraded['DroneEasy.cpp']).toContain('studioLedSetup.brightness = studioLedStrip.getBrightness();');
+  expect(upgraded['DroneEasy.cpp']).toContain('memcpy(pixels, studioLedSetup.pixels, sizeof studioLedSetup.pixels);');
+  expect(upgraded['protocol.cpp']).toContain('const bool hasSetupLed = studioSaveLedSetup();');
+  expect(upgraded['protocol.cpp']).toContain('studioRestoreLedSetup();\n    studioStartServoRecovery();');
+  expect(upgraded['Servo.ino']).toBe(servoOnly['Servo.ino']);
+  expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
 });

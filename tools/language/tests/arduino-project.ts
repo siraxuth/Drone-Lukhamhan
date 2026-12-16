@@ -15,7 +15,8 @@ import { servoExampleCode } from '../../../src/studio/servo-example';
 import { defaultServoTuneSettings } from '../../../src/studio/servo-settings';
 
 export async function verifyArduinoProject(resources: string) {
-  for (const source of [starter, starter.replace(/^#include "DroneEasy\.hpp"\n\n/, ''), servoExampleCode({ ...defaultServoTuneSettings, port: 'PORT4' })]) {
+  const ledOnly = 'void setup() { drone.beginDefault(); drone.ledBrightness(PORT5, 24); drone.ledFlow(PORT5); }\nvoid loop() {}';
+  for (const source of [starter, starter.replace(/^#include "DroneEasy\.hpp"\n\n/, ''), servoExampleCode({ ...defaultServoTuneSettings, port: 'PORT4' }), ledOnly]) {
     const result = await buildFirmwareResult({ source }, defaultConfig, undefined, 'arduino-starter-regression');
     if (!result.hex.startsWith(':')) throw new Error('The actual starter did not compile');
   }
@@ -43,7 +44,7 @@ export async function verifyArduinoProject(resources: string) {
     if (!liveTune.hex.startsWith(':')) throw new Error('Legacy saved servo project did not compile');
     const files = arduinoProjectSources(starter, legacy, { ...defaultConfig, MIN_HEIGHT_CM: 30, SERVO_MOVE_STEPS: 17 });
     if (!files['protocol.cpp'].includes('  studioServoTuneService();') || !files['DroneEasy.cpp'].includes('void DroneEasy::poll() const { pArduino->service();')) throw new Error('Export omitted live PWM polling');
-    if (!files['protocol.cpp'].includes('if (returnServos) studioStartServoRecovery();')) throw new Error('Export omitted setup servo recovery');
+    if (!files['protocol.cpp'].includes('studioRestoreLedSetup();\n    studioStartServoRecovery();')) throw new Error('Export omitted setup LED and servo recovery');
     let blob: Blob | undefined;
     const oldDocument = globalThis.document;
     const oldCreate = URL.createObjectURL;
