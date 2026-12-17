@@ -8,6 +8,7 @@ import type { Cmd } from '@/flight/commands';
 import type { DesktopSettings } from './desktop-settings';
 import { activeEditorTheme, monacoEditorTheme } from './editor-themes';
 import type { SymbolIndex } from './symbols';
+import { studioCompletionChoices, studioCompletionContext } from './completion';
 import { WorkspaceLanguage, type WorkspaceLanguageProps } from '@/language/WorkspaceLanguage';
 import type { HoverInfo } from '@/components/CodeEditor';
 
@@ -86,6 +87,9 @@ const functions = [
   ['sqrt', 'sqrt([[value]])', 'รากที่สอง'],
   ['abs', 'abs([[value]])', 'ค่าสัมบูรณ์'],
 ] as const;
+const arduinoSuggestions: Cmd[] = functions.map(([name, insert, desc]) => ({
+  name, insert, sig: name, desc, group: 'ภารกิจ',
+}));
 
 function snippet(source: string) {
   let index = 1;
@@ -206,6 +210,26 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
       triggerCharacters: ['.', '>', ':', '_'],
       provideCompletionItems(model, position) {
         if (model !== editor.getModel()) return { suggestions: [] };
+        const { symbols, filename } = projectRef.current;
+        if (filename) {
+          const offset = model.getOffsetAt(position);
+          const source = model.getValue();
+          const context = studioCompletionContext(source.slice(0, offset), source.slice(offset));
+          if (!context) return { suggestions: [] };
+          const range = new monaco.Range(
+            position.lineNumber, position.column - (offset - context.start),
+            position.lineNumber, position.column + (context.end - offset),
+          );
+          return { suggestions: studioCompletionChoices(context, commandsRef.current, arduinoSuggestions, symbols, filename).map(item => ({
+            label: item.name,
+            kind: monaco.languages.CompletionItemKind.Function,
+            insertText: snippet(item.insert),
+            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            range,
+            detail: item.sig,
+            documentation: item.desc,
+          })) };
+        }
         const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
         if (/\/\/|\/\*/.test(line)) return { suggestions: [] };
         const before = line.match(/(?:\bdrone\.|\bpArduino->)([\w]*)$/);
@@ -230,7 +254,6 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
           candidates.push(...functions.map(([name, insert, documentation]) => ({ name, insert, detail: name, documentation })));
           if (commandsRef.current.some(item => item.owner === 'drone') && 'drone'.startsWith(typed.toLowerCase())) candidates.push({ name: 'drone', insert: 'drone.', detail: 'Drone Studio API', documentation: 'เรียกคำสั่งผ่านออบเจ็กต์ drone' });
           if (commandsRef.current.some(item => item.owner === 'pArduino') && 'parduino'.startsWith(typed.toLowerCase())) candidates.push({ name: 'pArduino', insert: 'pArduino->', detail: 'Drone Studio C++ API', documentation: 'เรียกเมธอด C++ ผ่าน pArduino' });
-          const { symbols, filename } = projectRef.current;
           const followedByCall = /^\s*\(/.test(model.getLineContent(position.lineNumber).slice(position.column - 1));
           if (symbols) for (const [name, declarations] of symbols) {
             if (name === 'setup' || name === 'loop' || !name.toLowerCase().startsWith(typed.toLowerCase())) continue;

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { COMMANDS, KNOWN, canon, type Cmd } from '@/flight/commands';
+import { studioCompletionChoices, studioCompletionContext } from '@/studio/completion';
+import type { SymbolIndex } from '@/studio/symbols';
 
 const LINE = 24; // px ต่อบรรทัด (leading-6)
 const CPP_SUGGESTIONS: Cmd[] = [
@@ -18,6 +20,10 @@ const CPP_SUGGESTIONS: Cmd[] = [
     ['micros', 'micros()', 'เวลาเป็นไมโครวินาทีตั้งแต่เริ่ม'], ['delayMicroseconds', 'delayMicroseconds([[1000]]);', 'หน่วงเวลาเป็นไมโครวินาที'],
     ['constrain', 'constrain([[value]], 0, 255)', 'จำกัดค่าตัวเลขให้อยู่ในช่วง'],
   ].map(([name, insert, desc]) => ({ name, insert, sig: name, desc, group: 'ภารกิจ' as const, owner: 'any' })),
+];
+const STUDIO_CPP_SUGGESTIONS: Cmd[] = [
+  ...CPP_SUGGESTIONS,
+  { name: 'delay', insert: 'delay([[1000]]);', sig: 'delay(ms)', desc: 'หน่วงเวลาเป็นมิลลิวินาที', group: 'ภารกิจ' },
 ];
 
 /** ไฮไลต์: คอมเมนต์ · ชื่อคำสั่งที่รู้จัก (น้ำเงิน) · ชื่อที่ไม่รู้จัก (ขีดเส้นแดง) · ตัวเลข · เครื่องหมาย */
@@ -86,13 +92,14 @@ export function highlightCode(code: string, extraCommands: readonly Cmd[] = [], 
 
 export type HoverInfo = { name: string; kind: string; type: string; typeNote?: string; value?: string; note?: string; decl: string; doc?: string; where: string };
 
-type Sugg = { cmd: Cmd; word: string; start: number };
+type Sugg = { cmd: Cmd; word: string; start: number; end: number };
+type StudioCompletion = { symbols?: SymbolIndex; filename: string };
 
 /**
  * ตัวแก้โค้ดของตัวจำลอง: ไฮไลต์สีตามชนิด · ชื่อคำสั่งผิดขีดเส้นแดง · พิมพ์แล้วมี suggestion (↑↓ เลือก, Tab/Enter ใส่, Esc ปิด)
  * ใต้ช่องมีปุ่มแทรกคำสั่งที่ใช้บ่อย ไม่ต้องพิมพ์เอง
  */
-export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe, fontSize, tabSize = 2, autoIndent = true }: { inputRef?: RefObject<HTMLTextAreaElement | null>; /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp'; fontSize?: number; tabSize?: number; autoIndent?: boolean }) {
+export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, autoFocus, label = 'โค้ด', fill = false, large = false, commands = COMMANDS, quickLayout = 'row', showQuick = true, member, maxLength, language = 'mission', marks, reveal, describe, fontSize, tabSize = 2, autoIndent = true, studioCompletion }: { inputRef?: RefObject<HTMLTextAreaElement | null>; /** ข้อมูลของคำที่เมาส์ชี้ (ชนิด ค่า ที่ประกาศ) */ describe?: (offset: number) => HoverInfo | null; /** ช่วงที่ค้นเจอ ให้ระบายสีพื้น */ marks?: { start: number; end: number }[]; /** เลื่อนไปและเลือกช่วงนี้ (เปลี่ยน nonce ทุกครั้ง) */ reveal?: { start: number; end: number; nonce: number; focus: boolean } | null; value: string; onChange: (v: string) => void; rows?: number; name?: string; id?: string; autoFocus?: boolean; label?: string; fill?: boolean; large?: boolean; /** รายการคำสั่งตามโหมดการเขียน (ดู commandsFor) */ commands?: Cmd[]; quickLayout?: 'row' | 'grid'; showQuick?: boolean; member?: string; maxLength?: number; language?: 'mission' | 'cpp'; fontSize?: number; tabSize?: number; autoIndent?: boolean; studioCompletion?: StudioCompletion }) {
   const localInput = useRef<HTMLTextAreaElement>(null);
   const ta = inputRef ?? localInput;
   const pre = useRef<HTMLDivElement>(null);
@@ -192,7 +199,7 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
   const place = (raw: string, from: number, to: number) => {
     const text = raw;
     const m = /\[\[(.*?)\]\]/.exec(text);
-    const plain = text.replace(/\[\[(.*?)\]\]/, '$1');
+    const plain = text.replace(/\[\[(.*?)\]\]/g, '$1');
     const next = value.slice(0, from) + plain + value.slice(to);
     onChange(next);
     const selStart = m ? from + (m.index ?? 0) : from + plain.length;
@@ -205,6 +212,18 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
     const before = v.slice(0, pos);
     const lineIdx = before.split('\n').length - 1;
     setCaret({ line: lineIdx, col: before.length - before.lastIndexOf('\n') - 1 });
+    if (studioCompletion) {
+      const context = studioCompletionContext(before, v.slice(pos));
+      const matches = context
+        ? studioCompletionChoices(context, commands, STUDIO_CPP_SUGGESTIONS, studioCompletion.symbols, studioCompletion.filename)
+          .filter(command => command.insert !== v.slice(context.start, context.end))
+          .slice(0, 7)
+          .map(cmd => ({ cmd, word: context.word, start: context.start, end: context.end }))
+        : [];
+      setSugg(matches);
+      setSel(0);
+      return;
+    }
     const memberWord = /\b([A-Za-z_]\w*)\s*(\.|->)\s*([A-Za-z_]\w*)?$/.exec(before);
     const atMember = memberWord ? { owner: memberWord[1], word: memberWord[3] ?? '' } : null;
     const mm = /(?:^|[^\w.>])([A-Za-z_]\w*)$/.exec(before);
@@ -220,7 +239,7 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
       .slice(0, 7);
     setSugg(list.map((cmd) => ({
       cmd: atMember ? { ...cmd, insert: cmd.insert.replace(/^(?:drone\.|pArduino\s*->)/, '') } : cmd,
-      word: w, start: pos - w.length,
+      word: w, start: pos - w.length, end: pos,
     })));
     setSel(0);
   };
@@ -277,7 +296,7 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
         }
         setSugg([]); // Alt+ลูกศรยังย้ายบรรทัดได้
       }
-      if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); const s = sugg[sel]; place(s.cmd.insert, s.start, s.start + s.word.length); return; }
+      if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); const s = sugg[sel]; place(s.cmd.insert, s.start, s.end); return; }
       if (e.key === 'Escape') { e.preventDefault(); setSugg([]); return; }
     }
     const el = e.currentTarget;
@@ -599,7 +618,7 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
               {sugg.map((s, i) => (
                 <li key={s.cmd.name} role="option" aria-selected={i === sel}
                   onMouseDown={event => event.preventDefault()}
-                  onClick={() => place(s.cmd.insert, s.start, s.start + s.word.length)}
+                  onClick={() => place(s.cmd.insert, s.start, s.end)}
                   className={`flex cursor-pointer flex-col px-2.5 py-1.5 ${i === sel ? 'bg-brand-blue/12' : ''}`}>
                   <span className="font-mono text-sm font-semibold text-blue-700 dark:text-sky-300">{s.cmd.sig}</span>
                   <span className="font-sans text-sm text-muted-foreground">{s.cmd.desc}</span>

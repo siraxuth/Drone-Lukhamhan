@@ -3,9 +3,10 @@
  * It reads declarations only: values shown are what can be worked out from the source, never run-time values.
  */
 export type SymbolKind = 'constant' | 'macro' | 'variable' | 'parameter' | 'function' | 'enumerator' | 'type';
+type MemberAccess = 'public' | 'protected' | 'private';
 export type CodeSymbol = {
   name: string; kind: SymbolKind; type: string; init?: string; params?: string; owner?: string;
-  internal?: boolean;
+  internal?: boolean; access?: MemberAccess;
   file: string; line: number; at: number; from: number; to: number; decl: string; doc: string;
 };
 export type SymbolInfo = {
@@ -54,19 +55,24 @@ export function indexFile(file: string, text: string): CodeSymbol[] {
   const lineOf = (at: number) => { let a = 0, b = starts.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (starts[m] <= at) a = m; else b = m - 1; } return a; };
 
   // Brace blocks, with the class or enum that opens each one.
-  type Block = { from: number; to: number; owner?: string; kind: 'class' | 'enum' | 'code' };
+  type Block = { from: number; to: number; owner?: string; kind: 'class' | 'enum' | 'code'; internal?: boolean; access?: { at: number; value: MemberAccess }[] };
   const blocks: Block[] = [];
   const open: Block[] = [];
   for (let i = 0; i < code.length; i++) {
     if (code[i] === '{') {
       const head = code.slice(Math.max(0, i - 160), i);
-      const cls = /\b(?:class|struct|namespace)\s+([A-Za-z_]\w*)?[^;{}()=]*$/.exec(head);
+      const cls = /\b(class|struct|namespace)\s+([A-Za-z_]\w*)?[^;{}()=]*$/.exec(head);
       const en = /\benum(?:\s+class)?\s*([A-Za-z_]\w*)?[^;{}()=]*$/.exec(head);
-      const block: Block = { from: i, to: code.length, kind: en ? 'enum' : cls ? 'class' : 'code', owner: (en ?? cls)?.[1] };
+      const block: Block = { from: i, to: code.length, kind: en ? 'enum' : cls ? 'class' : 'code', owner: en?.[1] ?? cls?.[2] };
+      if (open.at(-1)?.internal || (cls?.[1] === 'namespace' && !cls[2])) block.internal = true;
+      if (!en && cls && cls[1] !== 'namespace') block.access = [{ at: i, value: cls[1] === 'struct' ? 'public' : 'private' }];
       blocks.push(block); open.push(block);
     } else if (code[i] === '}') { const block = open.pop(); if (block) block.to = i; }
   }
   const inside = (at: number) => { let found: Block | undefined; for (const b of blocks) if (b.from < at && at <= b.to && (!found || b.from > found.from)) found = b; return found; };
+  for (const label of code.matchAll(/\b(public|private|protected)[ \t]*:(?!:)/g)) {
+    inside(label.index)?.access?.push({ at: label.index, value: label[1] as MemberAccess });
+  }
   const out: CodeSymbol[] = [];
   const push = (symbol: Omit<CodeSymbol, 'file' | 'line' | 'from' | 'to' | 'doc' | 'decl'> & { scope?: Block; decl?: string }) => {
     const line = lineOf(symbol.at);
@@ -74,6 +80,8 @@ export function indexFile(file: string, text: string): CodeSymbol[] {
     const local = scope && scope.kind === 'code';
     out.push({ ...rest, file, line: line + 1, from: local ? scope.from : 0, to: local ? scope.to : code.length,
       owner: rest.owner ?? (scope?.kind === 'class' ? scope.owner : undefined),
+      access: scope?.access?.findLast(entry => entry.at < rest.at)?.value,
+      internal: rest.internal || scope?.internal,
       decl: decl ?? lines[line].replace(/\/\/.*$/, '').trim(), doc: docFor(lines, line) });
   };
 
@@ -81,15 +89,17 @@ export function indexFile(file: string, text: string): CodeSymbol[] {
     push({ name: m[1], kind: 'macro', type: 'macro', init: m[2].trim() || undefined, at: m.index + m[0].indexOf(m[1]) });
   }
   for (const m of code.matchAll(/\b(class|struct|enum(?:\s+class)?)\s+([A-Za-z_]\w*)[^;{()]*\{/g)) {
-    push({ name: m[2], kind: 'type', type: m[1], at: m.index + m[0].indexOf(m[2], m[1].length) });
+    const at = m.index + m[0].indexOf(m[2], m[1].length);
+    push({ name: m[2], kind: 'type', type: m[1], at, scope: inside(at) });
   }
   for (const block of blocks.filter(b => b.kind === 'enum')) {
+    const scope = inside(block.from);
     let next = 0, known = true, offset = block.from + 1;
     for (const part of code.slice(block.from + 1, block.to).split(',')) {
       const m = /^\s*([A-Za-z_]\w*)\s*(?:=\s*([^]*?))?\s*$/.exec(part);
       if (m) {
         if (m[2] !== undefined) { const v = Number(m[2]); known = Number.isFinite(v); next = v; }
-        push({ name: m[1], kind: 'enumerator', type: `enum${block.owner ? ` ${block.owner}` : ''}`, init: known ? String(next) : m[2], owner: block.owner, at: offset + part.indexOf(m[1]) });
+        push({ name: m[1], kind: 'enumerator', type: `enum${block.owner ? ` ${block.owner}` : ''}`, init: known ? String(next) : m[2], owner: block.owner, at: offset + part.indexOf(m[1]), scope });
         next++;
       }
       offset += part.length + 1;
@@ -97,7 +107,7 @@ export function indexFile(file: string, text: string): CodeSymbol[] {
   }
 
   // Functions: "type name(params)" followed by a body, a semicolon or const.
-  const functions = /(^|[;{}\n])([ \t]*(?:(?:static|inline|virtual|constexpr|extern|unsigned|signed|volatile|const)\s+)*[A-Za-z_][\w:]*(?:<[^<>]*>)?(?:[ \t]*[*&]+)?)[ \t\n]+[*&]*((?:[A-Za-z_]\w*::)?[A-Za-z_]\w*)[ \t]*\(([^(){};]*(?:\([^()]*\)[^(){};]*)*)\)[ \t\n]*(?:const[ \t\n]*)?(?=[{;])/g;
+  const functions = /(^|[;{}\n]|\b(?:public|private|protected)[ \t]*:)([ \t]*(?:(?:static|inline|virtual|constexpr|extern|unsigned|signed|volatile|const)\s+)*[A-Za-z_][\w:]*(?:<[^<>]*>)?(?:[ \t]*[*&]+)?)[ \t\n]+[*&]*((?:[A-Za-z_]\w*::)?[A-Za-z_]\w*)[ \t]*\(([^(){};]*(?:\([^()]*\)[^(){};]*)*)\)[ \t\n]*(?:const[ \t\n]*)?(?=[{;])/g;
   for (const m of code.matchAll(functions)) {
     const type = cleanType(m[2]);
     const first = type.split(/\s+/)[0];

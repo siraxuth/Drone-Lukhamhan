@@ -9,6 +9,7 @@ import dynamic from 'next/dynamic';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
 import { StudioSplitHandle } from './StudioSplitHandle';
 import { WorkspaceCodeEditor } from './WorkspaceCodeEditor';
+import { studioMemberCommands } from './completion';
 import type { EditorTheme } from './editor-themes';
 import { StudioLocaleContext, studioTranslations, type StudioTranslate } from './studio-locale';
 import { useWorkspaceSettings } from './useWorkspaceSettings';
@@ -116,7 +117,6 @@ const editorCommands: Cmd[] = [...[...commands.values()].map(entry => ({
 editorCommands.push(
   { name: 'onKeyTap', owner: 'drone', insert: 'drone.onKeyTap(Arduino::KEY_1, [[key1]], nullptr);', sig: 'drone.onKeyTap(KEY, singleHandler, doubleHandler)', desc: 'ผูกฟังก์ชันกับการกดครั้งเดียวหรือกดสองครั้ง', group: 'ภารกิจ' },
   { name: 'poll', owner: 'drone', insert: 'drone.poll();', sig: 'drone.poll()', desc: 'อ่านข้อมูลและตรวจคำสั่งที่เข้ามาจาก Flight Controller', group: 'ภารกิจ' },
-  { name: 'service', owner: 'drone', insert: 'drone.service();', sig: 'drone.service()', desc: 'ให้ระบบสื่อสารกับ Flight Controller ทำงานต่อ', group: 'ภารกิจ' },
 );
 
 const memberMethods = [
@@ -133,18 +133,18 @@ const memberMethods = [
 ] as const;
 // Older sketches can use Studio's bare command names as shorthand for board methods.
 const legacyBareCommand = new RegExp(`(?:^|[;{}])\\s*(?:${memberMethods.map(([name]) => name).join('|')})\\s*\\(`, 'm');
-function memberSuggestions(owner: 'pArduino' | 'bare'): Cmd[] {
+function memberSuggestions(): Cmd[] {
   return memberMethods.flatMap(([method, commandName]) => {
     const command = editorCommands.find(item => item.name === commandName);
     if (!command) return [];
     const args = /\(([^()]*)\);$/.exec(command.insert)?.[1] ?? '';
-    const prefix = owner === 'pArduino' ? 'pArduino->' : '';
+    const prefix = 'pArduino->';
     const signatureArgs = args.replace(/\[\[|\]\]/g, '');
     const sig = `${prefix}${method}(${signatureArgs})`;
-    return [{ ...command, name: method, owner, insert: `${prefix}${method}(${args});`, sig }];
+    return [{ ...command, name: method, owner: 'pArduino', insert: `${prefix}${method}(${args});`, sig }];
   });
 }
-export const allEditorCommands: Cmd[] = [...editorCommands, ...memberSuggestions('pArduino'), ...memberSuggestions('bare')]
+export const allEditorCommands: Cmd[] = [...editorCommands, ...memberSuggestions()]
   .filter(command => !retiredCommands[command.name]);
 allEditorCommands.push(
   { name: 'begin', owner: 'pArduino', insert: 'pArduino->begin();', sig: 'pArduino->begin()', desc: 'เริ่มต้นการเชื่อมต่อกับบอร์ด', group: 'เริ่มและจบการบิน' },
@@ -933,21 +933,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     setNewFileOpen(false);
     requestAnimationFrame(focusEditor);
   }
-  const codeSuggestions = useMemo(() => {
-    if (!firmwareSource) return allEditorCommands;
-    const declarations: Cmd[] = [];
-    for (const [file, text] of Object.entries(firmwareSource)) {
-      const className = /\b(?:class|struct)\s+(\w+)/.exec(text)?.[1] ?? file.replace(/\.[^.]+$/, '');
-      for (const match of text.matchAll(/\b([A-Za-z_]\w*(?:\s*[*&])?)\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*(?:const\s*)?;/g)) {
-        const [, resultType, name, args] = match;
-        if (!name || ['if', 'while', 'switch', 'for'].includes(name)) continue;
-        declarations.push({ name, owner: 'any', insert: `${name}(${args.trim() ? '[[ ]]' : ''})`, sig: `${resultType.trim()} ${name}(${args})`, desc: `ประกาศที่พบใน ${file} · ${className}`, group: 'ภารกิจ' });
-      }
-    }
-    const unique = new Map<string, Cmd>();
-    for (const command of [...allEditorCommands, ...declarations]) unique.set(`${command.owner}:${command.name}`, command);
-    return [...unique.values()];
-  }, [firmwareSource]);
+  const codeSuggestions = useMemo(() => studioMemberCommands(allEditorCommands, symbolIndex)
+    .filter(command => !retiredCommands[command.name]), [symbolIndex]);
 
   function downloadFiles(code: Record<string, string> = firmwareSource ?? {}, primarySource = source) {
     return [

@@ -9,6 +9,60 @@ import { unzipSync } from 'fflate';
 import { simulateStudio } from '../src/studio/simulation';
 import { simulatorSource } from '../src/studio/simulator-adapter';
 import { parse as parseFlight } from '../src/flight/parser';
+import { studioCompletionChoices, studioCompletionContext, studioMemberCommands } from '../src/studio/completion';
+import { indexFiles } from '../src/studio/symbols';
+
+describe('Studio C++ completion', () => {
+  const declarations = {
+    'DroneEasy.hpp': 'class DroneEasy { void calibrationPrivate(); public: void calibration(); void ledRainbow(); protected: void ledReset(); };\nextern DroneEasy drone;',
+    'protocol.hpp': 'class Arduino { public: void calibrateAndDelay(int ms); private: void calibrateHidden(); };\nextern Arduino* pArduino;',
+    'Auxiliary.cpp': 'namespace { void calibrateInternal() {} }',
+    'Main.ino': 'class Helper { public: void calibrateHelper(); };',
+  };
+  const choices = (before: string, after = '', freeFunction = '') => {
+    const symbols = indexFiles({ ...declarations, 'Main.ino': freeFunction + declarations['Main.ino'] });
+    const context = studioCompletionContext(before, after);
+    if (!context) return [];
+    return studioCompletionChoices(context, studioMemberCommands([], symbols), [], symbols, 'Main.ino');
+  };
+
+  test('offers public methods only for their own receiver and offers declared free functions by name', () => {
+    assert.deepEqual(choices('calibr'), []);
+    assert.deepEqual(choices('drone . calibr').map(item => item.name), ['calibration']);
+    assert.deepEqual(choices('pArduino -> calibr').map(item => item.name), ['calibrateAndDelay']);
+    assert.deepEqual(choices('obj. calibr'), []);
+    assert.deepEqual(choices('drone->calibr'), []);
+    assert.deepEqual(choices('other.drone.calibr'), []);
+    assert.deepEqual(choices('calibr', '', 'void calibrateBench() {}\n').map(item => item.name), ['calibrateBench']);
+    assert.equal(choices('dro')[0].insert, 'drone.');
+    assert.equal(choices('pArd')[0].insert, 'pArduino->');
+  });
+
+  test('replaces the full identifier and keeps the existing argument list and semicolon', () => {
+    const before = '  drone.ledRa';
+    const after = 'inbowOld(LED_PORT, 24);';
+    const context = studioCompletionContext(before, after)!;
+    const [item] = choices(before, after);
+    const source = before + after;
+    assert.equal(source.slice(0, context.start) + item.insert + source.slice(context.end), '  drone.ledRainbow(LED_PORT, 24);');
+    assert.equal(choices('drone.ledRa', '();')[0].insert, 'ledRainbow');
+    assert.equal(choices('drone.ledRa', ' /* current port */ (LED_PORT);')[0].insert, 'ledRainbow');
+    assert.equal(choices('drone.ledRa')[0].insert, 'ledRainbow()');
+    const contextWithTerminator = studioCompletionContext('drone.ledRa', ';')!;
+    const catalog = [{
+      name: 'ledRainbow', owner: 'drone', insert: 'drone.ledRainbow();',
+      sig: 'void ledRainbow()', desc: '', group: 'ภารกิจ' as const,
+    }];
+    assert.equal(studioCompletionChoices(contextWithTerminator, catalog, [], undefined, 'Main.ino')[0].insert, 'ledRainbow()');
+  });
+
+  test('does not show code suggestions inside comments or string literals', () => {
+    assert.deepEqual(choices('// drone.ledRa'), []);
+    assert.deepEqual(choices('/* previous line\n drone.ledRa'), []);
+    assert.deepEqual(choices('Serial.print("drone.ledRa'), []);
+    assert.equal(choices('/* note */ drone.ledRa')[0].name, 'ledRainbow');
+  });
+});
 
 describe('Studio program', () => {
   test('keeps unsupported C++ authoritative and reports why Blocks cannot represent it', () => {

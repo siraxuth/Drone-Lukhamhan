@@ -27,7 +27,7 @@ export function WorkspaceCodeEditor(props: WorkspaceCodeEditorProps) {
   return <DesktopCodeEditor {...props} />;
 }
 
-function TouchCodeEditor({ value, onChange, commands, settings, workspace, describe, marks, reveal }: WorkspaceCodeEditorProps) {
+function TouchCodeEditor({ value, onChange, commands, settings, workspace, projectSymbols, describe, marks, reveal }: WorkspaceCodeEditorProps) {
   const t = useStudioLocale();
   const input = useRef<HTMLTextAreaElement>(null);
   const [search, setSearch] = useState<SearchRequest | null>(null);
@@ -69,6 +69,7 @@ function TouchCodeEditor({ value, onChange, commands, settings, workspace, descr
     <div className="min-h-0 flex-1">
       <CodeEditor inputRef={input} label={t('ตัวแก้โค้ด C++', 'C++ editor')} value={value} onChange={onChange}
         commands={commands} language="cpp" fill large showQuick={false} fontSize={Math.max(16, settings.fontSize)}
+        studioCompletion={workspace ? { symbols: projectSymbols, filename } : undefined}
         tabSize={settings.tabSize} autoIndent={settings.autoIndent} describe={describe}
         marks={search ? searchMarks : marks} reveal={search ? searchReveal : reveal} />
     </div>
