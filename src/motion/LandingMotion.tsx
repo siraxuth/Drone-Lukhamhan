@@ -19,6 +19,19 @@ export function LandingMotion() {
     const motion = gsap.matchMedia();
     motion.add('(prefers-reduced-motion: no-preference)', () => {
       const lenis = new Lenis({ anchors: true, lerp: 0.1 });
+      const returnLink = landing.querySelector<HTMLAnchorElement>('.footer-up');
+      const returnToHero = (event: MouseEvent) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        history.replaceState(history.state, '', location.pathname + location.search);
+        lenis.scrollTo(0, {
+          duration: 1.05,
+          easing: (t) => 1 - (1 - t) ** 3,
+          onComplete: () => heroCopy.querySelector('a')?.focus({ preventScroll: true }),
+        });
+      };
+      returnLink?.addEventListener('click', returnToHero);
       const sync = () => {
         sceneState.velocity = lenis.velocity * 60;
         ScrollTrigger.update();
@@ -49,7 +62,7 @@ export function LandingMotion() {
           gsap.fromTo(layer, { y: travel(distance), rotation: angle * direction }, {
             y: travel(-distance), rotation: -angle * direction, ease: 'none',
             scrollTrigger: {
-              trigger: layer.closest('section, aside') ?? layer.parentElement,
+              trigger: layer.closest('section, aside, .footer-horizon') ?? layer.parentElement,
               start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true,
             },
           });
@@ -89,6 +102,16 @@ export function LandingMotion() {
         }
       });
 
+      const horizon = landing.querySelector('.footer-horizon');
+      const route = horizon?.querySelector('[data-footer-route]');
+      if (horizon && route) {
+        gsap.fromTo(route, { strokeDasharray: 1, strokeDashoffset: 1 }, {
+          strokeDashoffset: 0, ease: 'none',
+          scrollTrigger: { trigger: horizon, start: 'top 90%', end: 'center 54%', scrub: true },
+        });
+        drift('.footer-paint', -28);
+      }
+
       // Stage switches from a static fallback to a multi-screen story on hydration.
       const layout = new ResizeObserver(() => ScrollTrigger.refresh());
       layout.observe(landing);
@@ -119,6 +142,7 @@ export function LandingMotion() {
           item.style.removeProperty('--landing-reveal-delay');
         });
         gsap.ticker.remove(tick);
+        returnLink?.removeEventListener('click', returnToHero);
         lenis.destroy();
         sceneState.velocity = 0;
       };

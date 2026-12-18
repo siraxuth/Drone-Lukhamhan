@@ -29,7 +29,7 @@ export function Closing() {
         </div>
       </section>
       <Makers />
-      <SiteFooter />
+      <SiteFooter landing />
     </>
   );
 }

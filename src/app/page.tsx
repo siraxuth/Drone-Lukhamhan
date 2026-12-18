@@ -1,4 +1,5 @@
 import './flight-journal.css';
+import { FlightIntro } from '@/sections/FlightIntro';
 import { LandingMotion } from '@/motion/LandingMotion';
 import { Header } from '@/sections/Header';
 import { SceneLayer } from '@/scene/SceneLayer';
@@ -20,6 +21,7 @@ export const revalidate = 60;
 export default function Home() {
   return (
     <>
+      <FlightIntro />
       <LandingMotion />
       <Tour id="home" steps={homeTour} manual />
       <Header frame />

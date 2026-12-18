@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpRight, Sparkles } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Sparkles } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { getReleases } from '@/lib/changelog';
 import { SITE } from '@/lib/site';
@@ -39,11 +39,28 @@ const fmt = (d: string) => (d ? new Date(d).toLocaleDateString('th-TH', { day: '
 const link = 'inline-flex min-h-11 items-center text-base text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-9';
 
 /** ท้ายเว็บใช้ร่วมกันทุกหน้า: ลิงก์ไปทุกส่วนของเว็บ + "มีอะไรใหม่" ดึงจาก CHANGELOG.md ล่าสุดอัตโนมัติ */
-export function SiteFooter() {
+export function SiteFooter({ landing = false }: { landing?: boolean } = {}) {
   const latest = getReleases()[0];
   const news = latest?.groups.flatMap((g) => g.items.map((t) => ({ tag: g.title, text: t.replace(/`/g, '') }))).slice(0, 3) ?? [];
   return (
     <footer className="relative z-10 border-t border-line bg-background/95 px-4 pb-8 pt-12 backdrop-blur sm:px-6 xl:px-10">
+      {landing && (
+        <div className="footer-horizon">
+          <div className="footer-paint" aria-hidden="true" />
+          <svg className="footer-trail" viewBox="0 0 720 280" fill="none" aria-hidden="true">
+            <path data-footer-route pathLength="1" d="M5 238C187 273 536 94 461 52C371 1 192 220 396 197Q579 175 697 34" stroke="var(--flight-red)" strokeWidth="3" strokeLinecap="round" />
+            <path d="M672 33L709 19L696 57L690 38Z" fill="var(--flight-sky)" />
+            <path d="M213 64l4 15 15 4-15 4-4 15-4-15-15-4 15-4zm330 128 3 11 11 3-11 3-3 11-3-11-11-3 11-3z" fill="var(--journal-sun)" />
+          </svg>
+          <div className="landing-container relative">
+            <h2 data-reveal-item className="font-display font-extrabold">พร้อมบิน<br />รอบต่อไป<span>ไหม?</span></h2>
+            <div data-reveal-item className="mt-7 flex flex-wrap gap-5">
+              <Link href="/simulator" className="footer-fly squircle-2xl">ลองบินจำลอง <ArrowUpRight aria-hidden /></Link>
+              <a href="#flight-top" className="footer-up">กลับขึ้นด้านบน <ArrowUp aria-hidden /></a>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="landing-container mx-auto grid max-w-[84rem] gap-10 lg:grid-cols-[1.2fr_2fr_1.3fr]">
         <div data-reveal-item className="grid content-start gap-4">
           <Logo />

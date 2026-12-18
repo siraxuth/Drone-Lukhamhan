@@ -311,3 +311,133 @@
   .dark .landing-backdrop [data-parallax="field"] { background-position: 37% bottom; }
   .closing-flight [data-closing-slot] { width: 56%; }
 }
+
+/* The cover is opt-in. Session storage, hash visits and reduced motion
+   all fall back to an immediately usable page. */
+.flight-intro { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .flight-intro[data-play] {
+    --launch-blue: oklch(30% .13 265);
+    display: grid;
+    place-items: center;
+    align-content: center;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: none;
+    background: var(--launch-blue) url('/landing/night.webp') center bottom / cover;
+    color: white;
+    animation: launch-lift .76s cubic-bezier(.72,0,.22,1) .94s forwards;
+  }
+  body:has(:focus-visible) .flight-intro { display: none; }
+  .flight-intro svg { width: min(85vw, 52vh, 26rem); }
+  .flight-intro span {
+    font-weight: 750;
+    font-size: clamp(1.15rem, 2vw, 1.6rem);
+    animation: landing-text-rise .58s .22s backwards;
+  }
+  .launch-drone, .launch-orbit, .launch-prop { transform-origin: center; transform-box: fill-box; }
+  .launch-drone { animation: drone-launch 1.24s cubic-bezier(.24,.82,.24,1) both; }
+  .launch-orbit { animation: orbit-turn 1.5s ease-out both; }
+  .launch-prop { animation: prop-turn .14s linear 11; }
+  .launch-trail { stroke-dasharray: 1; animation: flight-ink 1s ease-out both; }
+  .flight-intro[data-play] ~ .landing-home [data-hero-intro] {
+    animation: landing-text-rise .72s cubic-bezier(.18,.8,.24,1) calc(1.16s + var(--beat, 0s)) backwards;
+  }
+  [data-hero-intro="title"] { --beat: .08s; }
+  [data-hero-intro="name"] { --beat: .16s; }
+  [data-hero-intro="description"] { --beat: .23s; }
+  [data-hero-intro="actions"] { --beat: .3s; }
+  .flight-intro[data-play] ~ .landing-home [data-hero-intro]:is(:focus-visible,:focus-within) { animation: none; }
+}
+@keyframes launch-lift {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-101%); visibility: hidden; display: none; }
+}
+@keyframes drone-launch {
+  0% { transform: translateY(60px) rotate(-32deg) scale(.2); opacity: 0; }
+  48%, 74% { transform: rotate(9deg); opacity: 1; }
+  100% { transform: translate(112px,-100px) rotate(35deg) scale(.5); opacity: 0; }
+}
+@keyframes orbit-turn { from { transform: rotate(-100deg) scale(.65); opacity: 0; } }
+@keyframes prop-turn { to { transform: rotate(1turn); } }
+@keyframes flight-ink { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* The artwork returns at the end. Keep the navigation on solid ink. */
+.landing-home footer {
+  --foreground: oklch(98% .012 240);
+  --muted-foreground: oklch(84% .04 250);
+  --brand-blue: var(--flight-sky);
+  --line: oklch(48% .075 262);
+  --surface: oklch(23% .071 264);
+  background: var(--surface);
+  color: var(--foreground);
+  border: none;
+  padding-block: 0 4.5rem;
+}
+.footer-horizon {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding-block: clamp(8rem,15vw,15rem) clamp(8rem,12vw,12rem);
+  margin-bottom: 3rem;
+}
+.footer-paint {
+  position: absolute;
+  z-index: -2;
+  inset: -3rem 0;
+  background: url('/landing/night.webp') center bottom / cover;
+  mask-image: linear-gradient(black 72%,transparent 99%);
+}
+.footer-horizon::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(6rem,14vw,14rem);
+  background: var(--journal-paper) url('/landing/cumulus.webp') center 68% / 100% auto no-repeat;
+  mask-image: linear-gradient(black, transparent);
+}
+.dark .footer-horizon::before { background-image: var(--night-cloud); }
+.footer-horizon h2 {
+  font-size: clamp(3.4rem,7.8vw,7.6rem);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.footer-horizon h2 span { color: var(--flight-sky); }
+.footer-trail {
+  position: absolute;
+  right: 4%;
+  width: 49%;
+  top: 34%;
+}
+.footer-fly, .footer-up {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 3rem;
+  font-weight: 700;
+}
+.footer-fly { padding-inline: 1.35rem; background: var(--flight-sky); color: var(--ink); }
+.footer-fly:hover { background: var(--cream); }
+.footer-up:hover { text-decoration: underline; }
+.landing-home footer nav p { font-size: 1.05rem; color: var(--flight-sky); }
+.landing-home footer section[aria-labelledby="footer-new"] {
+  padding: 0 0 0 1.5rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+@media (max-width: 1023px) {
+  .landing-home footer section[aria-labelledby="footer-new"] {
+    padding: 1.5rem 0 0;
+    border: none;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 700px) {
+  .footer-trail { width: 65%; top: auto; bottom: 2.5rem; }
+  .footer-horizon { padding-bottom: 10rem; margin-bottom: 1rem; }
+  .footer-horizon::before { background-size: 150% auto; }
+  .footer-horizon h2 { font-size: clamp(2.85rem,13vw,4rem); }
+}
