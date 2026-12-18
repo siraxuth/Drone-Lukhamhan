@@ -1,3 +1,4 @@
+import { StarField } from './StarField';
 import Link from 'next/link';
 import { ArrowUp, ArrowUpRight, Sparkles } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
@@ -47,6 +48,7 @@ export function SiteFooter({ landing = false }: { landing?: boolean } = {}) {
       {landing && (
         <div className="footer-horizon">
           <div className="footer-paint" aria-hidden="true" />
+          <StarField />
           <svg className="footer-edge" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true">
             <path fill="var(--journal-paper)" d="M0 0H1440V34Q1160 5 830 56T0 45Z" />
           </svg>

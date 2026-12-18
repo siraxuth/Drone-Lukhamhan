@@ -1,3 +1,4 @@
+import { StarField } from './StarField';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowDown, ArrowRight, Play } from 'lucide-react';
@@ -8,6 +9,7 @@ export function HeroBackdrop() {
     <div id="flight-top" data-hero-backdrop aria-hidden="true" className="landing-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-dvh overflow-hidden">
       <div data-parallax="field" className="landing-field-image absolute inset-0" />
       <div data-parallax="clouds" className="landing-clouds absolute" />
+      <StarField orbit />
       <svg data-parallax="signals" className="landing-signal-detail absolute inset-0 size-full" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none" focusable="false">
         <g stroke="currentColor">
           <circle cx="1108" cy="414" r="211" strokeDasharray="1 15" strokeLinecap="round" />

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Link2, Search, X } from 'lucide-react';
+import { StarField } from '@/sections/StarField';
 import type { Release } from '@/lib/changelog';
 
 const milestones: Record<string, string> = {
@@ -109,6 +110,7 @@ export function ReleaseTimeline({ releases }: { releases: Release[] }) {
   return (
     <>
       <header className="log-sky squircle-panel">
+        <StarField />
         <h1 className="font-display font-extrabold">เส้นทาง<span>การพัฒนา</span></h1>
         <p>จากต้นแบบวันแรกถึงวันนี้ · {releases.length} เวอร์ชัน</p>
         <div className="log-track" ref={track} role="group" aria-label="จุดเปลี่ยนสำคัญ">

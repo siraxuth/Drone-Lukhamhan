@@ -49,6 +49,8 @@ export function LandingMotion() {
       })
         .to('[data-parallax="field"]', { yPercent: 18 }, 0)
         .to('[data-parallax="clouds"]', { y: () => innerHeight * 0.33, xPercent: -4, opacity: 0.16 }, 0)
+        .to('.star-lights', { yPercent: 22, xPercent: -3 }, 0)
+        .to('.star-map', { yPercent: 42, rotation: 8 }, 0)
         .to('[data-parallax="signals"]', { yPercent: 38, opacity: 0 }, 0)
         .to('[data-parallax="route"]', { yPercent: 57, opacity: 0 }, 0)
         .to('[data-parallax="pilots"]', { yPercent: 9 }, 0)
@@ -75,6 +77,8 @@ export function LandingMotion() {
       drift('#field figure', 44, -3);
       drift('.journal-route li a > span:first-child', 10, 14);
       drift('.landing-closing-art', 18);
+      drift('.landing-closing .star-map', 20, 4);
+      drift('#makers .star-lights, .footer-horizon .star-lights', 30);
       drift('#makers a > div:first-child', -30);
 
       landing.querySelectorAll<HTMLElement>('.landing-trace-section').forEach((chapter) => {
@@ -86,6 +90,12 @@ export function LandingMotion() {
           defaults: { ease: 'none' },
           scrollTrigger: { trigger: chapter, start: 'top bottom', end: 'bottom top', scrub: true },
         });
+        const lights = chapter.querySelector('.star-lights');
+        const stars = chapter.querySelectorAll('.star-map g path');
+        if (lights) sequence.fromTo(lights, { yPercent: -3 }, { yPercent: 4, duration: 1 }, 0);
+        if (stars.length) sequence.from(stars, {
+          opacity: 0, scale: .3, transformOrigin: 'center', stagger: .035, duration: .16,
+        }, .04);
         if (albumRoute) sequence.fromTo(albumRoute,
           { strokeDasharray: 1, strokeDashoffset: 1 },
           { strokeDashoffset: 0, duration: .32 }, .06);

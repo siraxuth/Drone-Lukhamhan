@@ -48,7 +48,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <JsonLd data={siteSchema()} />
         {/* hotKey false: Fumadocs toggles the theme on a bare "d", which swallows that letter in the code editor. */}
-        <RootProvider theme={{ attribute: 'class', defaultTheme: 'system', enableSystem: true, hotKey: false }}>
+        <RootProvider
+          i18n={{ translations: {
+            'Search(search trigger)': 'ค้นหาบทเรียน',
+            'Open Search(search trigger)(aria-label)': 'ค้นหาบทเรียน',
+            'Search(search dialog)': 'ค้นหาบทเรียน',
+            'Close Search(search dialog)(aria-label)': 'ปิดการค้นหา',
+            'No results found(search dialog)': 'ไม่พบผลการค้นหา',
+            'On this page(table of contents)': 'ในบทนี้',
+            'Next Page(pagination)': 'บทถัดไป',
+            'Previous Page(pagination)': 'บทก่อนหน้า',
+          } }}
+          theme={{ attribute: 'class', defaultTheme: 'system', enableSystem: true, hotKey: false }}
+        >
           <TauriDesktopRuntime />
           {children}
         </RootProvider>

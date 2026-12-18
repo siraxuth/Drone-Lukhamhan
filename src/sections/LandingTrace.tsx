@@ -1,3 +1,4 @@
+import { StarField } from './StarField';
 import { useId, type ReactNode } from 'react';
 
 const traces = {
@@ -36,6 +37,7 @@ export function LandingTrace({ children, trace, side = 'right', tone = 'blue' }:
         <div className="flight-cloud-far" />
         <div className="flight-cloud-near" />
       </div>
+      <StarField orbit={tone === 'blue' || (tone === 'violet' && side === 'right')} />
       <div className="landing-trace" aria-hidden="true">
         <svg viewBox="0 0 800 430" fill="none" focusable="false">
           <defs>

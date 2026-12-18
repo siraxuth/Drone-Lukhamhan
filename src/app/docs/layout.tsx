@@ -1,3 +1,4 @@
+import './lessons.css';
 import { Logo } from '@/components/brand/Logo';
 import { SignalCanopy } from '@/components/docs/SignalCanopy';
 import { ScrollTop } from '@/components/docs/ScrollTop';

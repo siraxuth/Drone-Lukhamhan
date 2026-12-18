@@ -1,3 +1,4 @@
+import { StarField } from './StarField';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,7 @@ export function Closing() {
   return (
     <>
       <section data-pose="closing" className="landing-closing relative py-20 text-center">
+        <StarField orbit />
         <div data-reveal-group>
           <Image data-reveal-item src="/brand/logo.webp" alt="" width={160} height={160} className="mx-auto size-20 squircle-3xl" />
           <div className="closing-flight relative" aria-hidden="true">
@@ -21,7 +23,8 @@ export function Closing() {
             </svg>
             <div data-closing-slot className="scene-poster mx-auto h-full" />
           </div>
-          <h2 data-reveal-item className="mx-auto max-w-3xl px-4 font-display text-4xl font-extrabold tracking-tight text-balance sm:text-6xl">ชมรมโดรน<br />โรงเรียนลือคำหาญวารินชำราบ</h2>
+          <h2 data-reveal-item className="star-message px-4 font-display font-extrabold">บินไปด้วยกัน<span>ให้ไกลกว่าดวงดาว</span></h2>
+          <p data-reveal-item className="mt-5 px-4 text-base text-muted-foreground sm:text-lg">ชมรมโดรน โรงเรียนลือคำหาญวารินชำราบ</p>
           <div data-reveal-item className="mt-10 flex flex-wrap justify-center gap-3">
             <Button size="lg" className="landing-primary h-12 px-7 text-base" render={<Link href="/docs" />} nativeButton={false}>เริ่มเรียน</Button>
             <Button size="lg" variant="outline" className="h-12 px-7 text-base" render={<Link href="/simulator" />} nativeButton={false}>ลองบินจำลอง</Button>

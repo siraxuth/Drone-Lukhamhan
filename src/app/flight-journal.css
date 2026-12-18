@@ -344,7 +344,7 @@
     position: absolute;
     inset-block: 0;
     width: 100vw;
-    background: url('/landing/footer-sky.webp') 66% bottom / cover;
+    background: url('/landing/stars.svg') center / 380px auto repeat, url('/landing/footer-sky.webp') 66% bottom / cover;
   }
   .launch-left::before { left: 0; }
   .launch-right::before { right: 0; }

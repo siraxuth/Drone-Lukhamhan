@@ -1,5 +1,6 @@
 'use client';
 
+import { StarField } from './StarField';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -84,6 +85,7 @@ export function Stage({ children }: { children: ReactNode }) {
         </div>
         {animated && (
           <div className="stage-layer absolute inset-0" data-on={!hero} data-from="down" aria-hidden={hero} inert={hero}>
+            <StarField />
             <div className="landing-container grid h-full grid-rows-[minmax(0,1fr)_auto] gap-2 pb-6 pt-[8.5rem] lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-6 lg:pb-8 lg:pt-24">
               {/* ภาพ: มือถืออยู่บน · จอใหญ่อยู่ขวา · โดรน 3 มิติ (วาดโดย SceneLayer ด้านหลัง) มาอยู่กึ่งกลางกล่องนี้ แล้ว SVG วาดรอบตัวมัน */}
               <div className="story-art pointer-events-none order-1 flex min-h-0 items-center justify-center lg:order-2" aria-hidden>
@@ -122,7 +124,8 @@ export function Stage({ children }: { children: ReactNode }) {
         )}
       </div>
       {!animated && (
-        <div id="how" className="landing-container scroll-mt-24 py-12">
+        <div id="how" className="landing-container relative isolate scroll-mt-24 py-12">
+          <StarField />
           <div className="grid items-center gap-5 landing-panel squircle-panel border border-line p-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)] sm:p-9">
             <div>
               <h2 className="font-display text-3xl font-extrabold sm:text-4xl">โดรนบินได้ยังไง?</h2>

@@ -26,20 +26,13 @@ export default async function Page(props: { params: Promise<{ slug?: string[] }>
     <DocsPage data-docs-track={track} toc={page.data.toc} breadcrumb={{ enabled: false }}>
       <JsonLd data={lessonSchema({ path: page.url, title: page.data.title, description: page.data.description, modified: latestRelease()?.date })} />
       <Breadcrumbs wrap={false} items={[{ label: 'บทเรียน', href: '/docs' }, ...(page.url === '/docs' ? [] : trail)]} />
-      {openingTrack ? (
-        <div data-flight-track={openingTrack} className="flight-track docs-opening grid min-w-0 items-center gap-2 squircle-3xl border border-line p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)] sm:px-6">
-          <div className="min-w-0">
-            <DocsTitle className="font-display text-3xl font-extrabold leading-tight sm:text-4xl">{page.data.title}</DocsTitle>
-            <DocsDescription className="mb-0 mt-2 text-base leading-relaxed">{page.data.description}</DocsDescription>
-          </div>
-          <div className="flight-track-art w-full max-w-36 sm:max-w-none"><FlightIllustration kind={openingTrack} /></div>
-        </div>
-      ) : (
-        <>
+      <header className="lesson-heading">
+        <div>
           <DocsTitle>{page.data.title}</DocsTitle>
           <DocsDescription>{page.data.description}</DocsDescription>
-        </>
-      )}
+        </div>
+        {openingTrack && <div className="lesson-route"><FlightIllustration kind={openingTrack} /></div>}
+      </header>
       {openingTrack === 'mission' && <StartLinks />}
       <DocsBody>
         <MDX components={getMDXComponents()} />

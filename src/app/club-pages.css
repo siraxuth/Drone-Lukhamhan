@@ -238,48 +238,7 @@ a.flight-track:hover {
   isolation: isolate;
 }
 
-.docs-canopy {
-  position: absolute;
-  z-index: -1;
-  inset-block-start: var(--fd-docs-row-2);
-  inset-inline-start: var(--fd-sidebar-col);
-  width: calc(100% - var(--fd-sidebar-col));
-  height: clamp(11rem, 27vw, 17rem);
-  pointer-events: none;
-  mask-image: linear-gradient(to bottom, black 38%, rgb(0 0 0 / 64%) 63%, transparent);
-  opacity: 0.8;
-}
-
-.club-docs:has([data-docs-track="lightshow"]) .docs-canopy {
-  --club-violet: var(--brand-red);
-}
-
-.docs-canopy-signal { color: var(--brand-blue); }
-.docs-canopy-signal[data-signal-color="red"] { color: var(--brand-red); }
-.docs-canopy-signal[data-signal-color="aqua"] { color: var(--club-aqua); }
-.docs-canopy-signal[data-signal-color="violet"] { color: var(--club-violet); }
-.docs-canopy-signal[data-signal-color="amber"] { color: var(--club-amber); }
-
-.club-docs .docs-opening {
-  border-color: color-mix(in oklab, var(--track-ink) 23%, var(--line));
-  background: linear-gradient(112deg,
-    color-mix(in oklab, var(--track-surface) 90%, transparent) 24%,
-    color-mix(in oklab, var(--track-surface) 53%, transparent) 100%);
-}
-
-@media (max-width: 767px) {
-  .docs-canopy {
-    inset-inline-start: 0;
-    width: 100%;
-    opacity: 0.7;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .docs-canopy-signal {
-    animation: club-signal-drop 1.45s cubic-bezier(0.2, 0.72, 0.3, 1) backwards;
-  }
-
   .landing-signal-glints {
     animation: club-signal-glints 1.8s ease-in-out 2 alternate;
   }
@@ -309,11 +268,6 @@ a.flight-track:hover {
   .landing-path-card:is(:hover, :focus-visible) .flight-signal-path {
     animation: club-route-flow 800ms ease-out both;
   }
-}
-
-@keyframes club-signal-drop {
-  from { opacity: 0; transform: translateY(-38px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes club-signal-glints {

@@ -1,0 +1,87 @@
+.star-field {
+  --starlight: var(--brand-blue);
+  --guide-star: var(--club-amber);
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  color: var(--starlight);
+}
+.dark .star-field,
+:is(.log-sky,.footer-horizon,.flight-intro,.landing-trace-section:has(> #field, > #lettering)) .star-field {
+  --starlight: oklch(93% .048 231);
+  --guide-star: oklch(89% .131 85);
+}
+.star-dust, .star-lights { position: absolute; inset: -4% 0; }
+.star-dust {
+  background: currentColor;
+  opacity: .38;
+  mask: url('/landing/stars.svg') center / 445px auto repeat;
+}
+.star-lights svg { position: absolute; opacity: .74; }
+.star-lights svg:nth-child(3n) { color: var(--guide-star); }
+.star-map {
+  position: absolute;
+  width: clamp(15rem, 31vw, 31rem);
+  top: 9%;
+  right: 4%;
+  opacity: .8;
+}
+.star-map g:nth-of-type(4) { color: var(--guide-star); }
+.landing-backdrop .star-field { bottom: 22%; }
+.landing-backdrop .star-map { top: 17%; right: 24%; width: 26%; }
+.landing-backdrop .star-lights { left: 32%; }
+.landing-backdrop .star-dust { mask-size: 340px auto; }
+.landing-trace-section .star-field {
+  mask-image: linear-gradient(transparent,black 10% 90%,transparent);
+}
+.landing-trace-section:nth-of-type(even) .star-lights { scale: -1 1; }
+.landing-trace-section:nth-of-type(3n) .star-dust { mask-position: 23% 41%; }
+.landing-trace-section:has(> #about) .star-map { width: 22%; right: 7%; top: 6%; }
+.landing-trace-section:has(> #club-timeline) .star-map { right: 12%; top: 2%; }
+.landing-trace-section:has(> #join) .star-map { width: 18%; top: 6%; right: 24%; }
+.landing-trace-section:has(> #about, > #club-timeline, > #join) .landing-trace { display: none; }
+#how > .star-field, .stage-layer .star-field { z-index: -1; }
+.stage-layer .star-dust { opacity: .23; }
+.stage-layer .star-lights { opacity: .55; }
+#makers .star-field { left: 35%; z-index: -1; }
+.log-sky, .star-message { position: relative; }
+.log-sky .star-field { left: 45%; bottom: 51%; }
+.log-sky .star-lights { opacity: .72; }
+.footer-horizon .star-field { z-index: -1; }
+.footer-horizon .star-dust { mask-size: 330px auto; }
+.footer-horizon .star-lights { left: 45%; }
+.landing-home .landing-closing .star-message {
+  font-size: clamp(2rem,4.9vw,4.8rem);
+  line-height: 1.17;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+.star-message span { display: block; color: var(--brand-blue); }
+.landing-closing .star-field { mask-image: linear-gradient(black 48%,transparent 98%); }
+.landing-closing .star-map { top: 17%; right: -2%; }
+.landing-closing .star-lights { opacity: .95; }
+@media (prefers-reduced-motion: no-preference) {
+  .star-field.is-in-view .star-lights svg:nth-child(3n + 1) {
+    animation: north-light 3.6s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .star-field.is-in-view .star-lights svg:nth-child(even) { animation-delay: -1.85s; }
+  .star-field.is-in-view .star-lights svg:nth-child(5n) { animation-delay: -2.6s; }
+  @keyframes north-light { 50% { opacity: .24; scale: .52; } }
+}
+@media (max-width: 760px) {
+  .star-dust { mask-size: 320px auto; opacity: .28; }
+  .star-lights svg { width: 11px; height: 11px; }
+  .landing-backdrop .star-field { bottom: 65%; }
+  .landing-backdrop .star-map { top: 40%; right: 0; width: 33%; }
+  .landing-backdrop .star-lights { left: 0; }
+  .landing-trace-section .star-field .star-map { width: 35%; top: 1%; right: 5%; }
+  .landing-closing .star-map { width: 37%; top: 9%; }
+  .landing-trace-section:has(> #join, > #lettering, > #field, > #club-timeline) .star-lights {
+    mask-image: linear-gradient(black 8%, transparent 22% 89%, black),
+      linear-gradient(to right, black, transparent 6% 94%, black);
+  }
+  .landing-closing .star-lights { bottom: 40%; }
+  .log-sky .star-field { left: 76%; bottom: 53%; }
+}
