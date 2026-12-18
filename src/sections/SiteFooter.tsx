@@ -47,13 +47,19 @@ export function SiteFooter({ landing = false }: { landing?: boolean } = {}) {
       {landing && (
         <div className="footer-horizon">
           <div className="footer-paint" aria-hidden="true" />
-          <svg className="footer-trail" viewBox="0 0 720 280" fill="none" aria-hidden="true">
-            <path data-footer-route pathLength="1" d="M5 238C187 273 536 94 461 52C371 1 192 220 396 197Q579 175 697 34" stroke="var(--flight-red)" strokeWidth="3" strokeLinecap="round" />
-            <path d="M672 33L709 19L696 57L690 38Z" fill="var(--flight-sky)" />
-            <path d="M213 64l4 15 15 4-15 4-4 15-4-15-15-4 15-4zm330 128 3 11 11 3-11 3-3 11-3-11-11-3 11-3z" fill="var(--journal-sun)" />
+          <svg className="footer-edge" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true">
+            <path fill="var(--journal-paper)" d="M0 0H1440V34Q1160 5 830 56T0 45Z" />
+          </svg>
+          <svg className="footer-trail" viewBox="0 0 440 220" fill="none" aria-hidden="true" focusable="false">
+            <path data-footer-route pathLength="1" d="M16 166L93 117L166 136L212 61L304 84L380 25"
+              stroke="currentColor" strokeWidth="1" opacity=".38" />
+            {[[16,166,3],[93,117,7],[166,136,4],[212,61,9],[304,84,4],[380,25,6]].map(([x,y,r]) => (
+              <path key={x} transform={`translate(${x} ${y}) scale(${r})`} fill="currentColor"
+                d="M0 -1Q.08 -.08 1 0Q.08 .08 0 1Q-.08 .08 -1 0Q-.08 -.08 0 -1Z" />
+            ))}
           </svg>
           <div className="landing-container relative">
-            <h2 data-reveal-item className="font-display font-extrabold">พร้อมบิน<br />รอบต่อไป<span>ไหม?</span></h2>
+            <h2 data-reveal-item className="font-display font-extrabold">พร้อมบินไปกับเรา<br /><span>หรือยัง?</span></h2>
             <div data-reveal-item className="mt-7 flex flex-wrap gap-5">
               <Link href="/simulator" className="footer-fly squircle-2xl">ลองบินจำลอง <ArrowUpRight aria-hidden /></Link>
               <a href="#flight-top" className="footer-up">กลับขึ้นด้านบน <ArrowUp aria-hidden /></a>
