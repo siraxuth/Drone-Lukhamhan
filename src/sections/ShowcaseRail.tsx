@@ -26,8 +26,21 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
     sync();
     const el = ref.current;
     const ro = new ResizeObserver(sync);
-    if (el) ro.observe(el);
-    return () => ro.disconnect();
+    if (!el) return;
+    ro.observe(el);
+    // The rail is the clipping boundary. A fully visible card stays crisp even
+    // when the whole section is only partly in the browser viewport.
+    const visibility = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const fraction = entry.intersectionRect.width / entry.boundingClientRect.width;
+        entry.target.toggleAttribute('data-clipped', entry.isIntersecting && fraction < 0.5);
+      }
+    }, { root: el, threshold: [0, .5, 1] });
+    for (const card of el.children) visibility.observe(card);
+    return () => {
+      ro.disconnect();
+      visibility.disconnect();
+    };
   }, [sync]);
 
   const by = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * (ref.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
@@ -61,7 +74,7 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
         onPointerUp={() => { drag.current.down = false; }}
         onPointerLeave={() => { drag.current.down = false; }}
         onClickCapture={(e) => { if (drag.current.moved) { e.preventDefault(); e.stopPropagation(); drag.current.moved = false; } }}
-        className="showcase-strip flex cursor-grab snap-x snap-proximity items-stretch gap-5 overflow-x-auto active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="showcase-strip flex cursor-grab snap-x snap-mandatory sm:snap-proximity items-stretch gap-5 overflow-x-auto active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </div>

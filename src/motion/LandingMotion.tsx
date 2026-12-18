@@ -67,11 +67,15 @@ export function LandingMotion() {
       landing.querySelectorAll<HTMLElement>('.landing-trace-section').forEach((chapter) => {
         const seam = chapter.querySelector('.flight-seam');
         const line = chapter.querySelector('[data-flight-line]');
+        const albumRoute = chapter.querySelector('[data-album-route]');
         const trace = chapter.querySelector('.landing-trace svg');
         const sequence = gsap.timeline({
           defaults: { ease: 'none' },
           scrollTrigger: { trigger: chapter, start: 'top bottom', end: 'bottom top', scrub: true },
         });
+        if (albumRoute) sequence.fromTo(albumRoute,
+          { strokeDasharray: 1, strokeDashoffset: 1 },
+          { strokeDashoffset: 0, duration: .32 }, .06);
         if (trace) sequence.fromTo(trace, { yPercent: 14 }, { yPercent: -12, duration: 1 }, 0);
         if (line) sequence.fromTo(line, { strokeDasharray: 1, strokeDashoffset: 1 },
           { strokeDashoffset: 0, duration: 0.55 }, 0);
