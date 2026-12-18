@@ -32,6 +32,10 @@ export function LandingTrace({ children, trace, side = 'right', tone = 'blue' }:
 
   return (
     <div className="landing-trace-section" data-trace-side={side} data-trace-tone={tone}>
+      <div className="flight-seam" aria-hidden="true">
+        <div className="flight-cloud-far" />
+        <div className="flight-cloud-near" />
+      </div>
       <div className="landing-trace" aria-hidden="true">
         <svg viewBox="0 0 800 430" fill="none" focusable="false">
           <defs>
@@ -46,7 +50,7 @@ export function LandingTrace({ children, trace, side = 'right', tone = 'blue' }:
             </linearGradient>
           </defs>
           <path d={`${primary} L810 435H800V-4L808 37Z`} fill={`url(#${wash})`} />
-          <path d={primary} stroke={`url(#${stroke})`} strokeWidth="1.3" />
+          <path data-flight-line pathLength="1" d={primary} stroke={`url(#${stroke})`} strokeWidth="1.3" />
           <path d={secondary} stroke={`url(#${stroke})`} strokeWidth="1" strokeDasharray="2 7" strokeLinecap="round" />
           {stars.map(([x, y, size]) => (
             <g key={x} transform={`translate(${x} ${y})`} opacity=".44">

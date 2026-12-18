@@ -6,7 +6,7 @@ import { Environment, Lightformer, Sparkles, useGLTF } from '@react-three/drei';
 import { gsap } from 'gsap';
 import * as THREE from 'three';
 import { sceneState } from './store';
-import { paintForTheme, useDarkTheme } from './paint';
+import { paintForTheme } from './paint';
 import { poses, type Pose } from './poses';
 import type { Quality } from './quality';
 
@@ -82,12 +82,13 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
   const view = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const segs = useSegments();
+  const closingSlot = useRef<HTMLElement | null>(null);
   const slotEl = useRef<HTMLElement | null>(null);
   const { viewport } = useThree();
-  const dark = useDarkTheme();
 
   const rig = useMemo(() => {
     const model = scene.clone(true);
+    // Keep the silver airframe visible against both the daylight and night paintings.
     paintForTheme(model, false);
     const byName: Record<string, THREE.Object3D> = {};
     model.traverse((o) => { if (o.name) byName[o.name] = o; });
@@ -151,8 +152,6 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
     return { model, byName, home, props, exploded };
   }, [scene]);
 
-  useEffect(() => { paintForTheme(rig.model, dark); }, [rig, dark]);
-
   const cur = useRef({ x: 0, y: 0, s: 1, rx: 20, ry: -30, pitch: 0, roll: 0, yaw: 0, explode: 0, arrows: 0, vel: 0, alt: 110 });
 
   useFrame((state, rawDt) => {
@@ -166,6 +165,7 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
     let target: Pose = poses.hero;
     let local = 0;
     let active = 'hero';
+    let closingWeight = 0;
     if (list.length) {
       let i = 0;
       while (i < list.length - 1 && list[i + 1].center <= y) i++;
@@ -173,6 +173,7 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       const f = a === b ? 0 : THREE.MathUtils.clamp((y - a.center) / (b.center - a.center), 0, 1);
       // ค้างท่าไว้เกือบทั้งช่วง แล้วค่อยเปลี่ยนตรงรอยต่อ (ช่วงกลาง 40% ระหว่างจุดกึ่งกลางของสองฉาก)
       const hold = smooth(THREE.MathUtils.clamp((f - 0.3) / 0.4, 0, 1));
+      if (b.name === 'closing') closingWeight = a.name === 'closing' ? 1 : hold;
       target = mix(poses[a.name] ?? poses.hero, poses[b.name] ?? poses.hero, hold);
       const inside = list.find((s) => y >= s.top && y <= s.top + s.height) ?? a;
       active = inside.name;
@@ -213,6 +214,17 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
         tx = lerp(tx, (r.left + r.width / 2 - innerWidth / 2) * wpp, w);
         ty = lerp(ty, -(r.top + r.height / 2 - innerHeight / 2) * wpp, w);
         ts = lerp(ts, (0.5 * r.width * wpp) / 1.67, w); // โมเดลกว้าง ≈ 1.24 หน่วย × scale 1.35
+      }
+    }
+    // Follow the space between the two flight paths as the closing section scrolls away.
+    if (closingWeight > 0) {
+      if (!closingSlot.current?.isConnected) closingSlot.current = document.querySelector('[data-closing-slot]');
+      const bounds = closingSlot.current?.getBoundingClientRect();
+      if (bounds?.width) {
+        const unit = viewport.width / innerWidth;
+        tx = lerp(tx, 0, closingWeight);
+        ty = lerp(ty, (innerHeight / 2 - bounds.top - bounds.height / 2) * unit, closingWeight);
+        ts = lerp(ts, bounds.width * unit / 1.67, closingWeight);
       }
     }
     const lean = THREE.MathUtils.clamp(c.vel / 2500, -1, 1) * 10;

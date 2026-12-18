@@ -2,7 +2,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Clapperboard, Palette, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
 
 const points = [
@@ -13,7 +12,7 @@ const points = [
 
 export function Lettering() {
   return (
-    <section id="lettering" className="landing-lightshow landing-container scroll-mt-24 py-16 sm:py-24" data-pose="lettering" aria-labelledby="lettering-heading">
+    <section id="lettering" className="landing-lightshow landing-container scroll-mt-24 py-16 sm:py-24" data-pose="dronelightshow" aria-labelledby="lettering-heading">
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] lg:gap-12">
         <div>
           <h2 id="lettering-heading" data-reveal-item className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-6xl">
@@ -62,19 +61,13 @@ export function Lettering() {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
+      <div className="night-notes">
         {points.map(({ icon: Icon, tone, title, body }) => (
-          <Card key={title} data-reveal-item data-lesson-feature={tone} className="lesson-feature min-w-0 squircle-3xl">
-            <CardHeader className="gap-3">
-              <div className="lesson-feature-icon grid size-11 place-items-center squircle-xl border border-line">
-                <Icon className="size-5" aria-hidden />
-              </div>
-              <CardTitle><h3 className="font-display text-xl font-bold">{title}</h3></CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CardDescription className="text-base leading-relaxed">{body}</CardDescription>
-            </CardContent>
-          </Card>
+          <article key={title} data-reveal-item data-lesson-feature={tone}>
+            <Icon aria-hidden />
+            <h3 className="font-display text-xl font-bold">{title}</h3>
+            <p>{body}</p>
+          </article>
         ))}
       </div>
     </section>

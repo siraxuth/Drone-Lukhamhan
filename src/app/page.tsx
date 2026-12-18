@@ -1,3 +1,4 @@
+import './flight-journal.css';
 import { LandingMotion } from '@/motion/LandingMotion';
 import { Header } from '@/sections/Header';
 import { SceneLayer } from '@/scene/SceneLayer';
@@ -24,7 +25,7 @@ export default function Home() {
       <Header frame />
       <HeroBackdrop />
       <SceneLayer />
-      <main className="landing-home relative z-10">
+      <main className="landing-home relative">
         <Stage><Hero /></Stage>
         <LandingTrace trace="course"><LearningPaths /></LandingTrace>
         <LandingTrace trace="sweep" tone="rose"><Lettering /></LandingTrace>

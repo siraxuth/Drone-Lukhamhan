@@ -5,13 +5,9 @@ import { Button } from '@/components/ui/button';
 
 export function HeroBackdrop() {
   return (
-    <div data-hero-backdrop aria-hidden="true" className="landing-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-svh overflow-hidden">
-      <div data-parallax="field" className="absolute inset-0">
-        <Image src="/landing/flight-field.webp" alt="" fill preload sizes="100vw" className="landing-field-image object-cover" />
-      </div>
-      <div data-parallax="clouds" className="landing-clouds absolute">
-        <Image src="/landing/flight-clouds.webp" alt="" fill loading="eager" sizes="100vw" className="object-fill" />
-      </div>
+    <div data-hero-backdrop aria-hidden="true" className="landing-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-dvh overflow-hidden">
+      <div data-parallax="field" className="landing-field-image absolute inset-0" />
+      <div data-parallax="clouds" className="landing-clouds absolute" />
       <svg data-parallax="signals" className="landing-signal-detail absolute inset-0 size-full" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none" focusable="false">
         <g stroke="currentColor">
           <circle cx="1108" cy="414" r="211" strokeDasharray="1 15" strokeLinecap="round" />
@@ -37,19 +33,27 @@ export function HeroBackdrop() {
         <circle cx="1011" cy="255" r="15" stroke="currentColor" strokeWidth="2" />
         <circle cx="1011" cy="255" r="4" fill="var(--brand-red)" />
       </svg>
-      <div className="landing-backdrop-shade absolute inset-0" />
+      <div data-parallax="pilots" className="landing-pilots absolute">
+        <Image src="/landing/pilots.webp" alt="" fill loading="eager" sizes="(max-width: 899px) 58vw, 35vw" />
+      </div>
+
+      <svg className="landing-paper-edge absolute inset-x-0 bottom-0 w-full" viewBox="0 0 1440 55" preserveAspectRatio="none">
+        <path fill="currentColor" d="M0 14l43 6 18-3 77 11 32-4 24 3 64-8 39 5 21-2 57 12 72-4 15 3 83-12 16 4 75-8 36 6 58-3 47 8 87-12 39 4 21-5 68 9 39-3 34 6 96-12 39 3 25-5 76 11 33-4 66 9 45-5 55 3V56H0Z" />
+      </svg>
     </div>
   );
 }
 
 export function Hero() {
   return (
-    <section aria-labelledby="landing-title" className="landing-hero landing-container relative grid min-h-svh items-center pb-10">
+    <section aria-labelledby="landing-title" className="landing-hero landing-container relative grid min-h-dvh items-center pb-10">
       <div className="landing-hero-copy relative z-10 max-w-[34rem]">
         <p data-hero-intro="school" className="mb-3 text-sm font-bold text-brand-blue sm:text-base">โรงเรียนลือคำหาญวารินชำราบ</p>
         <h1 id="landing-title" className="font-display text-[clamp(2.6rem,6.8vw,6.2rem)] font-extrabold leading-[1.12] tracking-[-0.025em]">
           <span data-hero-intro="title" className="block">ชมรมโดรน</span>
-          <span data-hero-intro="name" className="block text-brand-blue">ลือคำหาญฯ</span>
+          <span data-hero-intro="name" className="relative block w-fit text-brand-blue">ลือคำหาญฯ<svg aria-hidden="true" viewBox="0 0 400 18" className="absolute inset-x-0 top-full w-full">
+              <path fill="var(--journal-sun)" d="M1 14Q162 -9 396 9L367 12Q193 5 4 18Z" />
+            </svg></span>
         </h1>
         <p data-hero-intro="description" className="mt-4 max-w-md text-base leading-relaxed text-foreground sm:mt-5 sm:text-xl">
           เรียนรู้ว่าโดรนบินยังไง ลองเขียนโค้ดสั่งบินในสนามจำลอง หรือจัดไฟเป็นรูปบนท้องฟ้า

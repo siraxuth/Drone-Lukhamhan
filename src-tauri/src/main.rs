@@ -113,7 +113,7 @@ struct PortInfo {
     friendly_name: Option<String>,
 }
 
-fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn std::error::Error>> {
+fn server_origin(app: &tauri::AppHandle) -> Result<(String, Option<Child>), Box<dyn std::error::Error>> {
     if cfg!(debug_assertions) {
         let origin = std::env::var("DRONE_STUDIO_RUST_DEV_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:3100".to_string());
@@ -154,6 +154,7 @@ fn server_origin(app: &tauri::App) -> Result<(String, Option<Child>), Box<dyn st
     let mut command = startup::server_command(&node, &resources.join("webapp"));
     command
         .env("NODE_ENV", "production")
+        .env("NODE_COMPILE_CACHE", app.path().app_cache_dir()?.join("node-compile"))
         .env("HOSTNAME", "127.0.0.1")
         .env("PORT", port.to_string())
         .env("BETTER_AUTH_URL", &origin)
@@ -884,118 +885,166 @@ async fn fc_low_alt(
 }
 
 fn main() {
+    #[cfg(all(target_os = "linux", not(debug_assertions)))]
+    let activation = startup::activation_listener();
     tauri::Builder::default()
-        .setup(|app| {
-            let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-                let (origin, server) = server_origin(app).map_err(|error| error.to_string())?;
-                let app_data = app.path().app_data_dir()?;
-                std::fs::create_dir_all(&app_data)?;
-                let web_storage = std::fs::read(app_data.join("studio-storage.json"))
-                    .ok()
-                    .and_then(|bytes| {
-                        serde_json::from_slice::<HashMap<String, String>>(&bytes).ok()
-                    })
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|(key, value)| {
-                        key.starts_with("drone-studio:")
-                            && key.len() <= 180
-                            && value.len() <= 2_000_000
-                    })
-                    .collect();
-                let resources = app.path().resource_dir()?;
-                app.manage(DesktopState {
-                    origin: origin.clone(),
-                    server: Mutex::new(server),
-                    ports: Mutex::new(HashMap::new()),
-                    projects: ProjectState::new(app_data),
-                    web_storage: Mutex::new(web_storage),
-                    fc: fc::FcManager::new(
-                        resources.join("drone-studio-resources").join("fc"),
-                        app.path().app_data_dir()?.join("fc-backups"),
-                    ),
+        .register_uri_scheme_protocol("studio-loading", |_, _| {
+            tauri::http::Response::builder()
+                .header("Content-Type", "text/html; charset=utf-8")
+                .body(include_bytes!("../webview/index.html").to_vec())
+                .unwrap()
+        })
+        .setup(move |app| {
+            #[cfg(all(target_os = "linux", not(debug_assertions)))]
+            if let Some(listener) = activation {
+                let handle = app.handle().clone();
+                thread::spawn(move || {
+                    for connection in listener.incoming() {
+                        if connection.is_err() { break; }
+                        if let Some(window) = handle.get_webview_window("loading")
+                            .or_else(|| handle.get_webview_window("main"))
+                        {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
                 });
-                let icon = Image::from_bytes(include_bytes!("../../src/app/icon.png"))?;
-                let tray_menu =
-                    create_tray_menu(app.handle(), &app.state::<DesktopState>())?;
-                TrayIconBuilder::with_id("main-tray")
-                    .icon(icon)
-                    .tooltip("Lukhamhan Drone Studio")
-                    .menu(&tray_menu)
-                    .on_menu_event(|app, event| match event.id().as_ref() {
-                        "studio" | "tray-studio" => navigate(app, "/studio"),
-                        "simulator" | "tray-simulator" => navigate(app, "/simulator"),
-                        "docs" | "tray-docs" => navigate(app, "/docs"),
-                        "parts" | "tray-parts" => navigate(app, "/parts?mode=custom"),
-                        "show" => {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.show();
-                                let _ = window.set_focus();
+            }
+            let splash = WebviewWindowBuilder::new(
+                app, "loading", WebviewUrl::External("studio-loading://localhost/".parse()?),
+            )
+            .title("Lukhamhan Drone Studio")
+            .inner_size(420.0, 180.0)
+            .center()
+            .resizable(false)
+            .closable(false)
+            .build()?;
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                let app = &handle;
+                let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+                    let (origin, server) = server_origin(app).map_err(|error| error.to_string())?;
+                    let app_data = app.path().app_data_dir()?;
+                    std::fs::create_dir_all(&app_data)?;
+                    let web_storage = std::fs::read(app_data.join("studio-storage.json"))
+                        .ok()
+                        .and_then(|bytes| {
+                            serde_json::from_slice::<HashMap<String, String>>(&bytes).ok()
+                        })
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|(key, value)| {
+                            key.starts_with("drone-studio:")
+                                && key.len() <= 180
+                                && value.len() <= 2_000_000
+                        })
+                        .collect();
+                    let resources = app.path().resource_dir()?;
+                    app.manage(DesktopState {
+                        origin: origin.clone(),
+                        server: Mutex::new(server),
+                        ports: Mutex::new(HashMap::new()),
+                        projects: ProjectState::new(app_data),
+                        web_storage: Mutex::new(web_storage),
+                        fc: fc::FcManager::new(
+                            resources.join("drone-studio-resources").join("fc"),
+                            app.path().app_data_dir()?.join("fc-backups"),
+                        ),
+                    });
+                    let icon = Image::from_bytes(include_bytes!("../../src/app/icon.png"))?;
+                    let tray_menu =
+                        create_tray_menu(app, &app.state::<DesktopState>())?;
+                    TrayIconBuilder::with_id("main-tray")
+                        .icon(icon)
+                        .tooltip("Lukhamhan Drone Studio")
+                        .menu(&tray_menu)
+                        .on_menu_event(|app, event| match event.id().as_ref() {
+                            "studio" | "tray-studio" => navigate(app, "/studio"),
+                            "simulator" | "tray-simulator" => navigate(app, "/simulator"),
+                            "docs" | "tray-docs" => navigate(app, "/docs"),
+                            "parts" | "tray-parts" => navigate(app, "/parts?mode=custom"),
+                            "show" => {
+                                if let Some(window) = app.get_webview_window("main") {
+                                    let _ = window.show();
+                                    let _ = window.set_focus();
+                                }
                             }
-                        }
-                        "check-updates" => {
-                            let _ = app.emit("studio:menu:check-updates", ());
-                        }
-                        id if id.starts_with("recent-") => {
-                            if let Ok(index) = id.trim_start_matches("recent-").parse::<usize>() {
-                                if let Some(state) = app.try_state::<DesktopState>() {
-                                    if let Ok(paths) = state.projects.recent_paths() {
-                                        if let Some(path) = paths.get(index) {
-                                            let _ = app.emit(
-                                                "studio:project:open-recent",
-                                                path.to_string_lossy().to_string(),
-                                            );
+                            "check-updates" => {
+                                let _ = app.emit("studio:menu:check-updates", ());
+                            }
+                            id if id.starts_with("recent-") => {
+                                if let Ok(index) = id.trim_start_matches("recent-").parse::<usize>() {
+                                    if let Some(state) = app.try_state::<DesktopState>() {
+                                        if let Ok(paths) = state.projects.recent_paths() {
+                                            if let Some(path) = paths.get(index) {
+                                                let _ = app.emit(
+                                                    "studio:project:open-recent",
+                                                    path.to_string_lossy().to_string(),
+                                                );
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        "quit" => app.exit(0),
-                        _ => {}
-                    })
-                    .build(app)?;
+                            "quit" => app.exit(0),
+                            _ => {}
+                        })
+                        .build(app)?;
 
-                let window = WebviewWindowBuilder::new(
-                    app,
-                    "main",
-                    WebviewUrl::External(format!("{origin}/studio").parse()?),
-                )
-                .title("Lukhamhan Drone Studio")
-                .inner_size(1500.0, 960.0)
-                .min_inner_size(900.0, 650.0)
-                .on_navigation({
-                    let expected_origin = origin.clone();
-                    move |url| url.origin().ascii_serialization() == expected_origin
-                })
-                .build()?;
-                let close_window = window.clone();
-                window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = close_window.emit("studio:window-active", false);
-                        let _ = close_window.hide();
-                    }
-                    if let WindowEvent::Focused(focused) = event {
-                        let _ = close_window.emit("studio:window-active", *focused);
-                    }
-                });
-                std::fs::write(app.path().app_data_dir()?.join("startup.json"), serde_json::to_vec(&serde_json::json!({"status":"ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}))?)?;
-                Ok(())
-            })();
-            if let Err(error) = result {
-                let message = format!("เปิด Drone Studio ไม่สำเร็จ\n\n{error}");
-                if let Ok(directory) = app.path().app_data_dir() {
-                    let _ = std::fs::create_dir_all(&directory);
-                    let _ = std::fs::write(directory.join("startup-error.log"), &message);
-                    let _ = std::fs::write(directory.join("startup.json"), serde_json::json!({"status":"error","message":message,"version":env!("CARGO_PKG_VERSION")}).to_string());
-                }
-                let handle = app.handle().clone();
-                app.dialog()
-                    .message(message)
+                    let window = WebviewWindowBuilder::new(
+                        app,
+                        "main",
+                        WebviewUrl::External(format!("{origin}/studio").parse()?),
+                    )
                     .title("Lukhamhan Drone Studio")
-                    .kind(MessageDialogKind::Error)
-                    .show(move |_| handle.exit(1));
-            }
+                    .visible(false)
+                    .on_page_load(|window, payload| {
+                        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                            if let Some(splash) = window.get_webview_window("loading") {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                                let _ = splash.destroy();
+                            }
+                        }
+                    })
+                    .inner_size(1500.0, 960.0)
+                    .min_inner_size(900.0, 650.0)
+                    .on_navigation({
+                        let expected_origin = origin.clone();
+                        move |url| url.origin().ascii_serialization() == expected_origin
+                    })
+                    .build()?;
+                    let close_window = window.clone();
+                    window.on_window_event(move |event| {
+                        if let WindowEvent::CloseRequested { api, .. } = event {
+                            api.prevent_close();
+                            let _ = close_window.emit("studio:window-active", false);
+                            let _ = close_window.hide();
+                        }
+                        if let WindowEvent::Focused(focused) = event {
+                            let _ = close_window.emit("studio:window-active", *focused);
+                        }
+                    });
+                    std::fs::write(app.path().app_data_dir()?.join("startup.json"), serde_json::to_vec(&serde_json::json!({"status":"ready","origin":origin,"version":env!("CARGO_PKG_VERSION")}))?)?;
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    let message = format!("เปิด Drone Studio ไม่สำเร็จ\n\n{error}");
+                    if let Ok(directory) = app.path().app_data_dir() {
+                        let _ = std::fs::create_dir_all(&directory);
+                        let _ = std::fs::write(directory.join("startup-error.log"), &message);
+                        let _ = std::fs::write(directory.join("startup.json"), serde_json::json!({"status":"error","message":message,"version":env!("CARGO_PKG_VERSION")}).to_string());
+                    }
+                    let handle = app.clone();
+                    let _ = splash.destroy();
+                    app.dialog()
+                        .message(message)
+                        .title("Lukhamhan Drone Studio")
+                        .kind(MessageDialogKind::Error)
+                        .show(move |_| handle.exit(1));
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

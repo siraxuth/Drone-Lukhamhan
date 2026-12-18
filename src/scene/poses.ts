@@ -30,7 +30,7 @@ const P = (label: string, p: Partial<Pose>): Pose => ({
 });
 
 export const poses: Record<string, Pose> = {
-  hero: P('พร้อมบิน', { x: 0.55, y: 0.02, s: 1.25, rx: 30, ry: -30, my: 0.3 }),
+  hero: P('พร้อมบิน', { x: 0.51, y: 0.34, s: 1.03, rx: 30, ry: -30, my: 0.28, ms: 0.23 }),
   learn: P('เลือกบทเรียน', { x: -0.6, y: 0.12, s: 0.8, rx: 34, ry: 35, spin: 0.5 }),
 
   // ฉากเรื่องเล่า: มุมกล้องเลือกให้เห็นท่านั้นชัดที่สุด
@@ -45,10 +45,10 @@ export const poses: Record<string, Pose> = {
   protocol: P('รับคำสั่ง', { x: 0.62, y: 0.35, s: 0.55, rx: 26, ry: -40, spin: 0.8 }),
   code: P('ทำตามโค้ด', { x: 0, y: 0.1, s: 0.7, rx: 30, ry: 25, spin: 0.6 }),
   specs: P('แยกชิ้นส่วนให้ดู', { x: 0.55, y: 0.18, s: 0.9, rx: 40, ry: 25, explode: 1, spin: 0, move: 'none', alt: 0 }),
-  field: P('บินเหนือสนาม', { x: -0.55, y: 0.05, s: 0.95, rx: 78, ry: 20, spin: 0.9, alt: 150 }),
+  field: P('บินเหนือสนาม', { x: -0.14, y: 0.49, s: 0.51, rx: 78, ry: 20, spin: 0.9, alt: 150 }),
   dronelightshow: P('โดรนแปรอักษร', { x: 0.62, y: 0.05, s: 0.78, rx: 32, ry: -28, spin: 0.8, my: 0.18, ms: 0.2, alt: 120 }),
   showcase: P('โชว์ผลงาน', { x: 0.62, y: -0.25, s: 0.6, rx: 18, ry: -50, spin: 0.9, alt: 120 }),
-  simulator: P('ซ้อมในจอก่อน', { x: -0.55, y: 0.1, s: 0.8, rx: 64, ry: 30, spin: 0.8, alt: 130 }),
+  simulator: P('ซ้อมในจอก่อน', { x: 0.42, y: 0.4, s: 0.45, rx: 64, ry: 30, spin: 0.8, alt: 130 }),
   faq: P('รอคำถาม', { x: 0.65, y: 0.3, s: 0.5, rx: 24, ry: -20, spin: 0.4, alt: 80 }),
   closing: P('ไปต่อกัน', { x: 0, y: 0.05, s: 1.45, rx: 14, ry: 0, spin: 1, alt: 160 }),
 };

@@ -11,7 +11,7 @@ export function Makers() {
         </div>
         <div className="relative text-right text-foreground sm:text-left">
           <p className="font-display text-[clamp(1.8rem,4.3vw,3.75rem)] font-extrabold leading-tight tracking-tight">
-            ก้าวข้ามขีดจำกัด<br />ทะยานเหนือทุกสิ่ง
+            เบื้องหลังเว็บ<br />ชมรมโดรน
           </p>
           <div className="mt-4 flex items-center justify-end gap-3 sm:justify-start">
             <span className="font-bold">คนทำเว็บนี้</span>

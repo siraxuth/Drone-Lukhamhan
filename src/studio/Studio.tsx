@@ -38,6 +38,7 @@ import { downloadStudioBundle } from './download';
 import { inspectProgram, maxSourceLength, missionName, parseProgram, previousStarter, printProgram, printStep, readConfig, starter, type Mission, type Step } from './program';
 import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
 import { servoPortNumber } from './servo-ports';
+import { previewProgram } from './preview-program';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
 import { checkFlightOrder } from './flight-check';
 import { compileStudioJob, StudioCompileError } from './compile';
@@ -474,15 +475,38 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }, [config]);
   const orderError = useMemo(() => checkFlightOrder(parsed.missions).join(' · '), [parsed.missions]);
   const mission = parsed.missions.find(item => item.steps.length > 0) ?? parsed.missions[0] ?? emptyMission;
-  const previewMissions = useMemo(() => parsed.missions.reduce<Mission[]>((selected, candidate) => {
-    const existing = selected.findIndex(item => item.key === candidate.key);
-    if (existing < 0) selected.push(candidate);
-    else if (!selected[existing].steps.length && candidate.steps.length) selected[existing] = candidate;
-    return selected;
-  }, []).filter(item => item.steps.length > 0), [parsed.missions]);
+  const [avr, setAvr] = useState<{source: string; height: number; missions?: Mission[]; error?: string}>();
+  const needsPreview = desktopMode && simShown && mode !== 'blocks' && !!parsed.error && source === parseSource && !!source.trim();
+  const compiled = needsPreview && avr?.source === source && avr.height === model.takeoffHeight ? avr : undefined;
+  useEffect(() => {
+    if (!needsPreview || busy) return;
+    const controller = new AbortController();
+    const snapshot = { source, height: model.takeoffHeight };
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/studio/firmware', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-studio-preview': 'avr' },
+          body: JSON.stringify({previewAvr:true, sourceKind:'cpp', source, config, takeoffHeight:snapshot.height}),
+          signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok || !result.missions) throw new Error(result.error || 'Simulation failed');
+        if (!controller.signal.aborted) setAvr({...snapshot, missions:result.missions, error:result.warnings?.join('\n')});
+      } catch (error) {
+        if (!controller.signal.aborted) setAvr({...snapshot, error:(error as Error).message});
+      }
+    }, 750);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [needsPreview, busy, source, config, model.takeoffHeight]);
+  const previewMissions = useMemo(() => {
+    if (!simShown) return [];
+    if (compiled) return compiled.missions ?? [];
+    const missions = parsed.error ? (desktopMode ? [] : previewProgram(parseSource)) : parsed.missions;
+    return missions.filter(item => item.steps.length > 0);
+  }, [compiled, desktopMode, parsed, parseSource, simShown]);
   // Flight-order feedback is advisory: keep generating KEY bindings and the
   // simulator preview so a warning about setHeight timing cannot hide controls.
-  const previewCode = useMemo(() => !simShown || parsed.error || !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [simShown, previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM, parsed.error]);
+  const previewCode = useMemo(() => !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM]);
   const sourceKind = mode === 'blocks' ? 'blocks' : 'cpp';
   const job = useMemo(() => JSON.stringify({ firmwareRevision: 'studio-cpp-servo-poll-v2', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) }), [source, config, firmwareSource]);
   const latestJob = useRef(job);
@@ -1111,7 +1135,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     return stop;
   }, [ready, busy, liveServoSession]);
 
-  const terminalText = terminalLogs.join('\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const terminalText = [...terminalLogs, compiled?.error, sourceKind === 'cpp' && simShown && orderError,
+    unsupportedPreview.length ? t('ยังจำลองไม่ได้', 'Unsupported in simulation') + ' ' + unsupportedPreview.join(', ') : ''].filter(Boolean).join('\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
   const resizeTerminal = (height: number) => setTerminalHeight(Math.min(300, Math.max(42, Math.round(height))));
   const canCompile = ready && !sourceLoading && !busy && !configError && !!source.trim();
   const canUpload = ready && !sourceLoading && usbSupported && !!selectedPort && !invalid && !programEmpty && !busy && !liveServoSession;
@@ -1409,13 +1434,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         {simShown && <aside id="studio-simulator-pane" data-studio-simulator className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
           <section aria-label={t("จำลองก่อนบิน", "Flight preview")} className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">{t("สนามจำลอง · Simulator", "Simulator")}</h2><p className="text-xs text-muted-foreground">{remoteSim ? t("บังคับด้วยรีโมต USB · โหมดโค้ดกดปุ่ม K บนรีโมตเพื่อรันภารกิจ", "Use a USB remote. Press a K key in coding mode to run its mission.") : t("กดปุ่ม KEY ด้านล่างเพื่อเลือกและรันภารกิจจากโค้ดหรือบล็อก พร้อม Config ล่าสุด", "Choose a key below to run its mission from code or blocks.")}</p></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>{t("รีโมต USB", "USB remote")}</Button></div>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">{t("สนามจำลอง · Simulator", "Simulator")}</h2></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>{t("รีโมต USB", "USB remote")}</Button></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={simulatorConfig} scene={simScene}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />
-              {source.trim() && parsed.error && <p className="mt-1 px-2 py-1 text-xs text-muted-foreground">{t("สนามจำลองยังรันโค้ด C++ ชุดนี้ไม่ได้", "The simulator cannot run this C++ sketch.")}</p>}
-              {orderError && sourceKind === 'cpp' && <p className="mt-1 px-2 py-1 text-xs text-muted-foreground">{orderError}</p>}
-              {unsupportedPreview.length > 0 && <p className="mt-1 truncate bg-emphasis px-2 py-1 text-xs text-emphasis-foreground" title={unsupportedPreview.join(', ')}>{t("ไม่มีการเคลื่อนไหวจำลองแทน:", "No simulated movement for:")}{unsupportedPreview.join(', ')}</p>}
             </div>
           </section>
 

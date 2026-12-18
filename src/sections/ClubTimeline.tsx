@@ -37,7 +37,7 @@ export function ClubTimeline() {
       aria-labelledby="club-timeline-title"
       className="landing-container scroll-mt-24 py-14 sm:py-20"
     >
-      <div className="grid grid-cols-1 gap-y-6 squircle-panel border border-line landing-panel p-4 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-8 xl:gap-x-12 xl:p-10">
+      <div className="journal-history grid grid-cols-1 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-8 xl:gap-x-12 xl:p-10">
         <h2
           id="club-timeline-title"
           data-reveal-item

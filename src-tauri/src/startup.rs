@@ -49,10 +49,10 @@ pub fn wait_for_server(
             }
         }
         if let Ok(mut stream) = TcpStream::connect(address) {
-            let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(3).min(deadline.saturating_duration_since(Instant::now())).max(Duration::from_millis(1))));
             let _ = stream.set_write_timeout(Some(Duration::from_millis(300)));
             let request =
-                format!("GET /login HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+                format!("HEAD /studio HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
             if stream.write_all(request.as_bytes()).is_ok() {
                 let mut response = [0; 128];
                 if let Ok(length) = stream.read(&mut response) {
@@ -68,9 +68,9 @@ pub fn wait_for_server(
                 }
             }
         }
-        thread::sleep(Duration::from_millis(80));
+        thread::sleep(Duration::from_millis(25));
     }
-    Err("Timed out waiting for the local Drone Studio login page".to_owned())
+    Err("Timed out waiting for the local Drone Studio page".to_owned())
 }
 
 #[cfg(test)]
@@ -121,7 +121,8 @@ mod tests {
             for status in ["503 Service Unavailable", "200 OK"] {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut request = [0; 512];
-                let _ = stream.read(&mut request);
+                let size = stream.read(&mut request).unwrap();
+                assert!(request[..size].starts_with(b"HEAD /studio HTTP"));
                 stream
                     .write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\n\r\n").as_bytes())
                     .unwrap();
@@ -146,4 +147,20 @@ mod tests {
         assert!(before.elapsed() < Duration::from_secs(3));
         let _ = child.wait();
     }
+}
+
+/// Reuse the tray process without initializing GTK or another local server.
+/// The private XDG runtime directory is per login and cleaned up on logout.
+#[cfg(all(target_os = "linux", not(debug_assertions)))]
+pub fn activation_listener() -> Option<std::os::unix::net::UnixListener> {
+    use std::os::unix::net::{UnixListener, UnixStream};
+    let dir = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    let socket = dir.join("org.lukhamhan.drone-studio.rust.sock");
+    let lock = std::fs::File::create(dir.join("org.lukhamhan.drone-studio.rust.lock")).ok()?;
+    lock.lock().ok()?;
+    if UnixStream::connect(&socket).is_ok() {
+        std::process::exit(0);
+    }
+    let _ = std::fs::remove_file(&socket);
+    UnixListener::bind(socket).ok()
 }

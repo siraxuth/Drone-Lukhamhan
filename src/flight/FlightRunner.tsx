@@ -211,7 +211,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [activeKey, setActiveKey] = useState<number | null>(null);
   const activeKeyRef = useRef<number | null>(null);
   const pendingKeyTap = useRef<{ key: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  useEffect(() => () => { if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer); }, []);
+  useEffect(() => () => { if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer); pendingKeyTap.current = null; }, [code]);
   const commandFocusRef = useRef<{ key: number; line: number } | null>(null);
 
   const poseRef = useRef<LivePose>({ ...IDLE });
@@ -907,13 +907,21 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (pending) {
       clearTimeout(pending.timer);
       pendingKeyTap.current = null;
-      void play(pending.key, undefined, false, false, 'single');
+      const previous = keyBindings.find(item => item.key === pending.key);
+      if (!studioMode || previous?.functionName !== previous?.doubleFunctionName) {
+        void play(pending.key, undefined, false, false, 'single');
+        return;
+      }
     }
     setActiveKey(key);
     setRescueStatus(`KEY ${key} · กดอีกครั้งภายใน 450 ms เพื่อรันฟังก์ชันกดสองครั้ง`);
     const timer = setTimeout(() => {
       if (pendingKeyTap.current?.key !== key) return;
       pendingKeyTap.current = null;
+      if (studioMode && binding.functionName === binding.doubleFunctionName) {
+        setRescueStatus(`KEY ${key} · กดสองครั้งเพื่อเริ่มภารกิจ`);
+        return;
+      }
       void play(key, undefined, false, false, 'single');
     }, 450);
     pendingKeyTap.current = { key, timer };
@@ -1082,7 +1090,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         return;
       }
       setRescueStatus('');
-      play(key);
+      if (studioMode) pressKey(key);
+      else void play(key);
       return;
     }
     if (key === 8 && e01Manual === null && radioMode && radioRun.current && flightInProgress && run.current.t >= RADIO_READY_MS && !radioEnding.current) {
@@ -1262,7 +1271,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     : timeCarry >= TIME_LIMIT_MS ? t("หมดเวลา 2 นาที 30 วินาที · เริ่มเที่ยวบินใหม่", "Time limit reached. Start a new flight.")
     : codeErrors.length ? codeErrors[0].text
     : keyBindings.length ? t("กดปุ่มที่ขึ้นว่า “พร้อมกด” เพื่อเริ่มบิน", "Select a key marked Ready to start its mission.")
-    : t("ยังไม่มีปุ่มพร้อมใช้ ผูกฟังก์ชันใน setup() เช่น onKey1(runMission);", "Bind a key in setup(), for example onKey1(runMission).");
+    : t("ยังไม่มีปุ่มพร้อมใช้ ผูกฟังก์ชันใน setup() หรือ loop() เช่น onKey1(runMission);", "Bind a key in setup() or loop(), for example onKey1(runMission).");
   const readyKey = (done && activeKey) || keyBindings.map((entry) => entry.key).sort((a, b) => a - b)[0];
   const live = started || manualActive;
   const events = log.filter((e) => e.kind !== 'info' || e.line);
@@ -1313,6 +1322,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
           <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField && !studioMode ? walkPoseRef : undefined} walkInputRef={fullHeightField && !studioMode ? walkInputRef : undefined} walkControlsEnabled={!studioMode && (!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField && !studioMode ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={studioMode ? null : dropPreview} carryingDrone={!studioMode && (!dedicatedRemote || view === 'walk') && fullHeightField && !launch && !placing && !started} rescuePose={rescued ? rescuePose : null} />
+        ) : studioMode ? (
+          <div role="status" className="grid size-full place-items-center text-sm text-muted-foreground">
+            {mode === 'pending' ? t('กำลังเตรียมสนาม 3D', 'Loading 3D field') : t('เครื่องนี้เปิดสนาม 3D ไม่ได้', '3D rendering unavailable')}
+          </div>
         ) : (
           <FieldPlan2D event={event} drone={pose2d} interactive={false} className="size-full p-2" scene={spec2d} measurements={measurements} />
         )}
@@ -1587,6 +1600,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
               : flightInProgress ? t("งานเดิมยังรัน", "Mission running")
               : remoteManual ? t("โหมด manual", "Manual mode")
               : codeErrors.length ? t("แก้โค้ดก่อน", "Fix sketch first")
+              : studioMode && binding.doubleFunctionName ? (binding.doubleFunctionName === binding.functionName
+                ? t("กดสองครั้ง", "Double tap") : t("กดครั้งเดียว / สองครั้ง", "Single / double tap"))
               : t("พร้อมกด", "Ready");
             return (
               <Button key={key} type="button" variant={disabled || flightInProgress || remoteManual ? 'outline' : 'default'}
@@ -1654,7 +1669,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             </div>
           )}
           <Button variant="outline" className="h-10 px-3 text-base" onClick={toggleMute} aria-label={muted ? t("เปิดเสียง", "Unmute") : t("ปิดเสียง", "Mute")}>{muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />} <span className="max-sm:hidden">{muted ? t("เปิดเสียง", "Unmute") : t("ปิดเสียง", "Mute")}</span></Button>
-          {<Button variant="outline" className="h-10 px-3 text-base" onClick={() => setMode(mode === '3d' ? '2d' : '3d')} disabled={mode === 'pending' || !supports3d}>{mode === 'pending' ? t("กำลังเตรียมสนาม", "Loading field") : !supports3d ? t("สนาม 2D · เครื่องนี้ใช้ 3D ไม่ได้", "2D field · 3D unavailable") : mode === '3d' ? t("สลับเป็น 2D", "Switch to 2D") : t("สลับเป็น 3D", "Switch to 3D")}</Button>}
+          {!studioMode && <Button variant="outline" className="h-10 px-3 text-base" onClick={() => setMode(mode === '3d' ? '2d' : '3d')} disabled={mode === 'pending' || !supports3d}>{mode === 'pending' ? t("กำลังเตรียมสนาม", "Loading field") : !supports3d ? t("สนาม 2D · เครื่องนี้ใช้ 3D ไม่ได้", "2D field · 3D unavailable") : mode === '3d' ? t("สลับเป็น 2D", "Switch to 2D") : t("สลับเป็น 3D", "Switch to 3D")}</Button>}
         </div>
       </div>
 

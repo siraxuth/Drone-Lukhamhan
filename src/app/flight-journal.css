@@ -1,0 +1,290 @@
+/* Printed inks stay consistent on the illustrated spreads in both themes. */
+.landing-home {
+  --blend: clamp(4rem, 9vw, 9rem);
+  --album-paper: oklch(96% .052 86);
+  --ink: oklch(25% .105 265);
+  --cobalt: oklch(45% .223 264);
+  --cream: oklch(98% .026 90);
+  --melon: oklch(77% .16 36);
+  --mint: oklch(89% .122 166);
+  --headline: clamp(2.6rem, 6vw, 5.6rem);
+}
+.landing-home :is(#about,#lettering,#showcase,#field,#join) h2 {
+  font-size: var(--headline);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.landing-home .landing-hero h1 { color: var(--ink); }
+.landing-home .landing-hero h1 span:last-child { color: var(--cobalt); }
+.dark .landing-home .landing-hero h1 { color: var(--foreground); }
+.dark .landing-home .landing-hero h1 span:last-child { color: var(--brand-blue); }
+/* Paint scenery below SceneLayer and keep all reading surfaces above it. */
+.landing-home .landing-trace-section { isolation: auto; }
+.landing-home .landing-trace { z-index: 0; }
+.landing-home > section:first-child,
+.landing-home .landing-trace-section > section,
+.landing-home .landing-closing > [data-reveal-group],
+.landing-home :is(#makers,footer) { position: relative; z-index: 2; }
+.landing-home .landing-trace-section:has(> :is(#field,#lettering,#showcase))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The fixed canvas is at z-index 1. Only the diagram sits below it. */
+.landing-home > section[data-scroll-story]:has(.stage-layer[data-from="down"][data-on="true"]) {
+  z-index: 0;
+}
+.landing-home [data-drone-slot] .scene-poster { z-index: 1; }
+
+/* A marked-up page for the seven flight diagrams. */
+.landing-home .stage-layer[data-from="down"] h2 {
+  display: inline-block;
+  align-self: flex-start;
+  padding: .35em .8em;
+  background: var(--journal-sun);
+  color: var(--ink);
+  rotate: -2deg;
+  font-weight: 800;
+}
+.landing-home .story-panel h3 { text-wrap: balance; }
+.landing-home .story-panel p:last-child { border-color: var(--club-aqua); }
+.landing-home [data-drone-slot] {
+  background: transparent;
+  border-radius: 45% 55% 60% 40%;
+  outline: 2px dashed color-mix(in oklab, var(--brand-blue) 22%, transparent);
+  outline-offset: 8px;
+}
+.landing-home #about { text-align: center; padding-block: 6rem 9rem; }
+#landing-paths span { color: var(--brand-blue); }
+.journal-choices {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 2rem;
+  margin-top: 3rem;
+}
+.journal-choices a { min-width: 0; }
+.journal-choices a:nth-child(even) { translate: 0 2rem; }
+.journal-sticker {
+  display: block;
+  width: min(82%, 14rem);
+  aspect-ratio: 1;
+  margin: auto auto 1.4rem;
+  background: url('/landing/stickers.webp') no-repeat 0 0 / 200% 200%;
+  rotate: -5deg;
+}
+[data-flight-track="lightshow"] .journal-sticker { background-position: 100% 0; rotate: 5deg; }
+[data-flight-track="simulator"] .journal-sticker { background-position: 0 100%; }
+[data-flight-track="showcase"] .journal-sticker { background-position: 100% 100%; rotate: 6deg; }
+.journal-choices h3 { font-size: clamp(1.15rem,2vw,1.8rem); }
+.journal-choices p { max-width: 16rem; margin: .45rem auto; line-height: 1.75; color: var(--muted-foreground); }
+.journal-choices a:is(:hover,:focus-visible) h3 { color: var(--brand-blue); }
+
+/* A full-width night scene, with the real Blender preview and lesson links. */
+.landing-trace-section:has(> #lettering)::before {
+  background: var(--ink) url('/landing/night.webp') center bottom / cover;
+  color: var(--cream);
+  mask-image: linear-gradient(to bottom, transparent, black var(--blend), black calc(100% - var(--blend)), transparent);
+}
+.landing-home #lettering { color: var(--cream); background: none; padding-block: 9rem 12rem; }
+#lettering h2 span { display: block; color: var(--journal-sun); }
+#lettering p { color: var(--cream); line-height: 1.8; }
+#lettering a:not(.lightshow-preview), #field a { background: var(--cream); color: var(--ink); border-color: transparent; }
+#lettering a.landing-primary, #field a.landing-primary { background: var(--journal-sun); color: var(--ink); }
+#lettering a:hover, #field a:hover { text-decoration: underline; }
+#lettering .lightshow-preview { background: var(--ink); border-color: var(--cream); rotate: 2deg; }
+.night-notes { margin-top: 4rem; display: grid; grid-template-columns: repeat(3,1fr); gap: 2.5rem; }
+.night-notes article { border-top: 1px solid currentColor; padding-block: 1.3rem; }
+.night-notes svg { color: var(--journal-sun); float: left; margin-right: .75rem; }
+.night-notes p { margin-top: .65rem; }
+
+/* Competition photo album and club log. */
+.landing-home #showcase { color: var(--ink); padding-block: 4rem; }
+.landing-trace-section:has(> #showcase)::before {
+  background: var(--album-paper) url('/landing/journal.svg');
+  mask-image: linear-gradient(to bottom, transparent, black var(--blend), black calc(100% - var(--blend)), transparent);
+}
+.album h2 span, .album a[href="/works"] { color: var(--cobalt); }
+.album > div:first-child { flex-wrap: wrap; }
+.album > div:first-child p { color: var(--ink); }
+.album a.landing-panel {
+  width: min(76vw,23rem);
+  border-radius: .35rem;
+  border: none;
+  box-shadow: 3px 6px 0 color-mix(in oklab,var(--ink) 20%,transparent);
+  color: var(--foreground);
+}
+.album a.landing-panel:nth-child(odd) { rotate: -1.4deg; }
+.album a.landing-panel:nth-child(even) { rotate: 1.4deg; }
+.album a.landing-panel > div:first-child { border-radius: .2rem; }
+.landing-home #club-timeline { padding-block: 7rem; }
+.journal-history figure {
+  rotate: 3deg;
+  box-shadow: -12px 14px var(--melon), -23px 26px var(--journal-sun);
+  border-radius: .5rem;
+  margin: 2rem;
+}
+.journal-history ol li { border-bottom: 1px dashed var(--line); }
+.journal-history ol p { font-size: 1rem; line-height: 1.7; }
+
+/* Practice field and route to the first flight. */
+#field { color: var(--cream); }
+.landing-trace-section:has(> #field)::before {
+  background: var(--cobalt) url('/landing/journal.svg');
+  color: var(--cream);
+  mask-image: linear-gradient(to bottom, transparent, black var(--blend), black calc(100% - var(--blend)), transparent);
+}
+#field h2 span { color: var(--mint); }
+#field figure.landing-panel { rotate: -2deg; background: var(--cream); box-shadow: 10px 12px var(--ink); }
+#field figcaption { color: var(--ink); }
+.journal-route > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.journal-route h2 span { color: var(--brand-blue); }
+.journal-route ol { grid-template-columns: repeat(4,1fr); margin-top: 4rem; }
+.journal-route li { border-top: 3px dashed var(--brand-blue); }
+.journal-route li a { align-items: start; flex-direction: column; margin-top: -1.9rem; padding-right: 1rem; }
+.journal-route li a > span:first-child { border-radius: 50%; background: var(--mint); color: var(--ink); rotate: -8deg; }
+.journal-route li:nth-child(even) a > span:first-child { background: var(--journal-sun); rotate: 8deg; }
+.journal-route li a:hover { color: var(--brand-blue); }
+.landing-home #makers { padding-top: 5rem; }
+#makers a.landing-panel { box-shadow: 0 10px var(--brand-blue); }
+@media (prefers-reduced-motion: no-preference) {
+  .journal-sticker, .album a.landing-panel, .journal-history figure { transition: rotate .35s, scale .35s; }
+  .journal-choices a:is(:hover,:focus-visible) .journal-sticker { rotate: 0deg; scale: 1.07; }
+  .album a.landing-panel:is(:hover,:focus-visible), .journal-history figure:hover { rotate: 0deg; }
+}
+@media (max-width: 1023px) {
+  .journal-choices, .journal-route ol { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 4rem; }
+  .night-notes { grid-template-columns: 1fr; gap: 0; }
+  #lettering .lightshow-preview { rotate: 0deg; }
+  .landing-home #lettering { padding-block: 7rem 10rem; }
+  .journal-history figure { margin: 1rem 2rem 3rem; }
+  .landing-home #field { padding-block: 7rem; }
+}
+@media (max-width: 639px) {
+  .journal-choices { gap: 2rem 1rem; }
+  .journal-choices a:nth-child(even) { translate: 0 1rem; }
+  .journal-choices h3 { font-size: 1.08rem; }
+  .journal-choices p { font-size: .925rem; }
+  .journal-route ol { grid-template-columns: 1fr; gap: 0; margin: 2rem 0 0 1.7rem; }
+  .journal-route li { border: none; border-left: 2px dashed var(--brand-blue); }
+  .journal-route li a { flex-direction: row; margin: 0 0 0 -1.8rem; padding: 0 0 2rem; }
+
+  .landing-home #showcase { padding-block: 3rem 5rem; }
+  .landing-home .album { padding-inline: .5rem; }
+  .landing-home #club-timeline { padding-block: 4rem; }
+}
+
+/* Scenery stays beneath the WebGL layer, including the moving cloud banks. */
+.flight-seam {
+  position: absolute;
+  inset: calc(-1 * var(--blend)) 0 auto;
+  height: calc(2 * var(--blend));
+  overflow: clip;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent, black 35% 65%, transparent);
+}
+.flight-seam > div {
+  position: absolute;
+  inset: -12% -10%;
+  background: url('/landing/cumulus.webp') center / 100% 100% no-repeat;
+}
+.flight-cloud-far { opacity: .65; scale: -1 1; }
+.flight-seam > .flight-cloud-near { top: 12%; }
+/* Let the line from the diagram lead into the stickers. */
+.landing-trace-section:has(> #about) .flight-seam { display: none; }
+.landing-trace-section:has(> #club-timeline) .flight-seam {
+  height: var(--blend);
+  top: calc(-.5 * var(--blend));
+  opacity: .52;
+}
+.landing-trace-section:has(> #field) .flight-cloud-near { left: 34%; }
+.landing-trace-section:has(> #join) .flight-cloud-far { right: 30%; }
+.landing-trace-section:has(> #lettering)::before { bottom: calc(-1 * var(--blend)); }
+.landing-trace-section:has(> #showcase)::before { top: calc(-.3 * var(--blend)); }
+.landing-trace-section:has(> #showcase) .flight-seam { height: calc(1.6 * var(--blend)); }
+.landing-home #showcase { padding-block: var(--blend); }
+.landing-home :is(#field,#club-timeline,#join) { padding-block: max(7rem, var(--blend)); }
+.landing-trace-section:has(> #field)::before { inset-block: calc(-.4 * var(--blend)); }
+.album .showcase-strip {
+  --gutter: min(4vw, 2.5rem);
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 1.5rem var(--gutter);
+  scroll-padding-inline: var(--gutter);
+  mask-image: linear-gradient(to right, transparent, black var(--fade-start, 0px),
+    black calc(100% - var(--fade-end, 0px)), transparent);
+}
+.album .showcase-strip:has(:focus-visible) { mask-image: none; }
+.album .showcase-strip a.landing-panel { background: var(--surface); color: var(--foreground); }
+.album button { color: var(--foreground); }
+.album button:disabled { opacity: .55; }
+.album .bg-line { background: color-mix(in oklab, var(--ink) 18%, transparent); }
+.album .bg-line span, .album .text-white.bg-brand-blue { background: var(--cobalt); }
+.album a[href="/works"]:focus-visible { outline-color: var(--ink); }
+@media (max-width: 639px) {
+  .flight-seam > div { inset-inline: -38%; }
+  .landing-home .album { padding-inline: 1rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .album a.landing-panel img { scale: 1.18; transition-property: scale; }
+  .album a.landing-panel:hover img { scale: 1.23; }
+  #makers a > div:first-child { inset-block: -10%; }
+}
+
+/* Night paintings share the same horizon and parallax anchors as the day scene. */
+.dark body:has(.landing-home) {
+  --journal-paper: oklch(19% .043 264);
+  --night-cloud: url('/landing/cumulus-night.webp');
+  --night-sky: oklch(24% .082 264);
+  background-image: none;
+}
+.dark .landing-backdrop { background-color: var(--night-sky); }
+.dark .landing-backdrop [data-parallax="field"] {
+  background: url('/landing/campus-night.webp') 63% 58% / cover;
+}
+.dark .landing-home .scene-poster {
+  background-image: url('/landing/drone-preview-light.webp');
+  filter: brightness(.95) saturate(.85);
+}
+.dark .landing-backdrop .landing-clouds,
+.dark .flight-seam > div { background-image: var(--night-cloud); }
+
+.dark .landing-pilots { filter: brightness(.84) saturate(.84); }
+.dark .landing-backdrop .landing-route { color: var(--journal-sun); }
+.dark .landing-backdrop .landing-signal-detail { opacity: .22; }
+.dark .landing-home {
+  --album-paper: oklch(84% .14 83);
+  --brand-blue: oklch(78% .119 243);
+  --muted-foreground: oklch(80% .033 257);
+  --landing-card-surface: var(--night-sky);
+}
+.dark .landing-home .landing-primary { color: var(--ink); }
+.dark .landing-home .landing-trace-section:has(> #field)::before { background: var(--night-sky); }
+.dark .landing-home #field figure { background: var(--ink); box-shadow: 7px 9px var(--journal-paper); }
+.dark #field figcaption { color: var(--cream); }
+.dark .album .showcase-strip a.landing-panel,
+.dark .album button { background: var(--journal-paper); }
+.dark .album .bg-line { background: color-mix(in oklab, var(--ink) 26%, transparent); }
+.dark .landing-home #makers a.landing-panel { box-shadow: none; }
+.dark .journal-history figure { box-shadow: -9px 12px var(--cobalt), -17px 22px var(--journal-sun); }
+.dark .landing-home .landing-trace { opacity: .42; }
+
+.landing-home .landing-closing { background: none; }
+.closing-flight { height: clamp(11rem, 25vw, 22rem); }
+.closing-flight [data-closing-slot] { width: min(52%, 30rem); }
+.landing-home .closing-flight .landing-closing-art {
+  opacity: .8;
+  mask-image: none;
+  color: var(--brand-blue);
+}
+.closing-flight path { vector-effect: non-scaling-stroke; }
+.closing-flight path:nth-child(2) { stroke: var(--club-aqua); }
+.closing-flight circle { fill: var(--club-amber); }
+.closing-flight path:last-child { stroke: var(--club-amber); }
+.landing-home .landing-closing h2 { font-size: clamp(1.8rem, 4vw, 3.6rem); line-height: 1.3; }
+@media (max-width: 899px) and (orientation: portrait), (max-aspect-ratio: 9/10) {
+  .dark .landing-backdrop [data-parallax="field"] { background-position: 37% bottom; }
+  .closing-flight [data-closing-slot] { width: 56%; }
+}

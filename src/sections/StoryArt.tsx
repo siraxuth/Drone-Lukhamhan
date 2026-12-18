@@ -101,7 +101,7 @@ export function StoryArt({ step }: { step: string }) {
         <Text x={418} y={296} c={RED}>น้ำหนัก</Text>
         <Text x={418} y={316} c={RED} size={16}>310 กรัม</Text>
         <Line d="M62 200 H110" c={SOFT} w={2} dash />
-        <Text x={62} y={184} c={SOFT} anchor="start" size={16}>ลอยอยู่ระดับเดิม</Text>
+        <Text x={64} y={184} c={SOFT} size={15}>ระดับเดิม</Text>
       </g>
 
       {/* 2 ใบพัดสวนกัน */}

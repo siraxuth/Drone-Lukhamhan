@@ -16,7 +16,7 @@ export function ShowcaseCard({ id, title, summary, image, year, location, n }: P
     >
       <div className="relative aspect-video overflow-hidden squircle-2xl bg-[#0b0d12]">
         {image ? (
-          <Image src={image} alt="" fill sizes="16rem" draggable={false} className="object-cover transition-transform duration-700 group-hover:scale-105" />
+          <Image src={image} alt="" fill sizes="(min-width: 768px) 23rem, 76vw" draggable={false} className="object-cover transition-transform duration-700 group-hover:scale-105" />
         ) : (
           <div className="grid size-full place-items-center text-white/50" aria-hidden><Plane className="size-10" strokeWidth={1.25} /></div>
         )}

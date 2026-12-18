@@ -11,10 +11,10 @@ export async function Showcase() {
     <section id="showcase" data-pose="showcase" className="py-24 sm:py-32">
       {/* container ครอบทั้งส่วน: หัวข้อ + แถวการ์ด · การ์ดเลื่อนอยู่ในกรอบ และเลือนหายที่ขอบซ้าย-ขวาของกรอบ */}
       <div className="landing-container">
-        <div data-reveal-group className="overflow-hidden squircle-3xl border border-line landing-panel p-5 sm:p-10">
+        <div data-reveal-group className="album overflow-hidden p-5 sm:p-10">
           <div className="flex items-end justify-between gap-4">
             <div data-reveal-item>
-              <h2 className="font-display text-4xl font-extrabold tracking-tight sm:text-6xl">ผลงานที่ผ่านมา</h2>
+              <h2 className="font-display text-4xl font-extrabold tracking-tight sm:text-6xl">ผลงาน<span>ชมรม</span></h2>
               <p className="mt-2 text-lg text-muted-foreground">กดที่ผลงานเพื่อดูรายละเอียด รูป และสถานที่</p>
             </div>
             <Link data-reveal-item href="/works" className="inline-flex min-h-11 shrink-0 items-center px-1 text-base font-semibold text-brand-blue hover:underline">ดูทั้งหมด</Link>

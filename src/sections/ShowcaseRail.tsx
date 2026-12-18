@@ -13,7 +13,11 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
   const sync = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    setEdge({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
+    const remaining = el.scrollWidth - el.clientWidth - el.scrollLeft;
+    setEdge({ start: el.scrollLeft <= 1, end: remaining <= 1 });
+    const fade = Math.min(64, el.clientWidth * 0.08);
+    el.style.setProperty('--fade-start', Math.min(fade, Math.max(0, el.scrollLeft)) + 'px');
+    el.style.setProperty('--fade-end', Math.min(fade, Math.max(0, remaining)) + 'px');
     const w = Math.min(1, el.clientWidth / el.scrollWidth);
     setBar({ width: w, left: el.scrollWidth > el.clientWidth ? (el.scrollLeft / (el.scrollWidth - el.clientWidth)) * (1 - w) : 0 });
   }, []);
@@ -26,7 +30,7 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
     return () => ro.disconnect();
   }, [sync]);
 
-  const by = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * (ref.current.clientWidth * 0.8), behavior: 'smooth' });
+  const by = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * (ref.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
 
   return (
     <div className="relative">
@@ -57,9 +61,7 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
         onPointerUp={() => { drag.current.down = false; }}
         onPointerLeave={() => { drag.current.down = false; }}
         onClickCapture={(e) => { if (drag.current.moved) { e.preventDefault(); e.stopPropagation(); drag.current.moved = false; } }}
-        // ราง = กว้างเท่ากรอบ container (ชดเชย padding ของกรอบด้วย margin ลบ) การ์ดใบแรกเริ่มตรงขอบใน และเฟดซ้าย-ขวาที่ขอบกรอบให้การ์ดเลือนหาย
-        style={{ maskImage: `linear-gradient(to right, ${edge.start ? 'black' : 'transparent'}, black 7%, black 93%, ${edge.end ? 'black' : 'transparent'})`, WebkitMaskImage: `linear-gradient(to right, ${edge.start ? 'black' : 'transparent'}, black 7%, black 93%, ${edge.end ? 'black' : 'transparent'})` }}
-        className="-mx-5 flex cursor-grab snap-x snap-proximity items-stretch gap-5 overflow-x-auto px-5 pb-4 pt-4 scroll-px-5 [scrollbar-width:none] active:cursor-grabbing sm:-mx-10 sm:px-10 sm:scroll-px-10 [&::-webkit-scrollbar]:hidden"
+        className="showcase-strip flex cursor-grab snap-x snap-proximity items-stretch gap-5 overflow-x-auto active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </div>

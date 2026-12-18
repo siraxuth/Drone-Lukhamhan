@@ -34,11 +34,60 @@ export function LandingMotion() {
         defaults: { ease: 'none', duration: 1 },
         scrollTrigger: { trigger: backdrop, start: 'top top', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
       })
-        .to('[data-parallax="field"]', { yPercent: 24 }, 0)
+        .to('[data-parallax="field"]', { yPercent: 18 }, 0)
         .to('[data-parallax="clouds"]', { y: () => innerHeight * 0.33, xPercent: -4, opacity: 0.16 }, 0)
         .to('[data-parallax="signals"]', { yPercent: 38, opacity: 0 }, 0)
         .to('[data-parallax="route"]', { yPercent: 57, opacity: 0 }, 0)
+        .to('[data-parallax="pilots"]', { yPercent: 9 }, 0)
         .to(heroCopy, { y: -28, opacity: 0, duration: 0.62 }, 0.22);
+
+      // Use DOM targets because this matchMedia context is scoped to the hero.
+      const travel = (distance: number) => () => distance * Math.min(1, innerWidth / 900);
+      const drift = (selector: string, distance: number, angle = 0) => {
+        landing.querySelectorAll<HTMLElement>(selector).forEach((layer, index) => {
+          const direction = index % 2 ? -1 : 1;
+          gsap.fromTo(layer, { y: travel(distance), rotation: angle * direction }, {
+            y: travel(-distance), rotation: -angle * direction, ease: 'none',
+            scrollTrigger: {
+              trigger: layer.closest('section, aside') ?? layer.parentElement,
+              start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true,
+            },
+          });
+        });
+      };
+      drift('.journal-sticker', 42, 9);
+      drift('.lightshow-preview', 46, 3);
+      drift('.album a.landing-panel img', 12);
+      drift('.journal-history figure', 54, 4);
+      drift('#field figure', 44, -3);
+      drift('.journal-route li a > span:first-child', 10, 14);
+      drift('.landing-closing-art', 18);
+      drift('#makers a > div:first-child', -30);
+
+      landing.querySelectorAll<HTMLElement>('.landing-trace-section').forEach((chapter) => {
+        const seam = chapter.querySelector('.flight-seam');
+        const line = chapter.querySelector('[data-flight-line]');
+        const trace = chapter.querySelector('.landing-trace svg');
+        const sequence = gsap.timeline({
+          defaults: { ease: 'none' },
+          scrollTrigger: { trigger: chapter, start: 'top bottom', end: 'bottom top', scrub: true },
+        });
+        if (trace) sequence.fromTo(trace, { yPercent: 14 }, { yPercent: -12, duration: 1 }, 0);
+        if (line) sequence.fromTo(line, { strokeDasharray: 1, strokeDashoffset: 1 },
+          { strokeDashoffset: 0, duration: 0.55 }, 0);
+        if (seam && !chapter.querySelector('#about')) {
+          const clouds = gsap.timeline({
+            defaults: { duration: 1, ease: 'none' },
+            scrollTrigger: { trigger: seam, start: 'top bottom', end: 'bottom top', scrub: true },
+          });
+          clouds.fromTo(seam.children[0], { xPercent: -4, yPercent: -10 }, { xPercent: 4, yPercent: 10 }, 0)
+            .fromTo(seam.children[1], { xPercent: 6, yPercent: 12 }, { xPercent: -6, yPercent: -12 }, 0);
+        }
+      });
+
+      // Stage switches from a static fallback to a multi-screen story on hydration.
+      const layout = new ResizeObserver(() => ScrollTrigger.refresh());
+      layout.observe(landing);
 
       const items = [...landing.querySelectorAll<HTMLElement>('[data-reveal-item]')];
       const observer = new IntersectionObserver((entries) => {
@@ -60,6 +109,7 @@ export function LandingMotion() {
       return () => {
         cancelAnimationFrame(frame);
         observer.disconnect();
+        layout.disconnect();
         items.forEach((item) => {
           delete item.dataset.landingReveal;
           item.style.removeProperty('--landing-reveal-delay');

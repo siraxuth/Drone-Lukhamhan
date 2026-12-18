@@ -27,49 +27,11 @@
   background-color: color-mix(in oklab, var(--brand-blue) 77%, var(--foreground));
 }
 
-.landing-backdrop {
-  mask-image: linear-gradient(to bottom, black 52%, rgb(0 0 0 / 84%) 72%, rgb(0 0 0 / 34%) 91%, transparent);
-}
-
 .landing-field-image {
-  object-position: 63% 58%;
+  background: url('/landing/campus.webp') 63% 58% / cover;
 }
 
-.landing-route {
-  color: var(--emphasis-foreground);
-  opacity: 0.67;
-}
 
-.landing-backdrop-shade {
-  --hero-copy-shade: linear-gradient(108deg,
-    var(--canvas) 5%,
-    color-mix(in oklab, var(--canvas) 91%, transparent) 27%,
-    color-mix(in oklab, var(--canvas) 58%, transparent) 44%,
-    color-mix(in oklab, var(--canvas) 18%, transparent) 65%,
-    transparent 84%);
-  background: var(--hero-copy-shade);
-}
-
-.dark .landing-backdrop-shade {
-  background: linear-gradient(to bottom,
-    transparent 48%,
-    color-mix(in oklab, oklch(0.33 0.021 251) 74%, transparent) 76%,
-    var(--canvas) 100%),
-    var(--hero-copy-shade);
-}
-
-.dark .landing-field-image {
-  filter: brightness(0.63) saturate(0.83);
-}
-
-.dark .landing-route {
-  color: var(--foreground);
-  opacity: 0.47;
-}
-
-.landing-hero {
-  padding-top: 5.5rem;
-}
 
 .scene-poster {
   background: url('/landing/drone-preview-light.webp') center / contain no-repeat;
@@ -81,32 +43,10 @@
 
 .landing-hero-poster {
   aspect-ratio: 960 / 650;
-  top: 50%;
-  right: 3%;
-  width: min(45vw, 45rem);
+  top: 33%;
+  right: 6%;
+  width: min(38vw, 58dvh);
   transform: translateY(-50%);
-}
-
-@media (max-width: 899px) {
-  .landing-field-image { object-position: 68% 60%; }
-  .landing-route { transform-origin: center top; }
-  .landing-backdrop-shade {
-    --hero-copy-shade: linear-gradient(to bottom,
-      transparent 15%,
-      color-mix(in oklab, var(--canvas) 30%, transparent) 34%,
-      color-mix(in oklab, var(--canvas) 90%, transparent) 58%,
-      var(--canvas) 87%);
-  }
-  .landing-hero {
-    align-items: end;
-    padding-top: clamp(17rem, 42svh, 25rem);
-  }
-  .landing-hero-poster {
-    top: 10svh;
-    right: 50%;
-    width: min(66vw, 23rem);
-    transform: translateX(50%);
-  }
 }
 
 .lightshow-preview {
@@ -528,27 +468,103 @@ a.flight-track:hover {
 
 .landing-home footer { padding-inline: 0; }
 
-.landing-clouds {
-  inset-inline: -5%;
-  inset-block-start: 8%;
-  height: clamp(10rem, 28vw, 26rem);
-  opacity: 0.74;
-}
-
-.dark .landing-clouds { opacity: 0.56; }
-
-@media (max-width: 639px) {
-  .landing-clouds {
-    inset-inline: -18%;
-    height: 28svh;
-    opacity: 0.65;
-  }
-}
-
 @media (min-width: 640px) {
   .landing-home { --landing-gutter: 1.5rem; }
 }
 
 @media (min-width: 1280px) {
   .landing-home { --landing-gutter: 2.5rem; }
+}
+
+/* Flight journal. Keep the paper below the fixed WebGL canvas. */
+body:has(.landing-home) {
+  --journal-sun: oklch(0.82 0.16 82);
+  --journal-paper: color-mix(in oklab, var(--canvas) 93%, var(--journal-sun));
+  background: var(--journal-paper) url('/landing/journal.svg');
+}
+
+.landing-backdrop .landing-clouds {
+  background: url('/landing/cumulus.webp') center / 100% 100% no-repeat;
+  inset: auto -6% 35% auto;
+  width: 82%;
+  height: min(50%, 32vw);
+  opacity: .94;
+}
+.landing-pilots {
+  bottom: -4%;
+  left: 42%;
+  width: min(36vw, 53dvh);
+  aspect-ratio: 1;
+}
+.landing-paper-edge { height: 6dvh; color: var(--journal-paper); }
+.landing-backdrop .landing-route { color: var(--brand-red); opacity: .85; }
+
+
+
+.landing-hero-copy { width: min(41vw, 34rem); }
+.landing-hero-copy h1 { font-size: min(6.8vw, 11dvh, 6.2rem); }
+.landing-hero-copy [data-hero-intro="description"] { margin-top: 1.65rem; text-wrap: pretty; }
+.landing-home .landing-hero { padding-block: 5rem 10dvh; }
+.landing-home .landing-panel,
+.landing-home .landing-path-card {
+  background-image: none;
+  box-shadow: 0 5px 0 color-mix(in oklab, var(--landing-trace-ink, var(--brand-blue)) 12%, transparent);
+}
+.landing-home .landing-path-card {
+  background-color: color-mix(in oklab, var(--track-ink) 8%, var(--canvas));
+}
+.landing-home .landing-path-card:nth-child(even) { translate: 0 .65rem; }
+.landing-home :is(#showcase, #field) > div > .landing-panel { position: relative; }
+.landing-home :is(#showcase, #field) > div > .landing-panel::before {
+  content: '';
+  position: absolute;
+  width: 7rem;
+  height: 1.7rem;
+  top: -.45rem;
+  left: 45%;
+  rotate: -5deg;
+  background: var(--journal-sun);
+  opacity: .6;
+  pointer-events: none;
+}
+.landing-home .story-panel h3 { color: var(--brand-blue); }
+.landing-home .story-panel p { line-height: 1.7; }
+
+@media (max-width: 899px) and (orientation: portrait), (max-aspect-ratio: 9/10) {
+  .landing-home .landing-hero { align-items: start; padding: max(5rem, 31dvh) 0 1rem; }
+  .landing-hero-copy { width: min(100%, 29rem); }
+  .landing-hero-copy h1 { font-size: clamp(2.3rem, 6.3dvh, 4rem); }
+  .landing-hero-copy [data-hero-intro="description"] { margin-top: 1rem; font-size: 1rem; }
+  .landing-hero-copy [data-tour] { margin-top: .85rem; gap: .5rem; }
+  .landing-hero-copy [data-tour] a { padding-inline: .85rem; }
+  .landing-home .landing-hero-poster { top: 21%; right: 50%; width: min(51vw, 30dvh); transform: translate(50%, -50%); }
+  .landing-backdrop .landing-clouds { bottom: 69%; width: 115%; height: 21%; }
+  .landing-pilots { left: auto; right: 3%; width: min(56vw, 27dvh); }
+  .landing-field-image { background-position: 23% bottom; }
+  .landing-home .landing-path-card:nth-child(even) { translate: none; }
+}
+
+@media (orientation: landscape) and (max-height: 650px) {
+  .landing-home .landing-hero { padding-block: 4.5rem 1rem; }
+  .landing-hero-copy { width: 49vw; }
+  .landing-hero-copy h1 { font-size: clamp(1.85rem, 9dvh, 3.8rem); }
+  .landing-hero-copy [data-hero-intro="description"],
+  .landing-hero-copy [data-tour] { margin-top: .65rem; font-size: .94rem; }
+  .landing-hero-copy [data-tour] a { padding-inline: .75rem; height: 2.65rem; }
+  .landing-pilots { left: 53%; width: 44dvh; }
+}
+@media (orientation: portrait) and (max-height: 679px) {
+  .landing-hero-copy h1 { font-size: 2.1rem; }
+  .landing-hero-copy [data-tour] a { padding-inline: .6rem; font-size: .9rem; }
+  .landing-pilots { width: 21dvh; }
+  .landing-home .landing-hero-poster { width: 25dvh; }
+}
+
+@media (max-height: 650px) {
+  .landing-hero-copy a[href="#how"] {
+    background-color: var(--canvas);
+    padding-inline: .75rem;
+    border-radius: .85rem;
+    corner-shape: squircle;
+  }
 }

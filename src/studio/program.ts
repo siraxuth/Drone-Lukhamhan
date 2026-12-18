@@ -97,7 +97,7 @@ void key1Double() {
 }`;
 
 const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fF]?$/;
-const commandAliases: Record<string, string> = {
+export const commandAliases: Record<string, string> = {
   delay: 'wait', take_off: 'takeOff', auto_land: 'autoLand', stop_motor: 'stopMotor',
   set_height: 'setHeight', set_heights: 'setHeight', poshold_heights: 'holdHeight',
   move_forward: 'moveForward', move_backward: 'moveBackward', move_left: 'moveLeft', move_right: 'moveRight',
@@ -160,34 +160,39 @@ export function parseProgram(source: string): Mission[] {
         expect(';');
         continue;
       }
-      let match: RegExpExecArray | null;
-      const tap = method === 'onKeyTap' || method === 'keyDoTap';
-      if (tap || method === 'onKey' || method === 'keyDo') {
-        expect('Arduino'); expect(':'); expect(':');
-        match = /^KEY_([1-9]|1[0-2])$/.exec(current() ?? '');
-        i++;
-        expect(',');
-      } else {
-        match = /^onKey([1-9]|1[0-2])$/.exec(method ?? '');
-      }
-      if (!match) error('ผูกได้เฉพาะปุ่ม K1 ถึง K12');
-      const key = Number(match![1]);
-      const single = current() ?? '';
-      i++;
-      if (single !== 'nullptr') bindings.push({ key, doubleTap: false, name: single });
-      if (tap) {
-        expect(',');
-        const double = current() ?? '';
-        i++;
-        if (double !== 'nullptr') bindings.push({ key, doubleTap: true, name: double });
-      }
-      expect(')');
-      expect(';');
+      parseBinding(method);
     }
     expect('}');
   }
 
-  function parseSteps(depth = 0): Step[] {
+  function parseBinding(method: string) {
+    let match: RegExpExecArray | null;
+    const tap = method === 'onKeyTap' || method === 'keyDoTap';
+    if (tap || method === 'onKey' || method === 'keyDo') {
+      expect('Arduino'); expect(':'); expect(':');
+      match = /^KEY_([1-9]|1[0-2])$/.exec(current() ?? '');
+      i++;
+      expect(',');
+    } else {
+      match = /^onKey([1-9]|1[0-2])$/.exec(method ?? '');
+    }
+    if (!match) error('ผูกได้เฉพาะปุ่ม K1 ถึง K12');
+    const key = Number(match![1]);
+    const single = current() ?? '';
+    i++;
+    if (single !== 'nullptr') bindings.push({ key, doubleTap: false, name: single });
+    if (tap) {
+      expect(',');
+      const double = current() ?? '';
+      i++;
+      if (double !== 'nullptr') bindings.push({ key, doubleTap: true, name: double });
+    }
+    expect(')');
+    expect(';');
+
+  }
+
+  function parseSteps(depth = 0, setup = false): Step[] {
     if (depth > 8) error('if ซ้อนได้ไม่เกิน 8 ชั้น');
     const steps: Step[] = [];
     while (current() !== '}') {
@@ -253,6 +258,11 @@ export function parseProgram(source: string): Mission[] {
         continue;
       }
       const method = parseCallTarget();
+      if (setup && /^(onKey|keyDo)/.test(method)) {
+        expect('(');
+        parseBinding(method);
+        continue;
+      }
       const entry = commands.get(method) ?? commands.get(commandAliases[method] ?? '');
       expect('(');
       if (!entry) {
@@ -314,7 +324,7 @@ export function parseProgram(source: string): Mission[] {
     if (name === 'setup') {
       if (hasSetup) error('มี setup() มากกว่าหนึ่งตัว');
       hasSetup = true;
-      const steps = current() === '}' ? [] : parseSteps();
+      const steps = current() === '}' ? [] : parseSteps(0, true);
       const allowed = (step: Step): boolean => {
         if (isIfStep(step)) return step.then.every(allowed) && step.otherwise.every(allowed);
         if (isRepeatStep(step)) return step.steps.every(allowed);
@@ -336,7 +346,7 @@ export function parseProgram(source: string): Mission[] {
     routines.set(name, steps);
   }
 
-  if (!hasLoop) {
+  if (!hasLoop && !bindings.length) {
     for (const name of routines.keys()) {
       const match = /^key([1-9]|1[0-2])(Double)?$/.exec(name);
       if (!match) continue;

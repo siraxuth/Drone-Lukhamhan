@@ -73,3 +73,13 @@ Studio uses Arduino CLI's native .ino preprocessing and prototype generation. It
 Live servo targets are throttled at approximately 100 ms while dragging. Only one command awaits a reply at a time; intermediate positions are replaced by the latest target rather than queued. Leaving the Servo tab, disconnecting, or a failed command stops the stream. A Nano acknowledgement confirms receipt of the requested pulse; the displayed angle is calculated from the configured pulse range, not measured by a position sensor. Without a live connection the slider is explicitly labelled as a 3D preview.
 
 Studio checks `!PING2` / `!READY2` before live tuning. Legacy code can answer `!READY` and `!OK` without calling the PWM service; it must pass through the existing automatic compile/upload flow. Known old saved board files regain the missing polling hooks when loaded or imported, with a local source backup. The same repair is used for compilation and Arduino project exports, preserving mission code and other custom changes.
+
+## C++ preview on the Nano emulator
+
+In Studio Desktop, open the 3D simulator from the Code tab. Sketches outside the basic parser are compiled automatically after editing pauses. The desktop server uses the bundled avr-g++ toolchain (GNU C++11, ATmega328P) and executes the result in AVR8js. The preview uses a simulated DroneEasy interface. It never flashes the board.
+
+The emulator runs setup and one pass of loop to discover key handlers. Each single or double tap starts from the same initialized memory snapshot. After a handler returns, the emulator ends that key’s trace. Virtual delays run without waiting for wall time. The field plays the recorded commands after emulation.
+
+The preview models height from commanded targets. It cannot feed live physics, USB events, cancellation, or arbitrary sensor readings back into a running sketch. It does not load custom firmware, peripheral drivers, or third-party Arduino libraries. Only commands supported by the field renderer have a visible effect. Each execution phase has a 24 million instruction budget, with a 150 second virtual timeline and a 3,000 step trace limit. Errors for one key are reported separately when other keys complete.
+
+Run `bun test tests/studio-preview.test.ts` with the desktop Arduino resources provisioned to exercise compilation and emulation.
