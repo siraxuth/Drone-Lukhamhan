@@ -316,61 +316,114 @@
 .flight-intro { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .flight-intro[data-play] {
-    --launch-blue: oklch(26% .105 264);
-    --launch-ice: oklch(83% .1 234);
-    --launch-red: oklch(71% .193 22);
-    --dial: min(78vw, 57svh, 30rem);
+    --launch-orange: #ff510d;
+    --launch-sun: #ffcf40;
     display: grid;
     place-items: center;
     position: fixed;
     inset: 0;
-    z-index: 9999;
-    overflow: clip;
     pointer-events: none;
-    color: white;
-    animation: launch-end .01s 2.08s forwards;
+    z-index: 9999;
+    background:
+      url(/landing/stars.svg) center/680px,
+      radial-gradient(ellipse at center, #183ebd, #081a5d 78%);
+    color: #fff3df;
+    animation: launch-open-sky 0.68s 0.54s cubic-bezier(0.7, 0, 0.24, 1) both;
   }
   body:has(:focus-visible) .flight-intro { display: none; }
-  .launch-panel {
-    position: absolute;
-    inset-block: 0;
-    width: calc(50% + 1px);
-    overflow: hidden;
-    background: var(--launch-blue);
-    animation: launch-open .74s 1.31s cubic-bezier(.72,0,.18,1) both;
-  }
-  .launch-panel::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    width: 100vw;
-    background: url('/landing/stars.svg') center / 380px auto repeat, url('/landing/footer-sky.webp') 66% bottom / cover;
-  }
-  .launch-left::before { left: 0; }
-  .launch-right::before { right: 0; }
-  .launch-left { left: 0; --exit: -101%; }
-  .launch-right { right: 0; --exit: 101%; }
-  .flight-intro svg {
+  .launch-dial > svg { display: block; width: 100%; }
+  .launch-dial {
     position: relative;
-    width: var(--dial);
-    overflow: visible;
-    animation: launch-depart .38s 1.15s ease-in both;
+    width: min(70vw, 45svh, 390px);
+    animation: launch-align-compass 0.9s cubic-bezier(0.16, 0.77, 0.17, 1) both;
   }
-  .flight-intro span {
+  .launch-dial > .launch-star {
     position: absolute;
-    top: calc(50% + var(--dial) / 2 + .5rem);
-    font-weight: 750;
-    font-size: clamp(1.1rem, 2vw, 1.6rem);
-    animation: launch-name 1.38s ease both;
+    inset: 30%;
+    width: 40%;
+    height: 40%;
+    color: var(--launch-sun);
+    animation: launch-spark-ignition 0.82s ease-out both;
   }
-  .launch-drone, .launch-orbit, .launch-bearing, .launch-prop { transform-origin: center; transform-box: fill-box; }
-  .launch-drone { animation: drone-launch .8s cubic-bezier(.2,.85,.24,1) both; }
-  .launch-orbit { animation: orbit-turn 1.48s ease-out both; }
-  .launch-bearing { animation: orbit-turn 1.48s ease-in reverse both; }
-  .launch-prop { animation: prop-turn .22s linear 7; }
-  .launch-trail { stroke-dasharray: 1; animation: flight-ink 1.2s ease-out both; }
+  .launch-orbit {
+    transform: rotate(-24deg);
+  }
+  .launch-orbit ellipse {
+    stroke-dasharray: 1;
+    animation: launch-draw 0.62s ease-out both;
+  }
+  @keyframes launch-draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes launch-align-compass {
+    from {
+      transform: rotate(-75deg) scale(0.55);
+      opacity: 0.2;
+    }
+    to {
+      transform: rotate(0deg) scale(1);
+      opacity: 1;
+    }
+  }
+  @keyframes launch-spark-ignition {
+    0% {
+      scale: 0.05;
+      rotate: -90deg;
+    }
+    65% {
+      scale: 1;
+      rotate: 0deg;
+    }
+    100% {
+      scale: 1.9;
+    }
+  }
+  @keyframes launch-open-sky {
+    0% {
+      clip-path: polygon(
+        evenodd,
+        0% 0%,
+        100% 0%,
+        100% 100%,
+        0% 100%,
+        0% 0%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        50% 50%,
+        0% 0%
+      );
+    }
+    100% {
+      clip-path: polygon(
+        evenodd,
+        0% 0%,
+        100% 0%,
+        100% 100%,
+        0% 100%,
+        0% 0%,
+        50% -125%,
+        108% -8%,
+        225% 50%,
+        108% 108%,
+        50% 225%,
+        -8% 108%,
+        -125% 50%,
+        -8% -8%,
+        50% -125%,
+        0% 0%
+      );
+      visibility: hidden;
+    }
+  }
   .flight-intro[data-play] ~ .landing-home [data-hero-intro] {
-    animation: landing-text-rise .74s cubic-bezier(.18,.8,.24,1) calc(1.53s + var(--beat, 0s)) backwards;
+    animation: landing-text-rise .74s cubic-bezier(.18,.8,.24,1) calc(0.63s + var(--beat, 0s)) backwards;
   }
   [data-hero-intro="title"] { --beat: .08s; }
   [data-hero-intro="name"] { --beat: .16s; }
@@ -378,18 +431,6 @@
   [data-hero-intro="actions"] { --beat: .3s; }
   .flight-intro[data-play] ~ .landing-home [data-hero-intro]:is(:focus-visible,:focus-within) { animation: none; }
 }
-@keyframes launch-end { to { visibility: hidden; display: none; } }
-@keyframes launch-open { to { transform: translateX(var(--exit)); } }
-@keyframes launch-depart { to { transform: scale(1.45); opacity: 0; } }
-@keyframes drone-launch { from { transform: translateY(40px) rotate(-28deg) scale(.42); opacity: 0; } }
-@keyframes launch-name {
-  0% { opacity: 0; transform: translateY(18px); }
-  43%, 82% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(-8px); }
-}
-@keyframes orbit-turn { from { transform: rotate(-80deg) scale(.82); opacity: .3; } }
-@keyframes prop-turn { to { transform: rotate(1turn); } }
-@keyframes flight-ink { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* The artwork returns at the end. Keep the navigation on solid ink. */
 .landing-home footer {
