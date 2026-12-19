@@ -2,7 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { detectQuality, LANDING_STORY_QUERY, type Quality } from './quality';
+import { detectQuality, type Quality } from './quality';
+import { useStoryHeight } from './useStoryHeight';
 
 const Drone3D = dynamic(() => import('./Drone3D'), { ssr: false });
 
@@ -27,20 +28,16 @@ export function SceneLayer() {
   const [ready, setReady] = useState(false);
   const failed = useRef(false);
 
+  const height = useStoryHeight();
+  const enabled = height > 0;
   useEffect(() => {
-    const motion = matchMedia(LANDING_STORY_QUERY);
-    const updateQuality = () => {
-      if (!motion.matches) {
-        setQuality('off');
-        setReady(false);
-      } else if (!failed.current) {
-        setQuality(detectQuality());
-      }
-    };
-    motion.addEventListener('change', updateQuality);
-    updateQuality();
-    return () => motion.removeEventListener('change', updateQuality);
-  }, []);
+    if (!enabled) {
+      setQuality('off');
+      setReady(false);
+    } else if (!failed.current) {
+      setQuality(detectQuality());
+    }
+  }, [enabled]);
 
   useEffect(() => {
     if (ready) document.documentElement.dataset.scene3d = 'on';
@@ -55,7 +52,7 @@ export function SceneLayer() {
   }, []);
 
   return quality === 'off' ? null : (
-    <div className="pointer-events-none fixed inset-0 z-[1]" data-landing-scene aria-hidden="true">
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[1]" style={{ height }} data-landing-scene aria-hidden="true">
       <SceneFallback onFail={fallBack}>
         <Drone3D quality={quality} onFail={fallBack} onReady={markReady} />
       </SceneFallback>

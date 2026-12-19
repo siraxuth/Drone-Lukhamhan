@@ -1,11 +1,9 @@
-export const LANDING_STORY_QUERY = '(min-height: 680px) and (prefers-reduced-motion: no-preference)';
-
 export type Quality = 'off' | 'low' | 'high';
 
 /**
  * เลือกระดับภาพตามเครื่อง ก่อนโหลด 3D
  * off  = ไม่มี WebGL / โหมดประหยัดเน็ต / RAM ≤ 2GB / CPU ≤ 2 คอร์ → ใช้ภาพนิ่ง
- * low  = มือถือ แท็บเล็ต หรือเครื่อง RAM ≤ 4GB / CPU ≤ 4 คอร์ → โมเดลเบา ไม่มีเงาสะท้อน ความละเอียดต่ำ
+ * low  = มือถือ แท็บเล็ต หรือเครื่อง RAM ≤ 4GB / CPU ≤ 4 คอร์ → โมเดลเบา ไม่มีเงาสะท้อน จำกัดจำนวนพิกเซล
  * high = คอมทั่วไป
  */
 export function detectQuality(): Quality {

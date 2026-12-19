@@ -30,7 +30,7 @@ const P = (label: string, p: Partial<Pose>): Pose => ({
 });
 
 export const poses: Record<string, Pose> = {
-  hero: P('พร้อมบิน', { x: 0.51, y: 0.34, s: 1.03, rx: 30, ry: -30, my: 0.28, ms: 0.23 }),
+  hero: P('พร้อมบิน', { x: 0.51, y: 0.34, s: 1.03, rx: 30, ry: -30, my: 0.31, ms: 0.21 }),
   learn: P('เลือกบทเรียน', { x: -0.6, y: 0.12, s: 0.8, rx: 34, ry: 35, spin: 0.5 }),
 
   // ฉากเรื่องเล่า: มุมกล้องเลือกให้เห็นท่านั้นชัดที่สุด

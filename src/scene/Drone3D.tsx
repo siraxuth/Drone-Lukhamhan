@@ -158,7 +158,7 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
     const g = root.current;
     if (!g) return;
     const dt = Math.min(rawDt, 1 / 20); // กันเฟรมกระโดดหลังสลับแท็บ
-    const y = scrollY + innerHeight * 0.5;
+    const y = scrollY + state.size.height * 0.5;
     const list = segs.current;
 
     // 1) หาท่าเป้าหมาย: ผสมระหว่าง section ที่อยู่ติดกันตามระยะเลื่อน
@@ -210,9 +210,9 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       if (!slotEl.current?.isConnected) slotEl.current = document.querySelector<HTMLElement>('[data-drone-slot]');
       const r = slotEl.current?.getBoundingClientRect();
       if (r && r.width > 0) {
-        const wpp = viewport.width / innerWidth; // หน่วยโลก 3 มิติต่อพิกเซล
-        tx = lerp(tx, (r.left + r.width / 2 - innerWidth / 2) * wpp, w);
-        ty = lerp(ty, -(r.top + r.height / 2 - innerHeight / 2) * wpp, w);
+        const wpp = viewport.width / state.size.width; // หน่วยโลก 3 มิติต่อพิกเซล
+        tx = lerp(tx, (r.left + r.width / 2 - state.size.width / 2) * wpp, w);
+        ty = lerp(ty, -(r.top + r.height / 2 - state.size.height / 2) * wpp, w);
         ts = lerp(ts, (0.5 * r.width * wpp) / 1.67, w); // โมเดลกว้าง ≈ 1.24 หน่วย × scale 1.35
       }
     }
@@ -221,9 +221,9 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       if (!closingSlot.current?.isConnected) closingSlot.current = document.querySelector('[data-closing-slot]');
       const bounds = closingSlot.current?.getBoundingClientRect();
       if (bounds?.width) {
-        const unit = viewport.width / innerWidth;
+        const unit = viewport.width / state.size.width;
         tx = lerp(tx, 0, closingWeight);
-        ty = lerp(ty, (innerHeight / 2 - bounds.top - bounds.height / 2) * unit, closingWeight);
+        ty = lerp(ty, (state.size.height / 2 - bounds.top - bounds.height / 2) * unit, closingWeight);
         ts = lerp(ts, bounds.width * unit / 1.67, closingWeight);
       }
     }
@@ -360,7 +360,10 @@ function SyncedLoop({ onFail }: { onFail: () => void }) {
 
 export default function Drone3D({ quality, onFail, onReady }: { quality: Exclude<Quality, 'off'>; onFail: () => void; onReady?: () => void }) {
   const high = quality === 'high';
-  const steps = high ? [1.5, 1.25, 1] : [1, 0.8];
+  // Keep fine rotor guards sharp on high-density phones without rendering
+  // a full tablet at 3x. The frame monitor can still step down to native CSS size.
+  const mobileDpr = Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(1_500_000 / (innerWidth * innerHeight))));
+  const steps = high ? [1.5, 1.25, 1] : [mobileDpr, (mobileDpr + 1) / 2, 1];
   const [step, setStep] = useState(0);
   const dpr = steps[step];
   const fx = high && step === 0; // แสงสะท้อน + ละอองฝุ่น เฉพาะเครื่องแรงที่ยังไม่ต้องลด
@@ -368,7 +371,7 @@ export default function Drone3D({ quality, onFail, onReady }: { quality: Exclude
     <Canvas
       dpr={dpr}
       camera={{ position: [0, 0, 7], fov: 38 }}
-      gl={{ antialias: high, alpha: true, powerPreference: high ? 'high-performance' : 'low-power', stencil: false }}
+      gl={{ antialias: true, alpha: true, powerPreference: high ? 'high-performance' : 'low-power', stencil: false }}
       frameloop="never"
       style={{ pointerEvents: 'none' }}
       aria-hidden

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 
 export function HeroBackdrop() {
   return (
-    <div id="flight-top" data-hero-backdrop aria-hidden="true" className="landing-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-dvh overflow-hidden">
+    <div id="flight-top" data-hero-backdrop aria-hidden="true" className="landing-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-svh overflow-hidden">
       <div data-parallax="field" className="landing-field-image absolute inset-0" />
       <div data-parallax="clouds" className="landing-clouds absolute" />
       <StarField orbit />
@@ -48,7 +48,7 @@ export function HeroBackdrop() {
 
 export function Hero() {
   return (
-    <section aria-labelledby="landing-title" className="landing-hero landing-container relative grid min-h-dvh items-center pb-10">
+    <section aria-labelledby="landing-title" className="landing-hero landing-container relative grid min-h-svh items-center pb-10">
       <div className="landing-hero-copy relative z-10 max-w-[34rem]">
         <p data-hero-intro="school" className="mb-3 text-sm font-bold text-brand-blue sm:text-base">โรงเรียนลือคำหาญวารินชำราบ</p>
         <h1 id="landing-title" className="font-display text-[clamp(2.6rem,6.8vw,6.2rem)] font-extrabold leading-[1.12] tracking-[-0.025em]">

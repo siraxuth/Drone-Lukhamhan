@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FlightIllustration } from '@/components/FlightIllustration';
-import { LANDING_STORY_QUERY } from '@/scene/quality';
+import { useStoryHeight } from '@/scene/useStoryHeight';
 import { scenes } from './content';
 import { StoryArt } from './StoryArt';
 
@@ -21,15 +21,11 @@ export function Stage({ children }: { children: ReactNode }) {
   const root = useRef<HTMLElement>(null);
   const initialHash = useRef<string | null>(null);
   const [seg, setSeg] = useState(0);
-  const [animated, setAnimated] = useState(false);
+  const height = useStoryHeight();
+  const animated = height > 0;
 
   useEffect(() => {
-    const query = matchMedia(LANDING_STORY_QUERY);
-    if (query.matches) initialHash.current = window.location.hash.slice(1);
-    const sync = () => setAnimated(query.matches);
-    sync();
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
+    initialHash.current = window.location.hash.slice(1);
   }, []);
 
   useEffect(() => {
@@ -39,7 +35,7 @@ export function Stage({ children }: { children: ReactNode }) {
     const update = () => {
       raf = 0;
       const r = el.getBoundingClientRect();
-      const span = r.height - innerHeight;
+      const span = r.height - height;
       const p = span > 0 ? Math.min(0.9999, Math.max(0, -r.top / span)) : 0;
       const next = Math.floor(p * N);
       setSeg((s) => (s === next ? s : next));
@@ -59,26 +55,26 @@ export function Stage({ children }: { children: ReactNode }) {
       removeEventListener('resize', onScroll);
       cancelAnimationFrame(raf);
     };
-  }, [animated]);
+  }, [animated, height]);
 
   const hero = seg === 0;
   const step = Math.max(0, seg - 1);
   // แต่ละช่วงสูง (N-1)/N หน้าจอ และขยับลง 0.5 จอ เพราะ Drone3D เทียบกับ "กึ่งกลางจอ"
-  const slice = `calc(${(N - 1) * 100}dvh / ${N})`;
+  const slice = (N - 1) * height / N;
 
   return (
     <section ref={root} data-scroll-story={animated || undefined} aria-label="โดรนบินได้ยังไง"
-      className="relative" style={animated ? { height: `${N * 100}dvh` } : undefined}>
+      className="relative" style={animated ? { height: N * height } : undefined}>
       {animated && (
         <>
           {['hero', ...scenes.map((s) => s.id)].map((pose, i) => (
-            <div key={pose} data-pose={pose} aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: `calc(${slice} * ${i} + 50dvh)`, height: slice }} />
+            <div key={pose} data-pose={pose} aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: slice * i + height / 2, height: slice }} />
           ))}
 
-          <span id="how" aria-hidden className="absolute inset-x-0" style={{ top: `calc(${slice} + 2px)` }} />
+          <span id="how" aria-hidden className="absolute inset-x-0" style={{ top: slice + 2 }} />
         </>
       )}
-      <div className={animated ? 'sticky top-0 h-dvh overflow-hidden' : undefined}>
+      <div className={animated ? 'sticky top-0 overflow-hidden' : undefined} style={animated ? { height } : undefined}>
         <div className={animated ? 'stage-layer absolute inset-0' : undefined}
           data-on={animated ? hero : undefined} data-from="up" aria-hidden={animated && !hero} inert={animated && !hero}>
           {children}
