@@ -1,6 +1,7 @@
 // Bump whenever the GLBs change: /models assets are cached for seven days.
 const revision = 'rcsa-parts-flush-legs';
 export const DRACO_DECODER_PATH = '/rescue/decoders/draco/';
+export const FIELD_MAT_LOW = '/field/mat-1024.webp';
 export const DRONE_MODEL = {
   high: `/models/drone.glb?v=${revision}`,
   low: `/models/drone-lite.glb?v=${revision}`,

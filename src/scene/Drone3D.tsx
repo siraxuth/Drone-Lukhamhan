@@ -10,7 +10,7 @@ import { paintForTheme, useDarkTheme } from './paint';
 import { poses, type Pose } from './poses';
 import type { Quality } from './quality';
 
-import { LANDING_DRONE_MODEL as MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
+import { DRONE_MODEL as MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 
 type Seg = { name: string; center: number; top: number; height: number };
 
@@ -34,6 +34,8 @@ function useSegments() {
   return segs;
 }
 
+const CAMERA_Z = 7;
+const BASE_FOV = 38;
 const TAU = Math.PI * 2;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const lerp = THREE.MathUtils.lerp;
@@ -49,7 +51,7 @@ function mix(a: Pose, b: Pose, t: number): Pose {
     ...(t < 0.5 ? a : b),
     x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), s: lerp(a.s, b.s, t),
     rx: lerp(a.rx, b.rx, t), ry: lerp(a.ry, b.ry, t),
-    explode: lerp(a.explode, b.explode, t), spin: lerp(a.spin, b.spin, t),
+    spin: lerp(a.spin, b.spin, t),
     my: lerp(a.my, b.my, t), ms: lerp(a.ms, b.ms, t), slot: lerp(a.slot, b.slot, t),
     spins: [0, 1, 2, 3].map((i) => lerp(sa[i], sb[i], t)) as Pose['spins'],
     arrows: lerp(a.arrows, b.arrows, t), alt: lerp(a.alt, b.alt, t),
@@ -71,7 +73,7 @@ function makeArrow(color: string, clockwise: boolean) {
   return { g, mat };
 }
 
-function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
+function Drone({ url, height, onReady }: { url: string; height: number; onReady?: () => void }) {
   const { scene } = useGLTF(url, DRACO_DECODER_PATH);
   // โมเดลถูกดึงและสร้างเสร็จแล้ว (ส่วนนี้ mount หลังพ้น Suspense) → รอเฟรมเดียวให้ภาพขึ้นจอก่อนค่อยบอกว่าพร้อม
   useEffect(() => {
@@ -85,43 +87,24 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
   const heroSlot = useRef<HTMLElement | null>(null);
   const closingSlot = useRef<HTMLElement | null>(null);
   const slotEl = useRef<HTMLElement | null>(null);
-  const { viewport } = useThree();
+  const host = useRef<HTMLElement | null>(null);
+  const crop = useRef(-1);
 
   const rig = useMemo(() => {
     const model = scene.clone(true);
     // Keep the silver airframe visible against both the daylight and night paintings.
     paintForTheme(model, false);
-    const byName: Record<string, THREE.Object3D> = {};
-    model.traverse((o) => { if (o.name) byName[o.name] = o; });
-    // ไฟล์ที่บีบอัดแล้ว (quantize) ย้ายจุดหมุนของใบพัดไปกึ่งกลางกรอบรูป ทำให้ใบพัดหมุนเหวี่ยงนอกแกนมอเตอร์
-    // → ห่อใบพัดด้วยกลุ่มที่จุดหมุนอยู่บนแกนมอเตอร์พอดี (ตำแหน่งที่เห็นไม่เปลี่ยน)
-    for (const n of [1, 2, 3, 4]) {
-      const prop = byName[`Prop_${n}`], motor = byName[`Motor_${n}`];
-      if (!prop || !motor || !prop.parent) continue;
-      const wrap = new THREE.Group();
-      wrap.position.set(motor.position.x, prop.position.y, motor.position.z);
-      prop.parent.add(wrap);
-      prop.position.sub(wrap.position);
-      wrap.add(prop);
-      prop.name = `Prop_${n}_mesh`;
-      wrap.name = `Prop_${n}`;
-      byName[wrap.name] = wrap;
-      byName[prop.name] = prop;
-    }
-    const home: Record<string, THREE.Vector3> = {};
-    Object.entries(byName).forEach(([k, o]) => { home[k] = o.position.clone(); });
-
+    // The flight export has one rigid body and four independent rotor pivots.
     const props = [1, 2, 3, 4].map((n) => {
-      const node = byName[`Prop_${n}`];
+      const node = model.getObjectByName(`Prop_${n}`)!;
       const cw = n % 2 === 1; // ใบ 1, 3 หมุนตามเข็ม
       // วัสดุแยกรายใบ เพื่อจางใบพัดได้ไม่เท่ากัน
       const blades: THREE.MeshStandardMaterial[] = [];
-      node?.traverse((o) => {
+      node.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
-          const mat = (m.material as THREE.MeshStandardMaterial).clone();
+          const mat = m.material as THREE.MeshStandardMaterial;
           mat.transparent = true;
-          m.material = mat;
           blades.push(mat);
         }
       });
@@ -129,37 +112,22 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       const blurMat = new THREE.MeshBasicMaterial({ color: '#9aa3b2', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
       const blur = new THREE.Mesh(new THREE.RingGeometry(0.03, PROP_R, 48), blurMat);
       blur.rotation.x = -Math.PI / 2;
-      node?.add(blur);
+      node.add(blur);
       const arrow = makeArrow(cw ? '#3b82f6' : '#f43f5e', cw);
-      arrow.g.position.copy(home[`Prop_${n}`] ?? new THREE.Vector3()).add(new THREE.Vector3(0, 0.07, 0));
+      arrow.g.position.copy(node.position).add(new THREE.Vector3(0, 0.07, 0));
       model.add(arrow.g);
       return { node, cw, blades, blurMat, arrow, level: 0.7 };
     });
-    // Exported mount IDs also cover the wires, fasteners and ribs of each arm.
-    const exploded = model.children.flatMap(node => {
-      const id = String(node.userData.mount ?? '');
-      if (!id || id.startsWith('prop-')) return [];
-      const arm = Number(id.split('-')[1]);
-      const sx = arm === 1 || arm === 4 ? 1 : -1;
-      const sz = arm <= 2 ? 1 : -1;
-      let offset: [number,number,number] = [sx*.1,-.12,sz*.1];
-      if (id==='battery' || id==='plug') offset=[0,.6,0];
-      else if (/^Guard|^Cage/.test(node.name)) offset=[sx*.16,0,sz*.16];
-      else if (/^MotorCap|^Motor_bell/.test(node.name)) offset=[0,.26,0];
-      else if (/^Motor/.test(node.name)) offset=[0,.1,0];
-      else if (/^Leg/.test(node.name)) offset=[sx*.1,-.4,sz*.1];
-      return [{name:node.name,offset}];
-    });
-    return { model, byName, home, props, exploded };
+    return { model, props };
   }, [scene]);
 
-  const cur = useRef({ initialized: false, x: 0, y: 0, s: 1, rx: 20, ry: -30, pitch: 0, roll: 0, yaw: 0, explode: 0, arrows: 0, vel: 0, alt: 110 });
+  const cur = useRef({ initialized: false, x: 0, y: 0, s: 1, rx: 20, ry: -30, pitch: 0, roll: 0, yaw: 0, arrows: 0, vel: 0, alt: 110 });
 
   useFrame((state, rawDt) => {
     const g = root.current;
     if (!g) return;
     const dt = Math.min(rawDt, 1 / 20); // กันเฟรมกระโดดหลังสลับแท็บ
-    const y = scrollY + state.size.height * 0.5;
+    const y = scrollY + height * 0.5;
     const list = segs.current;
 
     // 1) หาท่าเป้าหมาย: ผสมระหว่าง section ที่อยู่ติดกันตามระยะเลื่อน
@@ -204,6 +172,9 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
     c.vel += (sceneState.velocity - c.vel) * kv;
     sceneState.smoothVelocity = c.vel;
 
+    // Measure poses in the full camera frustum, even when rendering only a slice.
+    const unit = 2 * CAMERA_Z * Math.tan(D2R(BASE_FOV / 2)) / height;
+    const viewport = { width: state.size.width * unit, height: height * unit };
     const narrow = viewport.width < viewport.height * 0.9;
     const half = viewport.width / 2;
     let tx = narrow ? 0 : target.x * half;
@@ -215,9 +186,8 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       if (!heroSlot.current?.isConnected) heroSlot.current = document.querySelector('.landing-hero-poster');
       const r = heroSlot.current?.getBoundingClientRect();
       if (r?.width) {
-        const unit = viewport.width / state.size.width;
         tx = (r.left + r.width / 2 - state.size.width / 2) * unit;
-        ty = (state.size.height / 2 - r.top - r.height / 2) * unit;
+        ty = (height / 2 - r.top - r.height / 2) * unit;
         ts = r.width * unit / 2.19;
       }
     }
@@ -227,7 +197,7 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       if (r && r.width > 0) {
         const wpp = viewport.width / state.size.width; // หน่วยโลก 3 มิติต่อพิกเซล
         tx = lerp(tx, (r.left + r.width / 2 - state.size.width / 2) * wpp, w);
-        ty = lerp(ty, -(r.top + r.height / 2 - state.size.height / 2) * wpp, w);
+        ty = lerp(ty, -(r.top + r.height / 2 - height / 2) * wpp, w);
         ts = lerp(ts, (0.5 * r.width * wpp) / 1.67, w); // โมเดลกว้าง ≈ 1.24 หน่วย × scale 1.35
       }
     }
@@ -235,9 +205,8 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       if (!closingSlot.current?.isConnected) closingSlot.current = document.querySelector('[data-closing-slot]');
       const bounds = closingSlot.current?.getBoundingClientRect();
       if (bounds?.width) {
-        const unit = viewport.width / state.size.width;
         tx = 0;
-        ty = (state.size.height / 2 - bounds.top - bounds.height / 2) * unit;
+        ty = (height / 2 - bounds.top - bounds.height / 2) * unit;
         ts = Math.min(bounds.width, bounds.height * 1.4) * unit / 2.12;
       }
     }
@@ -246,10 +215,25 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
     c.x += (tx - c.x) * k; c.y += (ty - c.y) * k; c.s += (ts - c.s) * k;
     c.rx += (target.rx - c.rx) * k; c.ry += (target.ry - c.ry) * k;
     c.pitch += (pitch + lean - c.pitch) * k; c.roll += (roll - c.roll) * k; c.yaw += (yaw - c.yaw) * k;
-    c.explode += (target.explode - c.explode) * k;
     c.arrows += (target.arrows - c.arrows) * k;
     c.alt += (target.alt - c.alt) * k;
 
+    // Move a smaller drawing buffer with the drone. View offsets preserve the
+    // original perspective and screen coordinates without stretching pixels.
+    const spare = height - state.size.height;
+    const top = Math.round(THREE.MathUtils.clamp(spare / 2 - c.y / unit, 0, Math.max(0, spare)));
+    const camera = state.camera as THREE.PerspectiveCamera;
+    if (spare > 0 && (crop.current !== top || camera.view?.fullHeight !== height ||
+        camera.view?.width !== state.size.width || camera.view?.height !== state.size.height)) {
+      camera.setViewOffset(state.size.width, height, 0, top, state.size.width, state.size.height);
+      host.current ??= state.gl.domElement.closest<HTMLElement>('[data-landing-scene]');
+      host.current?.style.setProperty('--drone-top', top + 'px');
+      crop.current = top;
+    } else if (spare <= 0 && crop.current >= 0) {
+      camera.clearViewOffset();
+      host.current?.style.removeProperty('--drone-top');
+      crop.current = -1;
+    }
     g.position.set(c.x, c.y, 0);
     g.scale.setScalar(c.s * 1.35);
     // แยก 2 ชั้น: ชั้นนอก = มุมกล้องที่ก้มมอง (คงที่ในฉาก) · ชั้นใน = ท่าของโดรนเอง
@@ -263,7 +247,7 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
     rig.props.forEach((p, i) => {
       p.level += (Math.min(1, levels[i] + boost) - p.level) * kv;
       const lv = p.level;
-      if (p.node) p.node.rotation.y += (p.cw ? -1 : 1) * lv * MAX_REV * TAU * dt;
+      p.node.rotateY((p.cw ? -1 : 1) * lv * MAX_REV * TAU * dt);
       const blur = smooth(THREE.MathUtils.clamp((lv - 0.3) / 0.6, 0, 1));
       p.blurMat.opacity = blur * 0.32;
       p.blades.forEach((m) => { m.opacity = 1 - blur * 0.8; });
@@ -272,23 +256,6 @@ function Drone({ url, onReady }: { url: string; onReady?: () => void }) {
       p.arrow.g.visible = c.arrows > 0.01;
     });
 
-    // 5) แยกชิ้นส่วน (ฉาก "รู้จักเครื่อง")
-    const e = c.explode;
-    const place = (name: string, ox: number, oy: number, oz: number) => {
-      const o = rig.byName[name], h = rig.home[name];
-      if (o && h) o.position.set(h.x + ox * e, h.y + oy * e, h.z + oz * e);
-    };
-    for (let n = 1; n <= 4; n++) {
-      const sx = n === 1 || n === 4 ? 1 : -1, sz = n <= 2 ? 1 : -1;
-      place(`Prop_${n}`, sx * 0.08, 0.42, sz * 0.08);
-
-    }
-    for (const {name,offset} of rig.exploded) place(name,...offset);
-    place('Pods', 0, -0.2, 0);
-    place('Camera', 0, 0, 0.35); place('Lens', 0, 0, 0.42);
-    place('LED_Front', 0, 0, 0.28); place('LED_Back', 0, 0, -0.28);
-
-    // 6) ค่าให้ HUD (หน่วยที่คนอ่านเข้าใจ)
     const tel = sceneState.telemetry;
     tel.alt = c.alt;
     tel.roll = Math.round(c.roll);
@@ -315,7 +282,7 @@ function Rig() {
     cam.position.x += (state.pointer.x * 0.4 - cam.position.x) * k;
     cam.position.y += (state.pointer.y * 0.25 - cam.position.y) * k;
     cam.lookAt(0, 0, 0);
-    const fov = 38 + Math.min(8, Math.abs(sceneState.smoothVelocity) / 400);
+    const fov = BASE_FOV + Math.min(8, Math.abs(sceneState.smoothVelocity) / 400);
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * k;
       cam.updateProjectionMatrix();
@@ -382,7 +349,7 @@ function SyncedLoop({ onFail }: { onFail: () => void }) {
   return null;
 }
 
-export default function Drone3D({ quality, onFail, onReady }: { quality: Exclude<Quality, 'off'>; onFail: () => void; onReady?: () => void }) {
+export default function Drone3D({ height, quality, onFail, onReady }: { height: number; quality: Exclude<Quality, 'off'>; onFail: () => void; onReady?: () => void }) {
   const high = quality === 'high';
   const dark = useDarkTheme();
   // Keep fine rotor guards sharp on high-density phones without rendering
@@ -395,10 +362,10 @@ export default function Drone3D({ quality, onFail, onReady }: { quality: Exclude
   return (
     <Canvas
       dpr={dpr}
-      camera={{ position: [0, 0, 7], fov: 38 }}
+      camera={{ position: [0, 0, CAMERA_Z], fov: BASE_FOV }}
       gl={{ antialias: true, alpha: true, powerPreference: high ? 'high-performance' : 'low-power', stencil: false }}
       frameloop="never"
-      style={{ pointerEvents: 'none' }}
+      style={{ pointerEvents: 'none', height: high ? '100%' : 'min(100%, 100vw)', transform: 'translateY(var(--drone-top, 0px))' }}
       aria-hidden
     >
       <AdaptiveQuality atMin={step === steps.length - 1} onDecline={() => setStep((s) => Math.min(steps.length - 1, s + 1))} onFail={onFail} />
@@ -415,7 +382,7 @@ export default function Drone3D({ quality, onFail, onReady }: { quality: Exclude
           <Lightformer form="rect" intensity={3} color="#ffffff" position={[6, 1, -2]} scale={[2, 8, 1]} />
         </Environment>
       )}
-      <Drone url={MODEL[quality]} onReady={onReady} />
+      <Drone height={height} url={MODEL[quality]} onReady={onReady} />
       <Rig />
     </Canvas>
   );

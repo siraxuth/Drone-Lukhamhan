@@ -15,7 +15,6 @@ export type Pose = {
   label: string;
   x: number; y: number; s: number;
   rx: number; ry: number;
-  explode: number;
   spin: number;
   spins?: [number, number, number, number];
   arrows: number;
@@ -26,7 +25,7 @@ export type Pose = {
 };
 
 const P = (label: string, p: Partial<Pose>): Pose => ({
-  label, x: 0.5, y: 0, s: 1, rx: 22, ry: -28, explode: 0, spin: 0.7, arrows: 0, move: 'hover', my: 0.22, ms: 0.25, slot: 0, alt: 110, ...p,
+  label, x: 0.5, y: 0, s: 1, rx: 22, ry: -28, spin: 0.7, arrows: 0, move: 'hover', my: 0.22, ms: 0.25, slot: 0, alt: 110, ...p,
 });
 
 export const poses: Record<string, Pose> = {
@@ -44,7 +43,7 @@ export const poses: Record<string, Pose> = {
 
   protocol: P('รับคำสั่ง', { x: 0.62, y: 0.35, s: 0.55, rx: 26, ry: -40, spin: 0.8 }),
   code: P('ทำตามโค้ด', { x: 0, y: 0.1, s: 0.7, rx: 30, ry: 25, spin: 0.6 }),
-  specs: P('แยกชิ้นส่วนให้ดู', { x: 0.55, y: 0.18, s: 0.9, rx: 40, ry: 25, explode: 1, spin: 0, move: 'none', alt: 0 }),
+  specs: P('แยกชิ้นส่วนให้ดู', { x: 0.55, y: 0.18, s: 0.9, rx: 40, ry: 25, spin: 0, move: 'none', alt: 0 }),
   field: P('บินเหนือสนาม', { x: -0.14, y: 0.49, s: 0.51, rx: 78, ry: 20, spin: 0.9, alt: 150 }),
   dronelightshow: P('โดรนแปรอักษร', { x: 0.62, y: 0.05, s: 0.78, rx: 32, ry: -28, spin: 0.8, my: 0.18, ms: 0.2, alt: 120 }),
   showcase: P('โชว์ผลงาน', { x: 0.62, y: -0.25, s: 0.6, rx: 18, ry: -50, spin: 0.9, alt: 120 }),

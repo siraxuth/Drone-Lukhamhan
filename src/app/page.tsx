@@ -26,32 +26,33 @@ export default function Home() {
       <Tour id="home" steps={homeTour} manual />
       <Header frame />
       <HeroBackdrop />
-      <SceneLayer />
-      <main className="landing-home relative">
-        <Stage><Hero /></Stage>
-        <div className="paper-band paper-mist">
-          <PaperEdge cut="cloud" />
-          <LearningPaths />
-        </div>
-        <div className="into-night"><PaperEdge flip /></div>
-        <div className="flight-night">
-          <Lettering />
-        </div>
-        <WeatherBreak />
-        <Showcase />
-        <div className="paper-band paper-sand">
-          <PaperEdge cut="deckle" />
-          <ClubTimeline />
-          <PaperEdge cut="cloud" flip />
-        </div>
-        <Field />
-        <div className="paper-band paper-mist">
-          <PaperEdge cut="ridge" />
-          <Steps />
-          <PaperEdge cut="cloud" flip />
-        </div>
-        <Closing />
-      </main>
+      <SceneLayer>
+        <main className="landing-home relative">
+          <Stage><Hero /></Stage>
+          <div className="paper-band paper-mist">
+            <PaperEdge cut="cloud" />
+            <LearningPaths />
+          </div>
+          <div className="into-night"><PaperEdge flip /></div>
+          <div className="flight-night">
+            <Lettering />
+          </div>
+          <WeatherBreak />
+          <Showcase />
+          <div className="paper-band paper-sand">
+            <PaperEdge cut="deckle" />
+            <ClubTimeline />
+            <PaperEdge cut="cloud" flip />
+          </div>
+          <Field />
+          <div className="paper-band paper-mist">
+            <PaperEdge cut="ridge" />
+            <Steps />
+            <PaperEdge cut="cloud" flip />
+          </div>
+          <Closing />
+        </main>
+      </SceneLayer>
     </>
   );
 }

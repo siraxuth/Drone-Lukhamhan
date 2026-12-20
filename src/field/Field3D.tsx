@@ -7,7 +7,7 @@ import { DroneRuntimeContext, RuntimeDrone, PhysicalParticles } from '@/drone/Dr
 import { useContext } from 'react';
 import { PayloadRig } from './PayloadRig';
 import type { GatePositions, Payload } from '@/flight/payload';
-import { DRONE_MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
+import { DRONE_MODEL, DRACO_DECODER_PATH, FIELD_MAT_LOW } from '@/lib/drone-assets';
 import { DroneLedRing, type RingRgb } from './DroneLedRing';
 import { simulatorAirframe } from './simulator-airframe';
 
@@ -92,7 +92,7 @@ const C = {
 };
 
 export function Mat({ low }: { low: boolean }) {
-  const tex = useTexture(low ? '/field/mat-1024.webp' : '/field/mat-2048.webp');
+  const tex = useTexture(low ? FIELD_MAT_LOW : '/field/mat-2048.webp');
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = low ? 2 : 8;
   return (

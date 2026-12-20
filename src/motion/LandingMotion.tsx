@@ -47,9 +47,13 @@ export function LandingMotion() {
         defaults: { ease: 'none', duration: 1 },
         scrollTrigger: { trigger: backdrop, start: 'top top', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
       });
-      const planes = [...backdrop.querySelectorAll<HTMLElement | SVGElement>('[data-depth]')].map((el) => {
+      // Keep the masked sky, clouds and hills on one plane on touch screens.
+      // Only the foreground needs to move independently for parallax.
+      const touch = matchMedia('(pointer: coarse)').matches;
+      const layers = touch ? '.grass-plate' : '[data-depth]';
+      const planes = [...backdrop.querySelectorAll<HTMLElement | SVGElement>(layers)].map((el) => {
         const depth = Number(el.dataset.depth);
-        flight.to(el, { yPercent: (1 - depth) * 32 + 3 }, 0);
+        flight.to(el, { yPercent: touch ? -12 : (1 - depth) * 32 + 3 }, 0);
         return {
           depth,
           x: gsap.quickTo(el, 'x', { duration: .8, ease: 'power3.out' }),
@@ -66,8 +70,10 @@ export function LandingMotion() {
         }
       };
       const center = () => pan();
-      window.addEventListener('pointermove', pan);
-      document.documentElement.addEventListener('pointerleave', center);
+      if (!touch) {
+        window.addEventListener('pointermove', pan);
+        document.documentElement.addEventListener('pointerleave', center);
+      }
       flight.to(backdrop, { yPercent: 46 }, 0)
         .to(backdrop, { opacity: 0, duration: 0.48 }, 0.38)
         .to(heroCopy, { y: -55, opacity: 0, duration: 0.5 }, 0.18)

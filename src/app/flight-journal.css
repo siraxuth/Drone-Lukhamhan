@@ -109,6 +109,12 @@ body:has(.landing-home) {
   .sky-sparks path { animation: sparkle 3.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
   @keyframes sparkle { from { opacity: .32; scale: .4; } to { opacity: 1; scale: 1.05; } }
 }
+@media (pointer: coarse) {
+  .landing-home::before { content: none; }
+  .landing-backdrop { will-change: transform; }
+  .sky-sparks path { animation: none; }
+}
+.stage-layer[data-on="false"] .story-art .flow { animation-play-state: paused; }
 .hero-scroll:focus-visible { opacity: 1 !important; }
 .landing-home > section:first-child, .landing-closing > [data-reveal-group] { position: relative; z-index: 2; }
 .story-copy { display: grid; }
@@ -166,7 +172,7 @@ body:has(.landing-home) {
 }
 #field .field-preview { aspect-ratio: 16/11; position: relative; overflow: hidden; }
 .field-preview > img { object-fit: cover; }
-.field-preview[data-ready] > img { opacity: 0; }
+.field-preview:not([data-ready]) > .field-canvas { opacity: 0; }
 .field-preview > .field-canvas { position: absolute; inset: 0; pointer-events: none; }
 #field figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .landing-home #field h2 span { color: inherit; }
@@ -175,7 +181,7 @@ body:has(.landing-home) {
 #field:has([data-competition-view]) [data-practice] { display: none; }
 #field:has([data-competition-view]) [data-competition] { display: inline; }
 @media (prefers-reduced-motion: no-preference) and (min-height: 680px) {
-  #field:has([data-ready]) { min-height: 175svh; }
+  #field:has([data-enabled]) { min-height: 175svh; }
   #field .field-layout { position: sticky; top: max(5.5rem, (100svh - min(40vw,32rem)) / 2); }
 }
 .journal-route { align-items: start; }
