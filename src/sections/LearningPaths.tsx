@@ -1,3 +1,4 @@
+import { Pencil } from './FlightInk';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 
@@ -11,12 +12,11 @@ const tracks = [
 export function LearningPaths() {
   return (
     <section id="about" aria-labelledby="landing-paths" className="landing-container py-12 sm:py-16">
-      <h2 id="landing-paths" data-reveal-item className="font-display font-extrabold">อยากลอง<span>อะไร?</span></h2>
+      <h2 id="landing-paths" data-reveal-item className="font-display font-extrabold">อยากลอง<span className="ink-word">อะไร?<Pencil kind="loop" /></span></h2>
       <div className="journal-choices">
         {tracks.map(({ kind, title, description, href }) => (
           <Link key={kind} href={href} data-flight-track={kind} data-reveal-item>
-            <span className="journal-sticker" aria-hidden="true" />
-            <h3 className="flex items-center justify-center gap-1 font-display font-extrabold">
+            <h3 className="flex items-center justify-between gap-1 font-display font-extrabold">
               {title}<ArrowUpRight className="size-5 shrink-0" aria-hidden />
             </h3>
             <p>{description}</p>

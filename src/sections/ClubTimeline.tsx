@@ -1,3 +1,4 @@
+import { NorthStar } from './FlightInk';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
@@ -37,18 +38,18 @@ export function ClubTimeline() {
       aria-labelledby="club-timeline-title"
       className="landing-container scroll-mt-24 py-14 sm:py-20"
     >
-      <div className="journal-history grid grid-cols-1 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-8 xl:gap-x-12 xl:p-10">
+      <div className="journal-history grid grid-cols-1 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-x-8 xl:gap-x-12">
         <h2
           id="club-timeline-title"
           data-reveal-item
-          className="px-1 font-display text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-[1.13] tracking-tight lg:col-start-1 lg:row-start-1"
+          className="px-1 font-display text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-[1.13] lg:col-start-1 lg:row-start-1"
         >
           เส้นทางของ
           <span className="block text-brand-blue">ชมรมโดรน</span>
         </h2>
 
-        <figure data-reveal-item className="relative min-w-0 self-center squircle-3xl border border-line bg-surface/75 p-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 sm:p-3">
-          <div className="group relative aspect-[16/10] overflow-hidden squircle-2xl lg:aspect-[4/3]">
+        <figure data-reveal-item className="relative min-w-0 self-center lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="group relative aspect-[16/10] overflow-hidden squircle-md lg:aspect-[4/3]">
             <Image
               src={about.cover.src}
               alt={about.cover.alt}
@@ -56,18 +57,8 @@ export function ClubTimeline() {
               sizes="(min-width: 1344px) 36rem, (min-width: 1024px) 48vw, 100vw"
               className="object-cover object-[50%_32%] motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-[1.035]"
             />
-            <div aria-hidden className="pointer-events-none absolute inset-3 flex flex-col justify-between sm:inset-4">
-              <div className="flex justify-between">
-                <span className="size-4 border-s-2 border-t-2 border-canvas/90" />
-                <span className="size-4 border-e-2 border-t-2 border-canvas/90" />
-              </div>
-              <div className="flex justify-between">
-                <span className="size-4 border-s-2 border-b-2 border-canvas/90" />
-                <span className="size-4 border-e-2 border-b-2 border-canvas/90" />
-              </div>
-            </div>
           </div>
-          <figcaption className="px-2 pb-1 pt-3 text-sm text-muted-foreground sm:px-3">
+          <figcaption className="pt-3 text-sm text-muted-foreground">
             {about.cover.caption}
           </figcaption>
         </figure>
@@ -76,10 +67,7 @@ export function ClubTimeline() {
           <ol className="ms-2 border-s border-brand-blue/35">
             {highlights.map((entry) => (
               <li key={entry.id} data-reveal-item className="relative ps-3 sm:ps-4">
-                <span
-                  aria-hidden
-                  className="absolute -start-[5px] top-[1.1rem] size-[9px] rotate-45 border border-surface bg-brand-blue sm:top-[1.25rem]"
-                />
+                <span className="timeline-pin"><NorthStar /></span>
                 <Link
                   href={`/about#${entry.id}`}
                   className="group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 squircle-xl px-2 py-2.5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:py-3"

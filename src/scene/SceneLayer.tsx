@@ -7,7 +7,7 @@ import { useStoryHeight } from './useStoryHeight';
 
 const Drone3D = dynamic(() => import('./Drone3D'), { ssr: false });
 
-class SceneFallback extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+export class SceneFallback extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {

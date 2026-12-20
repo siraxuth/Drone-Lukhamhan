@@ -15,9 +15,6 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
     if (!el) return;
     const remaining = el.scrollWidth - el.clientWidth - el.scrollLeft;
     setEdge({ start: el.scrollLeft <= 1, end: remaining <= 1 });
-    const fade = Math.min(64, el.clientWidth * 0.08);
-    el.style.setProperty('--fade-start', Math.min(fade, Math.max(0, el.scrollLeft)) + 'px');
-    el.style.setProperty('--fade-end', Math.min(fade, Math.max(0, remaining)) + 'px');
     const w = Math.min(1, el.clientWidth / el.scrollWidth);
     setBar({ width: w, left: el.scrollWidth > el.clientWidth ? (el.scrollLeft / (el.scrollWidth - el.clientWidth)) * (1 - w) : 0 });
   }, []);
@@ -28,19 +25,7 @@ export function ShowcaseRail({ children }: { children: React.ReactNode }) {
     const ro = new ResizeObserver(sync);
     if (!el) return;
     ro.observe(el);
-    // The rail is the clipping boundary. A fully visible card stays crisp even
-    // when the whole section is only partly in the browser viewport.
-    const visibility = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const fraction = entry.intersectionRect.width / entry.boundingClientRect.width;
-        entry.target.toggleAttribute('data-clipped', entry.isIntersecting && fraction < 0.5);
-      }
-    }, { root: el, threshold: [0, .5, 1] });
-    for (const card of el.children) visibility.observe(card);
-    return () => {
-      ro.disconnect();
-      visibility.disconnect();
-    };
+    return () => ro.disconnect();
   }, [sync]);
 
   const by = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * (ref.current.clientWidth * 0.8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });

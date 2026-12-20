@@ -1,10 +1,10 @@
 import './flight-journal.css';
+import { PaperEdge, WeatherBreak } from '@/sections/FlightInk';
 import { FlightIntro } from '@/sections/FlightIntro';
 import { LandingMotion } from '@/motion/LandingMotion';
 import { Header } from '@/sections/Header';
 import { SceneLayer } from '@/scene/SceneLayer';
 import { Hero, HeroBackdrop } from '@/sections/Hero';
-import { LandingTrace } from '@/sections/LandingTrace';
 import { LearningPaths } from '@/sections/LearningPaths';
 import { Stage } from '@/sections/Stage';
 import { Lettering } from '@/sections/Lettering';
@@ -29,12 +29,27 @@ export default function Home() {
       <SceneLayer />
       <main className="landing-home relative">
         <Stage><Hero /></Stage>
-        <LandingTrace trace="course"><LearningPaths /></LandingTrace>
-        <LandingTrace trace="sweep" tone="rose"><Lettering /></LandingTrace>
-        <LandingTrace trace="course" side="left" tone="violet"><Showcase /></LandingTrace>
-        <LandingTrace trace="orbit"><ClubTimeline /></LandingTrace>
-        <LandingTrace trace="sweep" side="left" tone="aqua"><Field /></LandingTrace>
-        <LandingTrace trace="course" tone="violet"><Steps /></LandingTrace>
+        <div className="paper-band paper-mist">
+          <PaperEdge cut="cloud" />
+          <LearningPaths />
+        </div>
+        <div className="into-night"><PaperEdge flip /></div>
+        <div className="flight-night">
+          <Lettering />
+        </div>
+        <WeatherBreak />
+        <Showcase />
+        <div className="paper-band paper-sand">
+          <PaperEdge cut="deckle" />
+          <ClubTimeline />
+          <PaperEdge cut="cloud" flip />
+        </div>
+        <Field />
+        <div className="paper-band paper-mist">
+          <PaperEdge cut="ridge" />
+          <Steps />
+          <PaperEdge cut="cloud" flip />
+        </div>
         <Closing />
       </main>
     </>

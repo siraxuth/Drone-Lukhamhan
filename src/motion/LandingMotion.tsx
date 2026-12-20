@@ -43,84 +43,66 @@ export function LandingMotion() {
       lenis.on('scroll', sync);
       gsap.ticker.add(tick);
 
-      gsap.timeline({
+      const flight = gsap.timeline({
         defaults: { ease: 'none', duration: 1 },
         scrollTrigger: { trigger: backdrop, start: 'top top', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
-      })
-        .to('[data-parallax="field"]', { yPercent: 18 }, 0)
-        .to('[data-parallax="clouds"]', { y: () => innerHeight * 0.33, xPercent: -4, opacity: 0.16 }, 0)
-        .to('.star-lights', { yPercent: 22, xPercent: -3 }, 0)
-        .to('.star-map', { yPercent: 42, rotation: 8 }, 0)
-        .to('[data-parallax="signals"]', { yPercent: 38, opacity: 0 }, 0)
-        .to('[data-parallax="route"]', { yPercent: 57, opacity: 0 }, 0)
-        .to('[data-parallax="pilots"]', { yPercent: 9 }, 0)
-        .to(heroCopy, { y: -28, opacity: 0, duration: 0.62 }, 0.22);
-
-      // Use DOM targets because this matchMedia context is scoped to the hero.
-      const travel = (distance: number) => () => distance * Math.min(1, innerWidth / 900);
-      const drift = (selector: string, distance: number, angle = 0) => {
-        landing.querySelectorAll<HTMLElement>(selector).forEach((layer, index) => {
-          const direction = index % 2 ? -1 : 1;
-          gsap.fromTo(layer, { y: travel(distance), rotation: angle * direction }, {
-            y: travel(-distance), rotation: -angle * direction, ease: 'none',
-            scrollTrigger: {
-              trigger: layer.closest('section, aside, .footer-horizon') ?? layer.parentElement,
-              start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true,
-            },
-          });
-        });
-      };
-      drift('.journal-sticker', 42, 9);
-      drift('.lightshow-preview', 46, 3);
-      drift('.album a.landing-panel img', 12);
-      drift('.journal-history figure', 54, 4);
-      drift('#field figure', 44, -3);
-      drift('.journal-route li a > span:first-child', 10, 14);
-      drift('.landing-closing-art', 18);
-      drift('.landing-closing .star-map', 20, 4);
-      drift('#makers .star-lights, .footer-horizon .star-lights', 30);
-      drift('#makers a > div:first-child', -30);
-
-      landing.querySelectorAll<HTMLElement>('.landing-trace-section').forEach((chapter) => {
-        const seam = chapter.querySelector('.flight-seam');
-        const line = chapter.querySelector('[data-flight-line]');
-        const albumRoute = chapter.querySelector('[data-album-route]');
-        const trace = chapter.querySelector('.landing-trace svg');
-        const sequence = gsap.timeline({
-          defaults: { ease: 'none' },
-          scrollTrigger: { trigger: chapter, start: 'top bottom', end: 'bottom top', scrub: true },
-        });
-        const lights = chapter.querySelector('.star-lights');
-        const stars = chapter.querySelectorAll('.star-map g path');
-        if (lights) sequence.fromTo(lights, { yPercent: -3 }, { yPercent: 4, duration: 1 }, 0);
-        if (stars.length) sequence.from(stars, {
-          opacity: 0, scale: .3, transformOrigin: 'center', stagger: .035, duration: .16,
-        }, .04);
-        if (albumRoute) sequence.fromTo(albumRoute,
-          { strokeDasharray: 1, strokeDashoffset: 1 },
-          { strokeDashoffset: 0, duration: .32 }, .06);
-        if (trace) sequence.fromTo(trace, { yPercent: 14 }, { yPercent: -12, duration: 1 }, 0);
-        if (line) sequence.fromTo(line, { strokeDasharray: 1, strokeDashoffset: 1 },
-          { strokeDashoffset: 0, duration: 0.55 }, 0);
-        if (seam && !chapter.querySelector('#about')) {
-          const clouds = gsap.timeline({
-            defaults: { duration: 1, ease: 'none' },
-            scrollTrigger: { trigger: seam, start: 'top bottom', end: 'bottom top', scrub: true },
-          });
-          clouds.fromTo(seam.children[0], { xPercent: -4, yPercent: -10 }, { xPercent: 4, yPercent: 10 }, 0)
-            .fromTo(seam.children[1], { xPercent: 6, yPercent: 12 }, { xPercent: -6, yPercent: -12 }, 0);
+      });
+      const planes = [...backdrop.querySelectorAll<HTMLElement | SVGElement>('[data-depth]')].map((el) => {
+        const depth = Number(el.dataset.depth);
+        flight.to(el, { yPercent: (1 - depth) * 32 + 3 }, 0);
+        return {
+          depth,
+          x: gsap.quickTo(el, 'x', { duration: .8, ease: 'power3.out' }),
+          y: gsap.quickTo(el, 'y', { duration: .8, ease: 'power3.out' }),
+        };
+      });
+      const pan = (event?: PointerEvent) => {
+        if (event && (event.pointerType !== 'mouse' || scrollY > innerHeight)) return;
+        const dx = event ? event.clientX - innerWidth / 2 : 0;
+        const dy = event ? event.clientY - innerHeight / 2 : 0;
+        for (const plane of planes) {
+          plane.x(-dx * .064 * plane.depth);
+          plane.y(-dy * .045 * plane.depth);
         }
+      };
+      const center = () => pan();
+      window.addEventListener('pointermove', pan);
+      document.documentElement.addEventListener('pointerleave', center);
+      flight.to(backdrop, { yPercent: 46 }, 0)
+        .to(backdrop, { opacity: 0, duration: 0.48 }, 0.38)
+        .to(heroCopy, { y: -55, opacity: 0, duration: 0.5 }, 0.18)
+        .to(landing.querySelector('.hero-scroll'), { opacity: 0, y: 16, duration: 0.18 }, 0);
+
+      landing.querySelectorAll<SVGPathElement>('[data-draw]').forEach((stroke) => {
+        const trigger = stroke.closest('.flight-night, .weather-break, .flight-sketch, .field-circuit, .footer-horizon, h2');
+        gsap.fromTo(stroke, { strokeDasharray: 1, strokeDashoffset: 1 }, {
+          strokeDashoffset: 0, ease: 'none',
+          scrollTrigger: { trigger, start: 'top 92%', end: trigger?.matches('.flight-night') ? 'bottom 50%' : 'top 52%', scrub: true },
+        });
+      });
+      landing.querySelectorAll('.weather-break .cloud-plate, .sketch-drone').forEach((el, index) => {
+        gsap.fromTo(el, { xPercent: index === 1 ? 6 : -6, yPercent: 6 }, {
+          xPercent: 0, yPercent: -3, ease: 'none',
+          scrollTrigger: { trigger: el.parentElement, start: 'top bottom', end: 'bottom top', scrub: true },
+        });
       });
 
-      const horizon = landing.querySelector('.footer-horizon');
-      const route = horizon?.querySelector('[data-footer-route]');
-      if (horizon && route) {
-        gsap.fromTo(route, { strokeDasharray: 1, strokeDashoffset: 1 }, {
-          strokeDashoffset: 0, ease: 'none',
-          scrollTrigger: { trigger: horizon, start: 'top 90%', end: 'center 54%', scrub: true },
+      landing.querySelectorAll<SVGPathElement>('.paper-shadow').forEach((edge) => {
+        gsap.fromTo(edge, { xPercent: -4, yPercent: -10 }, {
+          xPercent: 4, yPercent: -22, ease: 'none',
+          scrollTrigger: { trigger: edge.closest('.paper-edge'), start: 'top bottom', end: 'bottom top', scrub: true },
         });
-        drift('.footer-paint', -28);
-      }
+      });
+
+      // Only move media inside cropped frames, keeping reading and click targets stable.
+      landing.querySelectorAll<HTMLElement>('.journal-history img, .maker-photo img, .landing-closing .grounds, .footer-paint').forEach((image) => {
+        gsap.fromTo(image, { yPercent: -4, scale: 1.1 }, {
+          yPercent: 4, scale: 1.1, ease: 'none',
+          scrollTrigger: {
+            trigger: image.parentElement, start: 'top bottom', end: 'bottom top', scrub: true,
+          },
+        });
+      });
 
       // Stage switches from a static fallback to a multi-screen story on hydration.
       const layout = new ResizeObserver(() => ScrollTrigger.refresh());
@@ -144,6 +126,8 @@ export function LandingMotion() {
       });
 
       return () => {
+        window.removeEventListener('pointermove', pan);
+        document.documentElement.removeEventListener('pointerleave', center);
         cancelAnimationFrame(frame);
         observer.disconnect();
         layout.disconnect();
@@ -158,7 +142,7 @@ export function LandingMotion() {
       };
     }, backdrop);
 
-    return () => motion.revert();
+    return () => { motion.revert(); };
   }, []);
 
   return null;

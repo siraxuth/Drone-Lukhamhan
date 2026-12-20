@@ -18,48 +18,12 @@
   --landing-card-surface: color-mix(in oklab, var(--surface) 97%, var(--foreground));
 }
 
-.landing-home .landing-primary {
-  color: var(--club-action-ink);
-  background-color: color-mix(in oklab, var(--brand-blue) 89%, var(--foreground));
-}
-
-.landing-home .landing-primary:hover {
-  background-color: color-mix(in oklab, var(--brand-blue) 77%, var(--foreground));
-}
-
-.landing-field-image {
-  background: url('/landing/campus.webp') 63% 58% / cover;
-}
-
-
-
 .scene-poster {
   background: url('/landing/drone-preview-light.webp') center / contain no-repeat;
 }
 
 .dark .scene-poster {
-  background-image: url('/landing/drone-preview-dark.webp');
-}
-
-.landing-hero-poster {
-  aspect-ratio: 960 / 650;
-  top: 33%;
-  right: 6%;
-  width: min(38vw, 58svh);
-  transform: translateY(-50%);
-}
-
-.lightshow-preview {
-  background: color-mix(in oklab, var(--landing-card-surface) 93%, var(--brand-red));
-  transition: border-color 180ms ease;
-}
-
-.lightshow-preview:hover { border-color: var(--brand-red); }
-
-.lightshow-preview-media {
-  background: linear-gradient(153deg,
-    color-mix(in oklab, var(--brand-blue) 12%, var(--canvas)),
-    color-mix(in oklab, var(--club-aqua) 5%, var(--canvas)));
+  filter: brightness(.86) saturate(.8);
 }
 
 .landing-home .lesson-feature {
@@ -290,29 +254,14 @@ a.flight-track:hover {
   border-color: color-mix(in oklab, var(--brand-blue) 24%, var(--line));
 }
 
-.landing-lightshow {
-  background: radial-gradient(ellipse 40% 38% at 60% 47%, color-mix(in oklab, var(--brand-red) 7%, transparent), transparent);
-}
-
-.landing-closing {
-  background: radial-gradient(ellipse 47% 38% at 50% 50%, color-mix(in oklab, var(--brand-blue) 7%, transparent), transparent);
-}
-
-.landing-closing-art {
-  opacity: 0.32;
-  mask-image: linear-gradient(to right, black, transparent 34%, transparent 66%, black);
-}
-
 .landing-home footer {
   background: var(--surface);
   backdrop-filter: none;
 }
 
-.dark .landing-home .landing-closing-art { opacity: 0.22; }
 .dark .landing-home .path-section-rule { opacity: 0.7; }
 .dark .landing-home .path-card-art svg { opacity: 0.68; }
 .dark .landing-home .path-card-detail { opacity: 0.38; }
-.dark .landing-home .landing-trace { opacity: 0.72; }
 
 @media (prefers-reduced-motion: no-preference) {
   .landing-hero-copy:has(:focus-visible) {
@@ -341,65 +290,13 @@ a.flight-track:hover {
 }
 
 @keyframes landing-text-rise {
-  from { opacity: 0; translate: 0 1.5rem; filter: blur(5px); }
-  to { opacity: 1; translate: 0 0; filter: blur(0); }
+  from { opacity: 0; translate: 0 1.5rem; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 @keyframes landing-section-rise {
   from { opacity: 0; translate: 0 1.6rem; }
   to { opacity: 1; translate: 0 0; }
-}
-
-.landing-trace-section {
-  position: relative;
-  isolation: isolate;
-  --landing-trace-ink: var(--brand-blue);
-}
-
-.landing-trace-section[data-trace-tone="rose"] { --landing-trace-ink: var(--brand-red); }
-.landing-trace-section[data-trace-tone="violet"] { --landing-trace-ink: var(--club-violet); }
-.landing-trace-section[data-trace-tone="aqua"] { --landing-trace-ink: var(--club-aqua); }
-
-.landing-trace {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  overflow: clip;
-  pointer-events: none;
-  color: var(--landing-trace-ink);
-}
-
-.landing-trace svg {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  width: clamp(17rem, 66vw, 67rem);
-  height: auto;
-}
-
-.landing-trace-section[data-trace-side="left"] .landing-trace svg {
-  inset-inline: 0 auto;
-  transform: scaleX(-1);
-}
-
-.path-card-detail {
-  color: var(--track-ink);
-  opacity: 0.54;
-}
-
-@media (max-width: 639px) {
-  .landing-trace svg {
-    width: clamp(15rem, 78vw, 24rem);
-    opacity: 0.67;
-  }
-
-  .landing-trace-section[data-trace-side="right"] .landing-trace svg {
-    inset-inline-end: -2.5rem;
-  }
-
-  .landing-trace-section[data-trace-side="left"] .landing-trace svg {
-    inset-inline-start: -2.5rem;
-  }
 }
 
 .landing-home { --landing-gutter: 1rem; }
@@ -417,97 +314,4 @@ a.flight-track:hover {
 
 @media (min-width: 1280px) {
   .landing-home { --landing-gutter: 2.5rem; }
-}
-
-/* Flight journal. Keep the paper below the fixed WebGL canvas. */
-body:has(.landing-home) {
-  --journal-sun: oklch(0.82 0.16 82);
-  --journal-paper: color-mix(in oklab, var(--canvas) 93%, var(--journal-sun));
-  background: var(--journal-paper) url('/landing/journal.svg');
-}
-
-.landing-backdrop .landing-clouds {
-  background: url('/landing/cumulus.webp') center / 100% 100% no-repeat;
-  inset: auto -6% 35% auto;
-  width: 82%;
-  height: min(50%, 32vw);
-  opacity: .94;
-}
-.landing-pilots {
-  bottom: -4%;
-  left: 42%;
-  width: min(36vw, 53svh);
-  aspect-ratio: 1;
-}
-.landing-paper-edge { height: 6svh; color: var(--journal-paper); }
-.landing-backdrop .landing-route { color: var(--brand-red); opacity: .85; }
-
-
-
-.landing-hero-copy { width: min(41vw, 34rem); }
-.landing-hero-copy h1 { font-size: min(6.8vw, 11svh, 6.2rem); }
-.landing-hero-copy [data-hero-intro="description"] { margin-top: 1.65rem; text-wrap: pretty; }
-.landing-home .landing-hero { padding-block: 5rem 10svh; }
-.landing-home .landing-panel,
-.landing-home .landing-path-card {
-  background-image: none;
-  box-shadow: 0 5px 0 color-mix(in oklab, var(--landing-trace-ink, var(--brand-blue)) 12%, transparent);
-}
-.landing-home .landing-path-card {
-  background-color: color-mix(in oklab, var(--track-ink) 8%, var(--canvas));
-}
-.landing-home .landing-path-card:nth-child(even) { translate: 0 .65rem; }
-.landing-home :is(#showcase, #field) > div > .landing-panel { position: relative; }
-.landing-home :is(#showcase, #field) > div > .landing-panel::before {
-  content: '';
-  position: absolute;
-  width: 7rem;
-  height: 1.7rem;
-  top: -.45rem;
-  left: 45%;
-  rotate: -5deg;
-  background: var(--journal-sun);
-  opacity: .6;
-  pointer-events: none;
-}
-.landing-home .story-panel h3 { color: var(--brand-blue); }
-.landing-home .story-panel p { line-height: 1.7; }
-
-@media (max-width: 899px) and (orientation: portrait), (max-aspect-ratio: 9/10) {
-  .landing-home .landing-hero { align-items: start; padding: max(5rem, 31svh) 0 1rem; }
-  .landing-hero-copy { width: min(100%, 29rem); }
-  .landing-hero-copy h1 { font-size: clamp(2.3rem, 6.3svh, 4rem); }
-  .landing-hero-copy [data-hero-intro="description"] { margin-top: 1rem; font-size: 1rem; }
-  .landing-hero-copy [data-tour] { margin-top: .85rem; gap: .5rem; }
-  .landing-hero-copy [data-tour] a { padding-inline: .85rem; }
-  .landing-home .landing-hero-poster { top: 21%; right: 50%; width: min(51vw, 30svh); transform: translate(50%, -50%); }
-  .landing-backdrop .landing-clouds { bottom: 69%; width: 115%; height: 21%; }
-  .landing-pilots { left: auto; right: 3%; width: min(56vw, 27svh); }
-  .landing-field-image { background-position: 23% bottom; }
-  .landing-home .landing-path-card:nth-child(even) { translate: none; }
-}
-
-@media (orientation: landscape) and (max-height: 650px) {
-  .landing-home .landing-hero { padding-block: 4.5rem 1rem; }
-  .landing-hero-copy { width: 49vw; }
-  .landing-hero-copy h1 { font-size: clamp(1.85rem, 9svh, 3.8rem); }
-  .landing-hero-copy [data-hero-intro="description"],
-  .landing-hero-copy [data-tour] { margin-top: .65rem; font-size: .94rem; }
-  .landing-hero-copy [data-tour] a { padding-inline: .75rem; height: 2.65rem; }
-  .landing-pilots { left: 53%; width: 44svh; }
-}
-@media (orientation: portrait) and (max-height: 679px) {
-  .landing-hero-copy h1 { font-size: 2.1rem; }
-  .landing-hero-copy [data-tour] a { padding-inline: .6rem; font-size: .9rem; }
-  .landing-pilots { width: 21svh; }
-  .landing-home .landing-hero-poster { width: 25svh; }
-}
-
-@media (max-height: 650px) {
-  .landing-hero-copy a[href="#how"] {
-    background-color: var(--canvas);
-    padding-inline: .75rem;
-    border-radius: .85rem;
-    corner-shape: squircle;
-  }
 }

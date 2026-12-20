@@ -1,3 +1,4 @@
+import { PaperEdge } from './FlightInk';
 import { StarField } from './StarField';
 import Link from 'next/link';
 import { ArrowUp, ArrowUpRight, Sparkles } from 'lucide-react';
@@ -49,11 +50,9 @@ export function SiteFooter({ landing = false }: { landing?: boolean } = {}) {
         <div className="footer-horizon">
           <div className="footer-paint" aria-hidden="true" />
           <StarField />
-          <svg className="footer-edge" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true">
-            <path fill="var(--journal-paper)" d="M0 0H1440V34Q1160 5 830 56T0 45Z" />
-          </svg>
+          <div className="footer-edge"><PaperEdge cut="ridge" /></div>
           <svg className="footer-trail" viewBox="0 0 440 220" fill="none" aria-hidden="true" focusable="false">
-            <path data-footer-route pathLength="1" d="M16 166L93 117L166 136L212 61L304 84L380 25"
+            <path data-draw pathLength="1" d="M16 166L93 117L166 136L212 61L304 84L380 25"
               stroke="currentColor" strokeWidth="1" opacity=".38" />
             {[[16,166,3],[93,117,7],[166,136,4],[212,61,9],[304,84,4],[380,25,6]].map(([x,y,r]) => (
               <path key={x} transform={`translate(${x} ${y}) scale(${r})`} fill="currentColor"
