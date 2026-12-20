@@ -10,7 +10,7 @@ import { paintForTheme, useDarkTheme } from './paint';
 import { poses, type Pose } from './poses';
 import type { Quality } from './quality';
 
-import { DRONE_MODEL as MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
+import { FLIGHT_MODEL as MODEL, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 
 type Seg = { name: string; center: number; top: number; height: number };
 
@@ -94,22 +94,32 @@ function Drone({ url, height, onReady }: { url: string; height: number; onReady?
     const model = scene.clone(true);
     // Keep the silver airframe visible against both the daylight and night paintings.
     paintForTheme(model, false);
+    if (url === MODEL.low) {
+      // The mobile shell is matte. Skip per-pixel PBR and back faces on closed parts.
+      model.traverse(part => {
+        if (!(part instanceof THREE.Mesh)) return;
+        const source = part.material as THREE.MeshStandardMaterial;
+        part.material = new THREE.MeshLambertMaterial({ color: source.color });
+      });
+    }
     // The flight export has one rigid body and four independent rotor pivots.
     const props = [1, 2, 3, 4].map((n) => {
       const node = model.getObjectByName(`Prop_${n}`)!;
       const cw = n % 2 === 1; // ใบ 1, 3 หมุนตามเข็ม
       // วัสดุแยกรายใบ เพื่อจางใบพัดได้ไม่เท่ากัน
-      const blades: THREE.MeshStandardMaterial[] = [];
+      const blades: THREE.Material[] = [];
       node.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
-          const mat = m.material as THREE.MeshStandardMaterial;
+          const mat = m.material as THREE.Material;
           mat.transparent = true;
+          mat.forceSinglePass = true;
           blades.push(mat);
         }
       });
       // แผ่นเบลอ: สิ่งที่ตาคนเห็นจริงเมื่อใบพัดหมุนเร็ว
       const blurMat = new THREE.MeshBasicMaterial({ color: '#9aa3b2', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+      blurMat.forceSinglePass = true;
       const blur = new THREE.Mesh(new THREE.RingGeometry(0.03, PROP_R, 48), blurMat);
       blur.rotation.x = -Math.PI / 2;
       node.add(blur);
@@ -119,7 +129,7 @@ function Drone({ url, height, onReady }: { url: string; height: number; onReady?
       return { node, cw, blades, blurMat, arrow, level: 0.7 };
     });
     return { model, props };
-  }, [scene]);
+  }, [scene, url]);
 
   const cur = useRef({ initialized: false, x: 0, y: 0, s: 1, rx: 20, ry: -30, pitch: 0, roll: 0, yaw: 0, arrows: 0, vel: 0, alt: 110 });
 

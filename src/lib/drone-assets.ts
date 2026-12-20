@@ -6,7 +6,12 @@ export const DRONE_MODEL = {
   high: `/models/drone.glb?v=${revision}`,
   low: `/models/drone-lite.glb?v=${revision}`,
 } as const;
-// Landing's exploded view needs separate named components, unlike the batched simulator.
+// Hero and course share this asset. Keep the simulator and parts viewer independent.
+export const FLIGHT_MODEL = {
+  high: DRONE_MODEL.high,
+  low: '/models/drone-flight-mobile.glb?v=1',
+} as const;
+// The parts viewer needs separate named components.
 export const LANDING_DRONE_MODEL = {
   high: `/models/drone-landing.glb?v=${revision}`,
   low: `/models/drone-landing-lite.glb?v=${revision}`,

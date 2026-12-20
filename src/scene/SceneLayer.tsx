@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { preload } from 'react-dom';
-import { DRACO_DECODER_PATH, FIELD_MAT_LOW, DRONE_MODEL } from '@/lib/drone-assets';
+import { DRACO_DECODER_PATH, FIELD_MAT_LOW, FLIGHT_MODEL } from '@/lib/drone-assets';
 import { Component, createContext, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { detectQuality, type Quality } from './quality';
 import { useStoryHeight } from './useStoryHeight';
@@ -51,7 +51,7 @@ export function SceneLayer({ children }: { children: ReactNode }) {
       setReady(false);
     } else {
       const tier = detectQuality();
-      if (tier !== 'off') preloadScene(DRONE_MODEL[tier]);
+      if (tier !== 'off') preloadScene(FLIGHT_MODEL[tier]);
       setQuality(tier);
     }
   }, [enabled]);

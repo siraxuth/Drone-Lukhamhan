@@ -563,11 +563,11 @@ export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.M
   const runtime=useContext(DroneRuntimeContext);
   return runtime.blueprint
     ? <group rotation={[0, Math.PI, 0]}><RuntimeDrone /></group>
-    : <FlightAirframe low={low} propsRef={propsRef} />;
+    : <FlightAirframe url={low ? DRONE_MODEL.low : DRONE_MODEL.high} propsRef={propsRef} />;
 }
 
-function FlightAirframe({ low, propsRef }: { low: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
-  const { scene } = useGLTF(low ? DRONE_MODEL.low : DRONE_MODEL.high, DRACO_DECODER_PATH);
+export function FlightAirframe({ url, propsRef }: { url: string; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
+  const { scene } = useGLTF(url, DRACO_DECODER_PATH);
   const model = useMemo(() => simulatorAirframe(scene).clone(true), [scene]);
   useEffect(() => {
     if (!propsRef) return;

@@ -3,11 +3,11 @@
 import { useEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, useTexture } from '@react-three/drei';
-import { MathUtils, Group } from 'three';
-import { DRACO_DECODER_PATH, DRONE_MODEL, FIELD_MAT_LOW } from '@/lib/drone-assets';
+import { MathUtils, type Group } from 'three';
+import { DRACO_DECODER_PATH, FLIGHT_MODEL, FIELD_MAT_LOW } from '@/lib/drone-assets';
 import type { Quality } from './quality';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { DroneModel, Mat, Platforms, Takeoff } from '@/field/Field3D';
+import { FlightAirframe, Mat, Platforms, Takeoff } from '@/field/Field3D';
 import { PlainMat, SceneLayer3D, type SceneSpec } from '@/field/SceneObjects';
 import { FIELD } from '@/field/layout';
 import { useDarkTheme } from './paint';
@@ -97,7 +97,7 @@ function Course({ spec, quality, onReady, onReset, onFail }: Props) {
         <Platforms />
         <Takeoff color="green" />
       </group>
-      <group ref={drone}><DroneModel low={quality === 'low'} /></group>
+      <group ref={drone}><FlightAirframe url={FLIGHT_MODEL[quality]} /></group>
     </>
   );
 }
@@ -105,7 +105,7 @@ function Course({ spec, quality, onReady, onReset, onFail }: Props) {
 export default function LandingCourse(props: Props) {
   const dark = useDarkTheme();
   useEffect(() => {
-    useGLTF.preload(DRONE_MODEL[props.quality], DRACO_DECODER_PATH);
+    useGLTF.preload(FLIGHT_MODEL[props.quality], DRACO_DECODER_PATH);
     useTexture.preload(FIELD_MAT_LOW);
   }, [props.quality]);
   return (
