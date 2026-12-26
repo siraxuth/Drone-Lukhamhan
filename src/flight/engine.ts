@@ -58,7 +58,24 @@ export type FreeHoop = { id: string; x: number; y: number; size: number; yaw: nu
 /** จุดผ่าน: โดรนต้องบินผ่านวงรัศมี r ซม. ที่ความสูง zMin–zMax · order ใช้แสดงหมายเลขเท่านั้น */
 export type Waypoint = { id: string; x: number; y: number; r: number; zMin: number; zMax: number; points: number; order?: number };
 
+export type FieldSize = { width: number; length: number };
+export function edgeDistance(x: number, y: number, size?: FieldSize) {
+    return Math.min((size?.width ?? 10) * 50 - Math.abs(x - FIELD_CM / 2),
+        (size?.length ?? 10) * 50 - Math.abs(y - FIELD_CM / 2));
+}
+
+// Displacement in cm between two instants. The flight controller compensates
+// for persistent wind, so hovering for a long time cannot accumulate drift.
+export function breeze(seed: number, t: number, dt: number) {
+    const phase = seed * 0.173;
+    return {
+        x: 2 * (Math.sin(phase + (t + dt) / 1450) - Math.sin(phase + t / 1450)),
+        y: 1.5 * (Math.cos(phase + (t + dt) / 2100) - Math.cos(phase + t / 2100)),
+    };
+}
+
 export type FlightConfig = {
+    fieldSize?: FieldSize;
     blueprint?: DroneBlueprint;
     /** โหมดการเขียนโค้ด: any = ง่าย · drone = บังคับ drone. · parduino = บังคับ pArduino-> */
     style?: Style;
@@ -257,6 +274,7 @@ function radioCalls(actions: FlightAction[], timeLimit: number, horizon: number)
 }
 
 export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?: number, environment?: FlightEnvironment, selectedTap: "single" | "double" = "single"): Result {
+    const margin = cfg.fieldSize ? 0 : SIM_MARGIN_CM;
     const conditions = conditionsFor(seed);
     const difficulty = environment?.difficulty ?? 'medium';
     const timeLimit = Math.min(TIME_LIMIT_MS, Math.max(0, environment?.timeLimitMs ?? TIME_LIMIT_MS));
@@ -447,6 +465,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if (z === floor && velocityZ < 0) velocityZ = 0;
                 yaw += (powerOff || emergency ? 0 : manual ? stick.yaw * 0.06 : dyaw / duration) * dt;
             }
+            if (flying && seed && difficulty === 'medium' && z > floorBefore) {
+                const gust = breeze(seed, t, dt);
+                x += gust.x;
+                y += gust.y;
+            }
             t += dt;
             push();
             if (exact && t >= end - 0.001) velocityZ = 0; // no coasting past the takeoff height
@@ -454,8 +477,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 leftHoop = true;
                 throughHoop = throughHoop && z >= cfg.hoop.zMin && z <= cfg.hoop.zMax;
             }
-            if (x < -SIM_MARGIN_CM || x > FIELD_CM + SIM_MARGIN_CM || y < -SIM_MARGIN_CM || y > FIELD_CM + SIM_MARGIN_CM) {
-                x = Math.max(-SIM_MARGIN_CM, Math.min(FIELD_CM + SIM_MARGIN_CM, x)); y = Math.max(-SIM_MARGIN_CM, Math.min(FIELD_CM + SIM_MARGIN_CM, y));
+            if (edgeDistance(x, y, cfg.fieldSize) < -margin) {
+                const w = (cfg.fieldSize?.width ?? 10) * 50 + margin, h = (cfg.fieldSize?.length ?? 10) * 50 + margin;
+                x = Math.max(500-w, Math.min(500+w, x)); y = Math.max(500-h, Math.min(500+h, y));
                 frames[frames.length - 1] = { ...frames[frames.length - 1], x, y };
                 ev({ kind: 'error', line, text: `บรรทัด ${line}: โดรนชนขอบสนาม` });
                 crashed = true;
@@ -609,8 +633,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         driftProgressCm += horizontalCm;
         const after = Math.min(1, driftProgressCm / 100);
         const driftShare = k > 0 ? (after - before) / k : 0;
-        const actualDx = dx * (difficulty === 'medium' ? mediumGain : 1) + (difficulty === 'easy' ? 0 : conditions.driftX * driftShare);
-        const actualDy = dy * (difficulty === 'medium' ? mediumGain : 1) + (difficulty === 'easy' ? 0 : conditions.driftY * driftShare);
+        const gust = flying && z > floorAt(x, y) && seed && difficulty === 'medium' && k > 0 ? breeze(seed, t, ms * k) : null;
+        const actualDx = (gust ? gust.x / k : 0) + dx * (difficulty === 'medium' ? mediumGain : 1) + (difficulty === 'easy' ? 0 : conditions.driftX * driftShare);
+        const actualDy = (gust ? gust.y / k : 0) + dy * (difficulty === 'medium' ? mediumGain : 1) + (difficulty === 'easy' ? 0 : conditions.driftY * driftShare);
         const actualDz = dz * (difficulty === 'medium' && !exact ? mediumHeightGain : 1);
         const actualDyaw = dyaw;
         if (flying && !leftHoop && (dx !== 0 || dy !== 0)) {
@@ -885,7 +910,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                             : { x: -right.x, y: -right.y };
                 if (!travel(v.x * cm, v.y * cm, 0, 0, cm * multiplier, c.line, { shape: true })) break;
                 brake(c.line);
-                if (x < -SIM_MARGIN_CM || x > FIELD_CM + SIM_MARGIN_CM || y < -SIM_MARGIN_CM || y > FIELD_CM + SIM_MARGIN_CM) {
+                if (edgeDistance(x, y, cfg.fieldSize) < -margin) {
                     ev({
                         kind: "error",
                         line: c.line,
@@ -912,7 +937,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 const ms = Math.max(0, a ?? 0);
                 const k = Math.min(1, (timeLimit - t) / Math.max(1, ms));
                 if (dynamic) travel(0, 0, 0, 0, ms * k, c.line);
-                else { t += ms * k; push(); }
+                else if (seed && difficulty === 'medium' && flying) {
+                    // Sample the hover path so a long wait shows the changing wind.
+                    for (let left = ms * k; left > 0 && !crashed; left -= 250) {
+                        if (!travel(0, 0, 0, 0, Math.min(left, 250), c.line, { holdPosition: true })) break;
+                    }
+                } else { t += ms * k; push(); }
                 if (k < 1) {
                     timedOut = true;
                     ev({ kind: "warn", text: "หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน" });

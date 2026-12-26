@@ -1,3 +1,4 @@
+import { practiceCourses } from '@/field/practice';
 import type { ScenarioConfig, SceneObject } from './scenarios';
 
 /**
@@ -163,3 +164,15 @@ export const expandedMissions: ExpandedMission[] = (() => {
   }
   return out;
 })();
+
+
+for (const [i, course] of practiceCourses.entries()) {
+  const { title, slug, tier, route, heights, config } = course;
+  const gates = config.objects.filter(o => o.type === 'hoop').length;
+  expandedMissions.push({
+    slug, title, config, level: TIERS[tier], order: 310 + i,
+    brief: `<p>เริ่มที่ฐานกลางสนามสีส้ม ช่องละ 1 เมตร บินผ่านจุดตรวจ ${route.length} จุด${gates ? ' และลอดประตู ' + gates + ' บาน' : ''} แล้วกลับมาลงฐาน</p><p>ความสูงตามหมายเลขจุด (ซม.) ${heights.join(' → ')} วัดจากพื้นสนาม ปรับความสูงก่อนออกจากจุดก่อนหน้า</p>`,
+    starter: scaffold(title),
+    solution: routeProgram(route, heights.map((z, j) => z - (j === 0 || (route[j-1].x === 0 && route[j-1].y === 0) ? 27 : 7))),
+  });
+}

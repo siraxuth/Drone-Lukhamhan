@@ -26,6 +26,7 @@ import { ScenePreview } from '@/field/ScenePlan';
 import { currentSeason as season } from '@/rules';
 import { LEVELS, maxScore, PATTERNS, type ScenarioView, type SceneObject } from '@/lib/scenarios';
 import { commandsFor } from './commands';
+import { amberMat } from '@/field/practice';
 import { buildScenarioConfig } from './config';
 import { FlightRunner } from './FlightRunner';
 import { Tour, type TourStep } from '@/components/Tour';
@@ -384,7 +385,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     payloadChannels[channel] === requestedChannels[channel]
     && (payload.installed ?? payloadChannels)[channel] === requestedChannels[channel]);
   const config = useMemo(() => ({ ...buildScenarioConfig(sc.config), style, initialPayload: payload, ...(customDrone?{blueprint}: {}) }), [sc, style, payload, customDrone, blueprint]);
-  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
+  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { mat: sc.slug.startsWith('amber-') ? amberMat : undefined, pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
   const max = maxScore(sc.config);
   const pat = PATTERNS.find((p) => p.id === sc.config.pattern);
 
@@ -785,6 +786,12 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
             <Button size="sm" className="min-h-9" onClick={() => setPanel(null)}>{t("ใช้ด่านนี้ต่อ", "Continue this mission")}</Button>
           </section>
+          {categories.includes('สนามสีส้ม') && <Button className="justify-self-start" size="sm" variant={missionType === 'สนามสีส้ม' ? 'default' : 'outline'}
+            aria-pressed={missionType === 'สนามสีส้ม'} onClick={() => {
+              setMissionLevel('ทุกระดับ');
+              setMissionSearch('');
+              setMissionType(missionType === 'สนามสีส้ม' ? 'ทุกประเภท' : 'สนามสีส้ม');
+            }}>{t("สนามสีส้ม 10 × 10 ม. · 32 ภารกิจ", "Amber grid 10 × 10 m · 32 missions")}</Button>}
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <input value={missionSearch} onChange={(e) => setMissionSearch(e.target.value)} placeholder={t("ค้นหาด่าน...", "Search missions…")} aria-label={t("ค้นหาภารกิจ", "Search missions")} className="h-10 min-w-0 squircle-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-blue" />
             <select aria-label={t("กรองตามระดับ", "Filter by difficulty")} value={missionLevel} onChange={(e) => setMissionLevel(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option value="ทุกระดับ">{t("ทุกระดับ", "All levels")}</option>{LEVELS.map((level) => <option key={level} value={level}>{localLevel(level)}</option>)}</select>

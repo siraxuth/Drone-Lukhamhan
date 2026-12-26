@@ -23,6 +23,8 @@ import { toast, Toaster } from '@/components/ui/toast';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { currentSeason } from '@/rules';
 import { buildScenarioConfig } from '@/flight/config';
+import { maxScore } from '@/lib/scenarios';
+import { amberMat, practiceCourses } from '@/field/practice';
 import type { SceneSpec } from '@/field/SceneObjects';
 import { FirmwarePanel } from './FirmwarePanel';
 import { useBlueprint } from '@/drone/useBlueprint';
@@ -49,7 +51,7 @@ const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 te
 const panel = 'min-w-0 squircle-panel border border-line bg-surface';
 const ServoTuner = dynamic(() => import('./ServoTuner').then(module => module.ServoTuner), { ssr: false });
 const FlightRunner = dynamic(() => import('@/flight/FlightRunner').then(module => module.FlightRunner), { ssr: false });
-const simScene: SceneSpec = { pattern: 'blank', objects: [], visits: {} };
+const emptyScene: SceneSpec = { pattern: 'blank', objects: [], visits: {} };
 const simFlightConfig = { ...buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] }), style: 'any' as const };
 const simEvent = currentSeason.events.find(event => event.id === 'mission')!;
 const motionHelp: Record<keyof typeof motionConfig, string> = {
@@ -525,7 +527,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   latestJob.current = job;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
   const unsupportedPreview = useMemo(() => simShown ? [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))] : [], [simShown, previewMissions, model.takeoffHeight]);
-  const flightConfig = useMemo(() => ({ ...simFlightConfig,
+  const [courseId, setCourseId] = useState('');
+  const course = practiceCourses.find(item => item.slug === courseId);
+  const simScene = useMemo<SceneSpec>(() => course ? { ...course.config, mat: amberMat, visits: {} } : emptyScene, [course]);
+  const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
     motionMultipliers: {
       fw: config.MS_PER_CM_FWD, bw: config.MS_PER_CM_BACK, ml: config.MS_PER_CM_LEFT, mr: config.MS_PER_CM_RIGHT,
       fwFast: config.MS_PER_CM_FWD_FAST, bwFast: config.MS_PER_CM_BACK_FAST, mlFast: config.MS_PER_CM_LEFT_FAST, mrFast: config.MS_PER_CM_RIGHT_FAST,
@@ -536,7 +541,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landApproachCm: config.LAND_APPROACH_CM && Math.max(config.LAND_APPROACH_CM, config.MIN_HEIGHT_CM),
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
-  }), [config, model]);
+  }), [config, model, course]);
   const simulatorConfig = useMemo(() => useCustomDrone ? { ...flightConfig, blueprint } : flightConfig, [useCustomDrone, flightConfig, blueprint]);
 
   function toggleSimulator() {
@@ -1456,7 +1461,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           <section aria-label={t("จำลองก่อนบิน", "Flight preview")} className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">{t("สนามจำลอง · Simulator", "Simulator")}</h2></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>{t("รีโมต USB", "USB remote")}</Button></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
-              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={simulatorConfig} scene={simScene}
+              <label className="mb-2 flex min-w-0 items-center gap-2 text-sm">{t('ภารกิจฝึก','Course')}
+                <select className="min-w-0 flex-1 squircle-xl border border-line bg-canvas p-2" value={courseId} onChange={e=>setCourseId(e.target.value)}>
+                  <option value="">{t('สนามว่าง','Empty field')}</option>
+                  {practiceCourses.map(c=><option key={c.slug} value={c.slug}>{c.title}</option>)}
+                </select>
+              </label>
+              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />
             </div>
           </section>
