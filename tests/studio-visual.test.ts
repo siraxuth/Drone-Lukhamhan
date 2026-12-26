@@ -132,26 +132,69 @@ test('flight commands keep their names and attach editable waits, time and dista
     const [basics, timed] = categories(false);
     assert.equal(basics.name, 'บินพื้นฐาน');
     assert.equal(timed.items.length, 4);
-    const load = (code: string) => Blockly.serialization.blocks.append(templateState(parser, { code }), workspace);
+    const load = (code: string) =>
+      Blockly.serialization.blocks.append(templateState(parser, { code }), workspace);
     for (const code of ['drone.autoLand();', 'autoLand();', 'delay(1000);', 'drone.moveForward(100, 2);']) {
       const block = load(code);
-      const field = block.inputList.flatMap(input => input.fieldRow).find(f => f.name);
+      const field = block.inputList.flatMap((input) => input.fieldRow).find((f) => f.name);
       assert.ok(field instanceof Blockly.FieldLabelSerializable);
       assert.equal(field.isClickable(), false);
       assert.equal(generate(Blockly.serialization.blocks.save(block)!), code);
     }
-    assert.ok(load('myMission();').inputList[0].fieldRow.some(f => f instanceof Blockly.FieldTextInput));
-    const height = load(basics.items.find(i=>i.code.includes('setHeight'))!.code);
+    assert.ok(load('myMission();').inputList[0].fieldRow.some((f) => f instanceof Blockly.FieldTextInput));
+    const height = load(basics.items.find((i) => i.code.includes('setHeight'))!.code);
     assert.match(height.toString(), /ความสูง .*120/);
-    assert.match(height.getNextBlock()!.toString(), /wait .*1500/);
-    const move = load(basics.items.find(i=>i.code.includes('moveForward'))!.code);
+    assert.equal(height.getNextBlock(), null);
+    assert.match(height.toString(), /รอ .*1500/);
+    const print = (block: Blockly.Block) => generate(Blockly.serialization.blocks.save(block)!);
+    height.getInputTargetBlock('WAIT')!.setFieldValue('2100', 'F0');
+    assert.equal(print(height), 'drone.setHeight(120);\ndrone.wait(2100);');
+    for (const name of ['calibration', 'takeOff', 'posHold', 'setYaw', 'holdHeight']) {
+      const template = categories(false)
+        .flatMap((g) => g.items)
+        .find((i) => i.code.startsWith('drone.' + name + '('))!;
+      const command = load(template.code);
+      assert.equal(command.getNextBlock(), null);
+      assert.ok(command.getInputTargetBlock('WAIT'));
+      assert.equal(print(command), template.code);
+    }
+    if (process.env.STUDIO_TEST_AVR) {
+      const route = ['calibration', 'takeOff', 'setHeight', 'posHold', 'autoLand'].map((name) =>
+        print(load(basics.items.find((item) => item.code.startsWith('drone.' + name + '('))!.code)),
+      );
+      const source = [
+        '#include "DroneEasy.hpp"',
+        'void key1() {', ...route, '}',
+        'void setup() { drone.beginDefault(); }',
+        'void loop() { drone.onKey1(key1); drone.poll(); }',
+      ].join('\n');
+      const { hex } = await buildFirmwareResult({ source }, defaultConfig);
+      assert.ok(readHex(hex).length > 1000);
+    }
+    const original =
+      'void key1(){ drone.setHeight(h); delay(ms + 10); drone.posHold(2); drone.wait(800); drone.wait(99); }';
+    const imported = load(original);
+    assert.equal(print(imported), original);
+    const pair = imported.getDescendants(false).filter((b) => b.getInput('WAIT'));
+    assert.equal(pair.length, 2);
+    assert.match(pair[0].toString(), /ms.*10/);
+    const single = load('if (ok) drone.setHeight(85);');
+    assert.equal(print(single).replace(/\s+/g, ' '), 'if (ok) drone.setHeight(85);');
+    single
+      .getDescendants(false)
+      .find((b) => b.getInput('WAIT'))!
+      .getInputTargetBlock('WAIT')!
+      .setFieldValue('2200', 'F0');
+    assert.match(print(single), /if \(ok\) \{.*setHeight\(85\);\s*drone.wait\(2200\);\s*\}/s);
+    const move = load(basics.items.find((i) => i.code.includes('moveForward'))!.code);
     assert.match(move.toString(), /ระยะ .*100 .*สปีด .*2/);
     assert.equal(move.getNextBlock(), null);
-    for(const [i,item] of timed.items.entries()){
-      const block=load(item.code);
-      assert.ok(block.toString().includes(['เดินหน้า','ถอยหลัง','ซ้าย','ขวา'][i]));
-      assert.match(block.getNextBlock()!.toString(), /wait .*1000/);
-      assert.match(block.getNextBlock()!.getNextBlock()!.toString(), /posHold/);
+    for (const [i, item] of timed.items.entries()) {
+      const block = load(item.code);
+      assert.ok(block.toString().includes(['เดินหน้า', 'ถอยหลัง', 'ซ้าย', 'ขวา'][i]));
+      assert.equal(block.getNextBlock(), null);
+      assert.match(block.toString(), /บินนาน .*1000.*หยุดนิ่ง/);
+      assert.equal(print(block), item.code);
     }
   } finally {
     workspace.dispose();

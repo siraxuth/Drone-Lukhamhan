@@ -171,7 +171,9 @@ export function registerBlocks(api: Api) {
           } else if (part.kind === 'field') labels.push(part);
           else if (part.kind === 'value') {
             const arg = cmd?.args[argIndex];
-            if (name === 'delay') labels.push(en ? 'time (ms)' : 'เวลา (ms)');
+            if (part.name === 'WAIT')
+              labels.push(shape.wait?.stop ? (en ? 'fly (ms)' : 'บินนาน (ms)') : en ? 'wait (ms)' : 'รอ (ms)');
+            else if (name === 'delay') labels.push(en ? 'time (ms)' : 'เวลา (ms)');
             else if (arg) {
               const english = arg.label.includes('ซม.')
                 ? arg.label.includes('สูง')
@@ -201,6 +203,7 @@ export function registerBlocks(api: Api) {
             this.appendStatementInput(part.name);
           }
         }
+        if (shape.wait?.stop) labels.push(en ? 'then hold' : 'แล้วหยุดนิ่ง');
         if (labels.length) attach(this.appendDummyInput());
       },
     };

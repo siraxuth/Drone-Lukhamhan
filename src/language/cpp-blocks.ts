@@ -1,3 +1,4 @@
+import { flightWaits } from '@/studio/flight-toolbox';
 import type { Node, Parser } from 'web-tree-sitter';
 import type { serialization } from 'blockly';
 
@@ -12,6 +13,8 @@ export type Shape = {
   parts: Part[];
   origin?: string;
   leading: string;
+  // Preserve the original wait API, whitespace and any final hold when reopening source.
+  wait?: { before: string; after: string; optional: boolean; stop: boolean };
 };
 export type Template = { code: string; value?: boolean };
 export const operators: Record<string, string[]> = {
@@ -121,22 +124,73 @@ export function blockState(root: Node, source: string, prefix = 'file'): State {
       const name = 'S' + parts.length;
       parts.push({ kind: 'stack', name, single, original: single ? children[0]?.type : undefined });
       let previous: State | undefined;
-      for (const child of children) {
+      function callOf(statement?: Node) {
+        const expr = statement?.type === 'expression_statement' ? statement.firstNamedChild : null;
+        return expr?.type === 'call_expression' ? expr : null;
+      }
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i];
         const block = make(child, 'statement', source.slice(pos, child.startIndex));
+        pos = child.endIndex;
+        const command = callOf(child)
+          ?.childForFieldName('function')
+          ?.text.replace(/^drone\./, '');
+        if (command && (flightWaits.has(command) || command === 'direction')) {
+          const next = children[i + 1];
+          const wait = callOf(next);
+          const args = wait?.childForFieldName('arguments');
+          const ms = args?.namedChildCount === 1 ? args.firstNamedChild : null;
+          if (
+            ms &&
+            /^(drone\.wait|delay|drone\.delay)$/.test(wait?.childForFieldName('function')?.text ?? '')
+          ) {
+            i++;
+            const hold = children[i + 1];
+            const stop = command === 'direction' && /^drone\.posHold\(\s*2\s*\);$/.test(hold?.text ?? '');
+            if (stop) i++;
+            pos = children[i].endIndex;
+            block.extraState.wait = {
+              before: source.slice(child.endIndex, ms.startIndex),
+              after: source.slice(ms.endIndex, pos),
+              optional: false,
+              stop,
+            };
+            block.inputs!.WAIT = { block: make(ms, 'value') };
+          } else if (flightWaits.has(command)) {
+            // Never add a delay silently when importing a program without one.
+            block.extraState.wait = { before: '\ndrone.wait(', after: ');', optional: true, stop: false };
+            block.inputs!.WAIT = {
+              block: {
+                type: 'cpp_value',
+                extraState: {
+                  mode: 'value',
+                  kind: 'number_literal',
+                  leading: '',
+                  parts: [{ kind: 'field', role: 'number_literal', name: 'F0', initial: '0' }],
+                },
+                fields: { F0: '0' },
+              },
+            };
+          }
+          if (block.extraState.wait) block.extraState.parts.push({ kind: 'value', name: 'WAIT' });
+        }
         if (previous) previous.next = { block };
         else state.inputs![name] = { block };
         previous = block;
-        pos = child.endIndex;
       }
     }
     function value(child: Node) {
       token(child.startIndex);
       const name = 'V' + parts.length;
       const block = make(child, 'value');
-      if (child.type==='number_literal' && /^[1-7]$/.test(child.text) &&
-          child.parent?.type==='argument_list' && child.parent.firstNamedChild?.id===child.id &&
-          child.parent.parent?.childForFieldName('function')?.text==='drone.direction') {
-        block.extraState.parts[0].role='flightDirection';
+      if (
+        child.type === 'number_literal' &&
+        /^[1-7]$/.test(child.text) &&
+        child.parent?.type === 'argument_list' &&
+        child.parent.firstNamedChild?.id === child.id &&
+        child.parent.parent?.childForFieldName('function')?.text === 'drone.direction'
+      ) {
+        block.extraState.parts[0].role = 'flightDirection';
       }
       parts.push({ kind: 'value', name, original: block.extraState.origin });
       state.inputs![name] = { block };
@@ -231,6 +285,7 @@ export function variableState(name: string): State {
 }
 
 export function generate(state: State): string {
+  const emittedWaits = new WeakSet<State>();
   function emit(block: State, depth: number): string {
     const shape: Shape = block.extraState;
     const changedOperator = shape.parts.some(
@@ -246,6 +301,14 @@ export function generate(state: State): string {
           if (!child) throw new Error('เติมช่องว่างในบล็อกให้ครบก่อน');
           const text = emit(child, depth);
           const nested: Shape = child.extraState;
+          if (part.name === 'WAIT' && shape.wait) {
+            const { before, after, optional } = shape.wait;
+            if (optional && text === '0') return '';
+            emittedWaits.add(block);
+            const gap = shape.origin?.startsWith('template:') || optional ? '\n' + '  '.repeat(depth) : null;
+            const format = (str: string) => (gap === null ? str : str.replace(/\n/g, gap));
+            return format(before) + text + format(after);
+          }
           if (
             shape.kind === 'sizeof_expression' &&
             nested.origin !== part.original &&
@@ -280,10 +343,12 @@ export function generate(state: State): string {
         const indent = '\n' + '  '.repeat(level);
         let result = '';
         let afterComment = false;
+        let multiple = false;
         for (let item = child; item; item = item.next?.block) {
           const leading = item.extraState.leading as string;
           const gap = leading || (item.extraState.origin?.startsWith('template:') ? indent : '');
           const text = emit(item, level);
+          if (emittedWaits.has(item)) multiple = true;
           result += (afterComment && !gap.includes('\n') ? indent : gap) + text;
           afterComment = text.trimStart().startsWith('//') && !text.endsWith('\n');
         }
@@ -298,6 +363,7 @@ export function generate(state: State): string {
         if (
           part.single &&
           (!child ||
+            multiple ||
             child.next?.block ||
             (child.extraState.kind === 'if_statement' && part.original !== 'if_statement'))
         )

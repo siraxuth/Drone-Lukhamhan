@@ -32,6 +32,7 @@ export function readMission(raw: unknown): StudentMission {
   const result = parseConfigStrict(m.data.config);
   if (!result.ok) throw Error(result.error);
   const c = result.config;
+  if (c.objects.some(o => ['__start','__base'].includes(o.id))) throw Error('ชื่อนี้สงวนไว้สำหรับฐานและจุดเริ่มบิน');
   if (c.takeoffHoop && !baseAt(c)) throw Error('ต้องมีฐานสำหรับห่วงขึ้นบิน');
   if (
     new Set(c.objects.map((o) => o.id)).size !== c.objects.length ||

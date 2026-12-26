@@ -1,3 +1,4 @@
+import {effectiveRules,isSwitch,landingSource} from './flight-rules';
 import type { StudioConfig } from './catalog';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
@@ -11,7 +12,12 @@ export function arduinoSketchSource(source: string) {
 
 export function applyArduinoConfig(input: Record<string, string>, config: StudioConfig) {
   const files = { ...input };
-  for (const [key, value] of Object.entries(config)) {
+  const plan=effectiveRules(config);
+  if(files['protocol.cpp'] && config.LAND_ASSIST_ENABLED!==undefined)files['protocol.cpp']=landingSource(files['protocol.cpp'],config);
+  for (const [key, raw] of Object.entries(config)) {
+    if(isSwitch(key)||key==='LAND_FINAL_HOLD_MS')continue;
+    const value=key==='LAND_APPROACH_CM'&&!plan.approach||key==='LOW_HEIGHT_CM'&&config.LOW_BRAKE_ENABLED===0?0:
+      key==='YAW_EXTRA_MS'?plan.yawExtra:key==='SERVO_PRE_MOVE_DELAY_MS'?plan.servoDelay:raw;
     const file = key.startsWith('SERVO_') ? 'Servo.ino' : 'config.hpp';
     const declaration = new RegExp(`(\\b${key}\\s*=\\s*)[^;]+`);
     if (!declaration.test(files[file] ?? '')) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { RuleDialog } from './RuleSettings';
 import { BlockChoiceMenu } from '@/language/BlockChoiceMenu';
 import { blockGestures } from '@/language/block-theme';
 import { useEffect, useRef, useState } from 'react';
@@ -213,7 +214,10 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
       this.setTooltip(() => `เรียกใช้ฟังก์ชัน ${this.getFieldValue('NAME')}\n\nC++:\n${this.getFieldValue('NAME')}();`);
     },
   };
-  const definitions = commandGroups.flatMap(group => group.commands).map(command => {
+  const commands=commandGroups.flatMap(group=>group.commands);
+  const direction=commands.find(c=>c.name==='direction')!;
+  const blockCommands=[...commands,{...direction,name:'timedDirection',label:'บินตามเวลาแล้วหยุดนิ่ง'}];
+  const definitions = blockCommands.map(command => {
     const isStripColor = command.name === 'ledColor';
     const isPixelColor = command.name === 'ledPixel';
     const englishArgs = (offset = 0) => command.args.slice(offset).map(arg => compactArgumentLabel(arg.label, language));
@@ -235,7 +239,7 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
         : command.args.map((arg, index) => {
           const ledPort = command.name.startsWith('led') && index === 0;
           const servoPort = isServoPortArg(command.name, index) || ledPort;
-          if(command.name==='direction' && index===0) return {type:'field_dropdown',name:'ARG0',options:(language==='th'?['เดินหน้า','ถอยหลัง','ซ้าย','ขวา','ขึ้น','ลง','หยุดนิ่ง']:['Forward','Backward','Left','Right','Up','Down','Hold']).map((label,i)=>[label,String(i+1)])};
+          if((command.name==='direction'||command.name==='timedDirection') && index===0) return {type:'field_dropdown',name:'ARG0',options:(language==='th'?['เดินหน้า','ถอยหลัง','ซ้าย','ขวา','ขึ้น','ลง','หยุดนิ่ง']:['Forward','Backward','Left','Right','Up','Down','Hold']).map((label,i)=>[label,String(i+1)])};
           return servoPort
             ? { type: 'field_dropdown', name: `ARG${index}`, options: (ledPort ? ledPortOptions : servoPorts).map(port => [port.name, String(port.number)]) }
             : { type: 'field_number', name: `ARG${index}`, value: arg.value, min: arg.min, max: arg.max, precision: arg.decimal ? 0.01 : 1 };
@@ -257,11 +261,17 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
       Blockly.common.defineBlocksWithJsonArray([definition]);
       const blockDefinition = Blockly.Blocks[definition.type];
       const initialize = blockDefinition.init;
-      const command = commandGroups.flatMap(group => group.commands).find(entry => `studio_${entry.name}` === definition.type)!;
+      const command = blockCommands.find(entry => `studio_${entry.name}` === definition.type)!;
       Blockly.Blocks[definition.type] = {
         ...blockDefinition,
         init(this: BlocklyTypes.Block) {
           initialize?.call(this);
+          const timed=command.name==='timedDirection';
+          const ms=timed?1000:flightWaits.get(command.name);
+          if(ms!==undefined){
+            const label=timed?(language==='th'?'บินนาน (ms)':'Fly (ms)'):(language==='th'?'รอ (ms)':'Wait (ms)');
+            this.appendDummyInput().appendField(label).appendField(new Blockly.FieldNumber(ms,0,30000,1),'WAIT');
+          }
           command.args.forEach((argument, index) => { if (isServoPortArg(command.name, index)) this.setFieldValue(String(argument.value), `ARG${index}`); });
           this.setTooltip(() => {
             const args = command.name === 'ledColor'
@@ -270,6 +280,9 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
                 ? [Number(this.getFieldValue('ARG0')), Number(this.getFieldValue('ARG1')), ...hexToRgb(String(this.getFieldValue('COLOR')))]
                 : command.args.map((_, index) => Number(this.getFieldValue(`ARG${index}`)));
             const values = args.length ? args : command.args.map(argument => argument.value);
+            const delay=Number(this.getFieldValue('WAIT'));
+            if(timed)return `drone.direction(${values.join(', ')});\ndrone.wait(${delay});\ndrone.posHold(2);`;
+            if(ms!==undefined)return `drone.${command.name}(${values.join(', ')});`+(delay?`\ndrone.wait(${delay});`:'');
             return `${command.description}\n\nคำสั่ง Arduino:\n${commandImplementation(command.name, values)}`;
           });
         },
@@ -279,12 +292,8 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
 
 function toolboxXml(language: StudioLanguage) {
   const escapeXml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  const basic = flightBasics.map(({name}) => {
-    const ms = flightWaits.get(name);
-    const next = ms ? `<next><block type="studio_wait"><field name="ARG0">${ms}</field></block></next>` : '';
-    return `<block type="studio_${name}">${next}</block>`;
-  }).join('');
-  const timed = directions.map((_,i)=>`<block type="studio_direction"><field name="ARG0">${i+1}</field><next><block type="studio_wait"><next><block type="studio_posHold"/></next></block></next></block>`).join('');
+  const basic=flightBasics.map(({name})=>`<block type="studio_${name}"/>`).join('');
+  const timed=directions.map((_,i)=>`<block type="studio_timedDirection"><field name="ARG0">${i+1}</field></block>`).join('');
   const categories = `<category name="${flightLabel(language==='en')}" colour="#2878D0">${basic}</category><category name="${language==='en'?'Fly by time':'บินตามเวลา'}" colour="#2878D0">${timed}</category>` + moreGroups.map(group => `<category name="${escapeXml(language === 'th' ? (group.label === 'ไฟ LED · NeoPixel' ? 'ไฟ LED' : group.label) : commandGroupEnglish[group.label] ?? group.label)}" colour="#2878D0">${group.commands
     .map(command => `<block type="studio_${command.name}"/>`).join('')}</category>`).join('');
   const basics = language === 'th'
@@ -328,7 +337,8 @@ function readWorkspace(workspace: BlocklyTypes.WorkspaceSvg, original: Mission[]
       } else if (block.type === 'studio_call') {
         steps.push({ kind: 'call', name: String(block.getFieldValue('NAME')).trim() });
       } else {
-        const name = block.type.replace(/^studio_/, '');
+        const timed=block.type==='studio_timedDirection';
+        const name = timed?'direction':block.type.replace(/^studio_/, '');
         const entry = commandGroups.flatMap(group => group.commands).find(command => command.name === name);
         if (entry) {
           const args = name === 'ledColor'
@@ -337,6 +347,9 @@ function readWorkspace(workspace: BlocklyTypes.WorkspaceSvg, original: Mission[]
               ? [Number(block.getFieldValue('ARG0')), Number(block.getFieldValue('ARG1')), ...hexToRgb(String(block.getFieldValue('COLOR')))]
               : entry.args.map((_, index) => Number(block!.getFieldValue(`ARG${index}`)));
           steps.push({ name, args });
+          const delay=Number(block.getFieldValue('WAIT'));
+          if(delay>0||timed||block.data==='explicit-wait')steps.push({name:'wait',args:[delay]});
+          if(timed)steps.push({name:'posHold',args:[2]});
         }
       }
       block = block.getNextBlock();
@@ -360,16 +373,33 @@ function readWorkspace(workspace: BlocklyTypes.WorkspaceSvg, original: Mission[]
 }
 
 function loadWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg, missions: Mission[]) {
-  function createStep(step: Step): BlocklyTypes.Block {
+  function* createSteps(steps:Step[]) {
+    for(let i=0;i<steps.length;i++){
+      const step=steps[i],wait=steps[i+1],hold=steps[i+2];
+      if ('args' in step && wait && 'args' in wait && wait.name==='wait') {
+        const timed=step.name==='direction' && hold && 'args' in hold && hold.name==='posHold' && hold.args[0]===2;
+        if(timed||flightWaits.has(step.name)){
+          yield createStep(step,wait.args[0],!!timed);
+          i+=timed?2:1;
+          continue;
+        }
+      }
+      yield createStep(step);
+    }
+  }
+  function createStep(step: Step, wait?:number,timed=false): BlocklyTypes.Block {
     const type = isIfStep(step) ? 'studio_if_else' : isRepeatStep(step) ? 'studio_repeat' : isCallStep(step) ? 'studio_call' : `studio_${(step as Extract<Step, { name: string }>).name}`;
-    const block = workspace.newBlock(type);
+    const block = workspace.newBlock(timed?'studio_timedDirection':type);
+    if(block.getField('WAIT')){
+      block.setFieldValue(String(wait??0),'WAIT');
+      if(wait===0)block.data='explicit-wait';
+    }
     if (isIfStep(step)) {
       block.setFieldValue(step.operator, 'OP'); block.setFieldValue(String(step.value), 'VALUE');
       block.initSvg(); block.render();
       const connectBranch = (input: string, children: Step[]) => {
         let connection = block.getInput(input)?.connection;
-        for (const child of children) {
-          const nested = createStep(child);
+        for (const nested of createSteps(children)) {
           if (connection && nested.previousConnection) connection.connect(nested.previousConnection);
           connection = nested.nextConnection;
         }
@@ -381,8 +411,7 @@ function loadWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg
       block.setFieldValue(String(step.count), 'COUNT');
       block.initSvg(); block.render();
       let connection = block.getInput('DO')?.connection;
-      for (const child of step.steps) {
-        const nested = createStep(child);
+      for (const nested of createSteps(step.steps)) {
         if (connection && nested.previousConnection) connection.connect(nested.previousConnection);
         connection = nested.nextConnection;
       }
@@ -412,8 +441,7 @@ function loadWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg
     setupBlock.initSvg(); setupBlock.render();
     let setupConnection = setupBlock.getInput('BODY')?.connection;
     const setupSteps = missions.find(mission => mission.setupSteps?.length)?.setupSteps ?? [];
-    for (const step of setupSteps) {
-      const block = createStep(step);
+    for (const block of createSteps(setupSteps)) {
       if (setupConnection && block.previousConnection) setupConnection.connect(block.previousConnection);
       setupConnection = block.nextConnection as BlocklyTypes.RenderedConnection | null;
     }
@@ -426,8 +454,7 @@ function loadWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg
       const block = workspace.newBlock('studio_function');
       block.setFieldValue(fn.name, 'NAME'); block.initSvg(); block.render();
       let connection = block.getInput('BODY')?.connection;
-      for (const step of fn.steps) {
-        const nested = createStep(step);
+      for (const nested of createSteps(fn.steps)) {
         if (connection && nested.previousConnection) connection.connect(nested.previousConnection);
         connection = nested.nextConnection;
       }
@@ -446,8 +473,7 @@ function loadWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg
       for (const [doubleTap, input] of [[false, 'SINGLE'], [true, 'DOUBLE']] as const) {
         const mission = missions.find(item => item.key === key && item.doubleTap === doubleTap);
         let connection = root.getInput(input)?.connection;
-        for (const step of mission?.steps ?? []) {
-          const block = createStep(step);
+        for (const block of createSteps(mission?.steps ?? [])) {
           if (connection && block.previousConnection) connection.connect(block.previousConnection);
           connection = block.nextConnection as BlocklyTypes.RenderedConnection | null;
         }
@@ -580,7 +606,8 @@ export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onCon
 
   return <div className={full ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas' : 'flex h-full min-h-0 w-full flex-col overflow-hidden'}>
     <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-1 border-b border-line bg-surface px-2 py-1">
-      <button type="button" onClick={() => { const rule = workspaceRef.current?.getBlocksByType('studio_rule_height', false)[0]; if (rule) workspaceRef.current?.centerOnBlock(rule.id); }} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ไปที่กฎของบอร์ด' : 'Board rules'}</button>
+      <RuleDialog config={config} language={language} change={onConfigChange}/>
+      <button type="button" onClick={() => { const rule = workspaceRef.current?.getBlocksByType('studio_rule_land', false)[0]; if (rule) workspaceRef.current?.centerOnBlock(rule.id); }} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ไปที่กฎของบอร์ด' : 'Board rules'}</button>
       <button type="button" onClick={() => { const program = workspaceRef.current?.getBlocksByType(keyType, false)[0]; if (program) workspaceRef.current?.centerOnBlock(program.id); }} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ไปที่โปรแกรม' : 'Program'}</button>
       <button type="button" onClick={onOpenCpp} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'บล็อก C++' : 'C++ blocks'}</button>
       <button type="button" onClick={() => workspaceRef.current?.zoomToFit()} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ดูทั้งหมด' : 'Fit all'}</button>

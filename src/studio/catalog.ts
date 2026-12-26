@@ -203,7 +203,11 @@ export const retiredCommands: Record<string, string> = {
   readStableGroundDistanceCm: 'ไม่มีข้อมูลระยะส่งมาถึง Nano ใช้ heightCm() แทน',
 };
 export const configUnit = (name: string) => name.startsWith('MS_PER_CM') ? 'ms/ซม.' : name === 'YAW_MS_PER_DEG' ? 'ms/°' : name === 'YAW_TRIM_DEG' ? '°' : name.endsWith('_CM') ? 'ซม.' : name.endsWith('_PULSE') ? 'µs' : name.endsWith('_STEPS') || name.endsWith('_FRAMES') ? '×20 ms' : 'ms';
-export const defaultConfig = { ...motionConfig };
+export const defaultConfig = { ...motionConfig,
+  LAND_ASSIST_ENABLED: 1, LAND_FIRST_ENABLED: 1, LAND_APPROACH_ENABLED: 1, LAND_FINAL_ENABLED: 1,
+  LAND_FINAL_HOLD_MS: motionConfig.AUTO_LAND_HOLD_MS,
+  LOW_BRAKE_ENABLED: 1, YAW_EXTRA_ENABLED: 1, SERVO_DELAY_ENABLED: 1,
+};
 export type StudioConfig = typeof defaultConfig;
 export const setupDefaults = {
   // FC firmware sets these behaviours. The Nano does not report their calibration.

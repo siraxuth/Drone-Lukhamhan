@@ -5,7 +5,8 @@ import {
   startLanguageService,
 } from '../../../../../../tools/language/service.mjs';
 import { readStudioFirmwareFiles } from '@/studio/build';
-import { defaultConfig } from '@/studio/catalog';
+import { readConfig } from '@/studio/program';
+import { applyArduinoConfig } from '@/studio/arduino-project';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 export const runtime = 'nodejs';
@@ -26,23 +27,7 @@ export async function POST(request: Request) {
     );
   try {
     const body = await request.json().catch(() => ({}));
-    const runtimeFiles = await readStudioFirmwareFiles();
-    for (const [key, value] of Object.entries({
-      ...defaultConfig,
-      ...body.config,
-    })) {
-      if (
-        typeof value !== 'number' ||
-        !Number.isFinite(value) ||
-        !(key in defaultConfig)
-      )
-        continue;
-      const name = key.startsWith('SERVO_') ? 'Servo.ino' : 'config.hpp';
-      runtimeFiles[name] = runtimeFiles[name].replace(
-        new RegExp(`(\\b${key}\\s*=\\s*)[^;]+`),
-        (_match, prefix) => prefix + value,
-      );
-    }
+    const runtimeFiles = applyArduinoConfig(await readStudioFirmwareFiles(),readConfig(body.config??{}));
     if (process.env.DRONE_STUDIO_LOCAL === '1') {
       state.studioLanguage ??= (async () => {
         const secret = randomBytes(32).toString('hex');

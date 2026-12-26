@@ -6,22 +6,18 @@ import type { Template } from './cpp-blocks';
 const statements = (...codes: string[]): Template[] => codes.map((code) => ({ code }));
 const values = (...codes: string[]): Template[] => codes.map((code) => ({ code, value: true }));
 
+function flightTemplate(c: (typeof flightBasics)[number]) {
+  const code = printStep({ name: c.name, args: c.args.map((arg) => arg.value) });
+  const wait = flightWaits.get(c.name);
+  return wait ? code + '\ndrone.wait(' + wait + ');' : code;
+}
+
 export function categories(en: boolean) {
   return [
     {
       name: flightLabel(en),
       colour: '210',
-      items: statements(
-        ...flightBasics.map((c) => {
-          const code = printStep({
-            name: c.name,
-            args: c.args.map((arg) => arg.value),
-          });
-          const wait = flightWaits.get(c.name);
-          return wait ? code + '\ndrone.wait(' + wait + ');' : code;
-        }),
-        'delay(1000);',
-      ),
+      items: statements(...flightBasics.map(flightTemplate), 'delay(1000);'),
     },
     {
       name: en ? 'Fly by time' : 'บินตามเวลา',
@@ -145,9 +141,7 @@ export function categories(en: boolean) {
     ...moreGroups.map((group) => ({
       name: en ? (commandGroupEnglish[group.label] ?? group.label) : group.label,
       colour: '210',
-      items: statements(
-        ...group.commands.map((c) => printStep({ name: c.name, args: c.args.map((arg) => arg.value) })),
-      ),
+      items: statements(...group.commands.map(flightTemplate)),
     })),
   ];
 }

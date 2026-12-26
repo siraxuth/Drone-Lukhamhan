@@ -108,6 +108,7 @@ export type FlightConfig = {
     yawMsPerDegree?: number;
     yawSettleMs?: number;
     autoLandHoldMs?: number;
+    finalLandHoldMs?: number;
     /** ความสูงที่ลดลงไปก่อนส่งคำสั่งลงจอด (0 หรือไม่ระบุ = ไม่ลดก่อน) */
     landApproachCm?: number;
     landDescendMs?: number;
@@ -1015,7 +1016,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if (cfg.landApproachCm && z > approachHeight) {
                     const descendMs = cfg.landDescendMs ?? 0;
                     if (!travel(0, 0, approachHeight - z, 0, descendMs, c.line)) break;
-                    if (!travel(0, 0, 0, 0, cfg.autoLandHoldMs ?? 0, c.line)) break;
+                    if (!travel(0, 0, 0, 0, cfg.finalLandHoldMs ?? cfg.autoLandHoldMs ?? 0, c.line)) break;
                 }
                 let onRealPad = onPadAt(x, y);
                 let plat = cfg.platforms.find(p => Math.hypot(p.x - x, p.y - y) <= p.r);

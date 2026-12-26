@@ -81,3 +81,46 @@ test('timed flight templates preserve duration and speed in Studio simulation', 
     assert.deepEqual(result.calls.find(c=>c.name===['fwt','bwt','mlt','mrt'][i])?.args,[1000,2]);
   }
 });
+
+test('map editor creates valid objects, copies settings and moves the start and landing pad separately', async () => {
+  const { newItem, moveObject, items } = await import('../src/studio/mission-design');
+  const mission = structuredClone(templates[6]);
+  for (const [kind] of items) {
+    const item = newItem(mission.config, kind);
+    mission.config.objects.push(item);
+    const copy = newItem(mission.config, kind, undefined, item);
+    assert.notEqual(item.id, copy.id);
+    if (item.type === 'waypoint' && copy.type === 'waypoint') assert.equal(copy.order, 2);
+    mission.config.objects.push(copy);
+  }
+  mission.config = moveObject(mission.config, '__start', { x: 1, y: -2 });
+  mission.config = moveObject(mission.config, '__base', { x: 2, y: 1 });
+  mission.config = moveObject(mission.config, mission.config.objects[0].id, { x: 7, y: 2.215 });
+  const { config } = readMission(JSON.parse(JSON.stringify(mission)));
+  assert.equal(config.objects.length, 10);
+  assert.equal(config.objects[0].x, 4.8);
+  assert.equal(config.start?.x, 1);
+  assert.equal(config.base?.x, 2);
+  config.objects[0].id = '__start';
+  assert.throws(() => readMission({ ...mission, config }));
+});
+
+test('suggested kit fills only missing equipment and respects the per-flight limit', async () => {
+  const { missingEquipment } = await import('../src/studio/mission-design');
+  const base = templates[5].config;
+  const kit = { ...emptyKit, frame: 'A' as const, bays: 1, loads: [5, 20, 20, 20] as typeof emptyKit.loads };
+  const suggestion = missingEquipment(base, kit);
+  assert.equal(suggestion.next.needle, true);
+  assert.equal(suggestion.next.darts, 1);
+  assert.equal(suggestion.next.loads[0], 20);
+  assert.equal(kit.loads[0], 5);
+  assert.deepEqual(missingEquipment(base, suggestion.next).names, []);
+  const crowded = { ...base, objects: Array.from({ length: 10 }, () => base.objects[0]) };
+  const full = missingEquipment(crowded, kit);
+  assert.equal(full.limit, true);
+  assert.equal(full.next.bays, 4);
+  assert.equal(
+    full.next.loads.reduce((a, b) => a + b, 0),
+    80,
+  );
+});

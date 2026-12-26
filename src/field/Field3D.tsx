@@ -919,7 +919,7 @@ function KitMount({payload}:{payload:Payload}) {
   </group>)}</group>
 }
 
-function PracticeRig({payload,gates}:{payload:Payload;gates:GatePositions}) {
+export function PracticeRig({payload,gates}:{payload:Payload;gates:GatePositions}) {
   return <>
     <KitMount payload={payload}/>
     <PayloadRig payload={payload} gates={gates}/>

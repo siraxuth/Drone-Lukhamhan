@@ -21,6 +21,7 @@ export const flightWaits = new Map([
   ['calibration', 3000],
   ['takeOff', 3000],
   ['setHeight', 1500],
+  ['holdHeight', 1500],
   ['setYaw', 1500],
   ['posHold', 500],
 ]);

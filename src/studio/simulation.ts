@@ -1,3 +1,4 @@
+import {effectiveRules} from './flight-rules';
 import type { Frame } from '@/flight/engine';
 import { commands, motionConfig, type ModelConfig, type StudioConfig } from './catalog';
 import { isCallStep, isIfStep, isRepeatStep, type Step, type UserFunction } from './program';
@@ -14,6 +15,7 @@ const gravity = 981; // cm/s²
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export function simulateStudio(steps: Step[], config: StudioConfig, model: ModelConfig, functions: UserFunction[] = []) {
+  const rules=effectiveRules(config);
   const frame: Frame = { t: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, rpm: 0 };
   const frames: Frame[] = [{ ...frame }];
   const warnings = new Set<string>();
@@ -116,22 +118,22 @@ export function simulateStudio(steps: Step[], config: StudioConfig, model: Model
         armed = true; landing = falling = false; height = model.takeoffHeight;
         break;
       case 'autoLand':
-        direction(7, 2);
-        advance(config.AUTO_LAND_HOLD_MS);
+        if(rules.first) direction(7, 2);
+        advance(rules.firstMs);
         // Same order as the board: come down low while still holding position, settle, then land.
         const approach = Math.max(config.LAND_APPROACH_CM, config.MIN_HEIGHT_CM);
-        if (armed && config.LAND_APPROACH_CM && height > approach) {
+        if (armed && rules.approach && height > approach) {
           height = approach;
           advance(config.LAND_DESCEND_MS);
-          direction(7, 2);
-          advance(config.AUTO_LAND_HOLD_MS);
+          if(rules.last) direction(7, 2);
+          advance(rules.finalMs);
         }
         height = 0; landing = true;
         break;
       case 'servoRelease': case 'servoReleaseDual': case 'servoAngle': case 'servoAngleDual':
       case 'servoAngleCustom': case 'servoAngleDualCustom':
         // The board blocks while the servo eases into place.
-        advance(config.SERVO_PRE_MOVE_DELAY_MS + (config.SERVO_MOVE_STEPS + config.SERVO_HOLD_FRAMES) * 20);
+        advance(rules.servoDelay + (config.SERVO_MOVE_STEPS + config.SERVO_HOLD_FRAMES) * 20);
         break;
       case 'stopMotor':
         armed = false; falling = frame.z > 0; landing = false;
@@ -167,7 +169,7 @@ export function simulateStudio(steps: Step[], config: StudioConfig, model: Model
         break;
       case 'yawBy':
         yaw = frame.yaw + (a === 1 ? b : -b);
-        advance(b * config.YAW_MS_PER_DEG + config.YAW_EXTRA_MS);
+        advance(b * config.YAW_MS_PER_DEG + rules.yawExtra);
         break;
       case 'smartYaw': {
         const sign = a < 0 ? -1 : 1;
@@ -179,7 +181,7 @@ export function simulateStudio(steps: Step[], config: StudioConfig, model: Model
         if (config.YAW_TRIM_DEG) segments.push({ angle: -sign * config.YAW_TRIM_DEG, settle: config.YAW_SETTLE_MS });
         for (const segment of segments) {
           yaw = frame.yaw + segment.angle;
-          advance(Math.abs(segment.angle) * config.YAW_MS_PER_DEG + config.YAW_EXTRA_MS);
+          advance(Math.abs(segment.angle) * config.YAW_MS_PER_DEG + rules.yawExtra);
           direction(7, 3);
           advance(segment.settle);
         }

@@ -1,5 +1,7 @@
 'use client';
 
+import {effectiveRules} from './flight-rules';
+import {RuleSettings} from './RuleSettings';
 import {MissionBuilder} from './MissionBuilder';
 import {readMission,surfaceMat,templates,type StudentMission} from './mission-files';
 import { PracticeEquipment, usePracticeKit } from './PracticeEquipment';
@@ -545,18 +547,20 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     setCourseId(id);
   }
   const simScene = useMemo<SceneSpec>(() => course ? { ...course.config, mat: student ? surfaceMat(student.surface) : amberMat, visits: {} } : emptyScene, [course,student]);
+  const flightRules = useMemo(()=>effectiveRules(config),[config]);
   const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
     motionMultipliers: {
       fw: config.MS_PER_CM_FWD, bw: config.MS_PER_CM_BACK, ml: config.MS_PER_CM_LEFT, mr: config.MS_PER_CM_RIGHT,
       fwFast: config.MS_PER_CM_FWD_FAST, bwFast: config.MS_PER_CM_BACK_FAST, mlFast: config.MS_PER_CM_LEFT_FAST, mrFast: config.MS_PER_CM_RIGHT_FAST,
     },
     yawMsPerDegree: config.YAW_MS_PER_DEG,
-    yawSettleMs: config.YAW_EXTRA_MS,
-    autoLandHoldMs: config.AUTO_LAND_HOLD_MS,
-    landApproachCm: config.LAND_APPROACH_CM && Math.max(config.LAND_APPROACH_CM, config.MIN_HEIGHT_CM),
+    yawSettleMs: flightRules.yawExtra,
+    autoLandHoldMs: flightRules.firstMs,
+    finalLandHoldMs: flightRules.finalMs,
+    landApproachCm: flightRules.approachCm,
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
-  }), [config, model, course]);
+  }), [config, model, course, flightRules]);
   const simulatorConfig = useMemo(() => useCustomDrone ? { ...flightConfig, blueprint }
     : { ...flightConfig, initialPayload: kitPayload(kit) }, [useCustomDrone, flightConfig, blueprint, kit]);
 
@@ -1408,7 +1412,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           ) : tab === 'config' ? (
             <div className="grid min-h-0 flex-1 gap-5 overflow-auto p-5">
               <div><h2 className="text-lg font-bold">{t("ตัวคูณจากโค้ดบนบอร์ด", "Board configuration")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("ค่าตั้งต้นอ่านจาก config.hpp ในโค้ดโค้ดบนบอร์ด; คำอธิบายบอกความหมายและวิธีหาค่าจากการวัดโดรนจริง", "Default values come from config.hpp. See below for how to measure them on a real drone.")}</p></div>
-              {Object.entries(motionConfig).map(([name, value]) => <label key={name} className="grid gap-1.5 rounded-xl border border-line p-4">
+              <RuleSettings config={config} language={locale} change={(key,value)=>setConfig(prev=>({...prev,[key]:value}))}/>
+              {Object.entries(motionConfig).filter(([key])=>!['AUTO_LAND_HOLD_MS','LAND_APPROACH_CM','LAND_DESCEND_MS'].includes(key)).map(([name, value]) => <label key={name} className="grid gap-1.5 rounded-xl border border-line p-4">
                 <span className="break-all font-mono text-sm font-semibold">{name}</span>
                 <input className={input} type="number" step={name.startsWith('MS_PER_CM') ? 0.01 : 1} value={config[name as keyof StudioConfig]}
                   onChange={event => {

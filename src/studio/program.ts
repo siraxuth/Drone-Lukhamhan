@@ -1,3 +1,4 @@
+import { isSwitch } from './flight-rules';
 import { isServoPortArg } from './servo-ports';
 import { commands, defaultConfig, motionConfig, type StudioConfig } from './catalog';
 
@@ -454,11 +455,13 @@ export function readConfig(value: unknown): StudioConfig {
     if (number === undefined) continue;
     const valid = typeof number === 'number' && (
       key.startsWith('MS_PER_CM') ? number >= 0.01 && number <= 100 :
-      key in motionConfig && Number.isInteger(number) && number >= (key === 'SERVO_MOVE_STEPS' ? 1 : key.endsWith('_PULSE') ? 300 : 0) &&
+      isSwitch(key) ? number === 0 || number === 1 :
+      (key in motionConfig || key==='LAND_FINAL_HOLD_MS') && Number.isInteger(number) && number >= (key === 'SERVO_MOVE_STEPS' ? 1 : key.endsWith('_PULSE') ? 300 : 0) &&
         number <= (key === 'SERVO_MOVE_STEPS' || key === 'SERVO_HOLD_FRAMES' ? 250 : key.endsWith('_PULSE') ? 3000 : key === 'YAW_TRIM_DEG' || key === 'LAND_APPROACH_CM' ? 255 : key === 'YAW_MS_PER_DEG' ? 1000 : 30000)
     );
     if (!valid) throw new Error(`${key} มีค่าเกินช่วงที่รองรับ`);
     config[key] = number;
   }
+  if (inputs.LAND_FINAL_HOLD_MS === undefined) config.LAND_FINAL_HOLD_MS=config.AUTO_LAND_HOLD_MS;
   return config;
 }
