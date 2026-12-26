@@ -555,7 +555,7 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
         ))}
       </div>}
 
-      <div className={`relative grid grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-[#fbfbfd] font-mono ${large ? 'text-base' : 'text-sm'} leading-6 dark:bg-[#10131a] ${fill ? 'min-h-0 flex-1' : 'squircle-2xl border border-line focus-within:border-brand-blue'}`}>
+      <div className={`relative grid grid-cols-[auto_minmax(0,1fr)] overflow-hidden bg-[var(--code-bg,var(--canvas))] font-mono ${large ? 'text-base' : 'text-sm'} leading-6 ${fill ? 'min-h-0 flex-1' : 'squircle-2xl border border-line focus-within:border-brand-blue'}`}>
         <div aria-hidden className="select-none overflow-hidden border-r border-line bg-surface-2/60 px-2 py-3 text-right text-zinc-400" style={fill ? undefined : { height: rows * LINE + 24 }}>
           <div style={{ transform: `translateY(${-scroll.top}px)` }}>
             <div aria-hidden style={{ height: virtualStart * LINE }} />
@@ -565,7 +565,7 @@ export function CodeEditor({ inputRef, value, onChange, rows = 14, name, id, aut
         </div>
         <div className="relative min-w-0 overflow-hidden" style={fill ? undefined : { height: rows * LINE + 24 }}>
           {markNodes && <div ref={markLayer} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3 text-transparent" style={{ fontSize: editorFontSize, transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{markNodes}</div>}
-          <div ref={pre} aria-hidden className="pointer-events-none absolute left-0 top-0 whitespace-pre p-3" style={{ fontSize: editorFontSize, transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{html}</div>
+          <div ref={pre} aria-hidden className="code-syntax pointer-events-none absolute left-0 top-0 whitespace-pre p-3" style={{ fontSize: editorFontSize, transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>{html}</div>
           <textarea
             ref={ta}
             id={id}

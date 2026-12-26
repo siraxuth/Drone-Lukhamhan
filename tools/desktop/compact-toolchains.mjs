@@ -30,6 +30,9 @@ export function compactToolchains(resources) {
     const unused = query(['-print-multi-lib']).split(/\r?\n/).map(line => line.split(';')[0])
       .filter(name => name !== '.' && name !== selected && !selected.startsWith(name + '/'));
     const libraries = join(gcc, 'lib/gcc/avr');
+    // The installed C/C++ compiler does not build GCC plugins or run its self-tests.
+    for (const v of readdirSync(libraries))
+      rmSync(join(libraries,v,'plugin/include'), { recursive:true, force:true });
     for (const base of [join(gcc, 'avr/lib'), ...readdirSync(libraries).map(name => join(libraries, name))]) {
       for (const name of unused) {
         if (!/^[\w/-]+$/.test(name) || name.includes('..')) throw new Error('Invalid AVR multilib directory');
@@ -41,6 +44,12 @@ export function compactToolchains(resources) {
   for (const version of readdirSync(clang)) {
     // clangd needs builtin headers, not sanitizer/linker runtimes for host programs.
     rmSync(join(clang, version, 'lib'), { recursive: true, force: true });
+  }
+  if (process.platform === 'linux') {
+    const executable = join(resources, 'language/bin/clangd');
+    const stripped = spawnSync('strip', ['--strip-unneeded', executable]);
+    if (stripped.status !== 0) throw new Error('Could not strip Linux clangd debug symbols');
+    if (spawnSync(executable, ['--version']).status !== 0) throw new Error('Packaged clangd failed startup');
   }
   return { before, after: toolchainBytes(resources) };
 }

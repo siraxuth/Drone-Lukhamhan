@@ -1,9 +1,9 @@
 import type { ReadImage, ReadVideo, Track } from '../types';
 
-import { LIGHTSHOW_LESSON_MEDIA as M, LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
+import { LIGHTSHOW_VIDEO_BASE, LIGHTSHOW_LESSON_MEDIA as M, LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
 
 const img = (name: string, alt: string, caption: string, page: string): ReadImage => ({ src: name === 'demo-result' ? LIGHTSHOW_LION_IMAGE : `${M}/${name}.webp`, alt, caption, href: `/docs/dronelightshow/${page}` });
-const clip = (name: string, title: string): ReadVideo => ({ title, src: `${M}/${name}.mp4`, poster: `${M}/${name}-poster.webp` });
+const clip = (name: string, title: string): ReadVideo => ({ title, src: `${LIGHTSHOW_VIDEO_BASE}/${name}.mp4`, poster: `${M}/${name}-poster.webp` });
 
 /**
  * สาย D: โดรนแปรอักษร (ออกแบบโชว์ใน Blender 4.5 LTS) เรียงตามบทใน /docs/dronelightshow

@@ -48,10 +48,21 @@ export function parseEditorTheme(value: unknown): Omit<EditorTheme, 'id'> | null
   return { name: name.trim(), base, colors: palette };
 }
 
-export function activeEditorTheme(settings: { theme: string; editorTheme: string; editorThemes: EditorTheme[] }) {
-  return settings.editorThemes.find(theme => theme.id === settings.editorTheme)
-    ?? editorThemes.find(theme => theme.id === settings.editorTheme)
-    ?? editorThemes.find(theme => theme.id === (settings.theme === 'light' ? 'arduino-light' : 'arduino-dark'))!;
+export function activeEditorTheme(settings: {
+  theme: string; editorTheme: string; editorThemes: EditorTheme[];
+  customThemes?: {id:string; background:string; foreground:string; accent:string}[];
+}) {
+  const explicit = [...settings.editorThemes, ...editorThemes].find(theme => theme.id === settings.editorTheme);
+  if (explicit) return explicit;
+  const app = settings.customThemes?.find(item => item.id === settings.theme);
+  const [r,g,b] = app?.background.slice(1).match(/../g)?.map(n => parseInt(n,16)) ?? [0,0,0];
+  const light = app ? (r * 299 + g * 587 + b * 114) > 150000 : settings.theme === 'light';
+  const theme = editorThemes.find(theme => theme.id === (light ? 'arduino-light' : 'arduino-dark'))!;
+  return { ...theme, colors: { ...theme.colors,
+    background: app?.background ?? (light ? '#ffffff' : '#1d2528'),
+    foreground: app?.foreground ?? (light ? '#202124' : '#c9d2d3'),
+    accent: app?.accent ?? theme.colors.accent,
+  }};
 }
 
 export function monacoEditorTheme({ colors: c, base }: EditorTheme): editor.IStandaloneThemeData {

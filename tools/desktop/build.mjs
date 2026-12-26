@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { pruneRuntime } from './runtime-files.mjs';
 import { compactToolchains } from './compact-toolchains.mjs';
 
 const bun = process.env.BUN_EXECUTABLE || (process.platform === 'win32' ? 'bun.exe' : 'bun');
@@ -35,12 +36,18 @@ for (const name of readdirSync(standalone)) {
 const modules = spawnSync('node', ['tools/desktop/materialize-modules.mjs', `${standalone}/.next/node_modules`], { stdio: 'inherit' });
 if (modules.error || modules.status !== 0) throw modules.error ?? new Error('Could not materialize standalone module aliases');
 mkdirSync(`${standalone}/.next/static`, { recursive: true });
-cpSync('public', `${standalone}/public`, { recursive: true, force: true });
+const publicRoot = join(standalone, 'public');
+rmSync(publicRoot, { recursive: true, force: true });
+mkdirSync(publicRoot, {recursive:true});
+for (const name of ['arduino','blockly','brand','desktop-docs','docs','downloads','field','language','models','rescue','studio','studio-worker.js']) {
+  cpSync(join('public',name), join(publicRoot,name), { recursive:true, force:true,
+    filter: source => !/\.(mp4|map|mdx?)$/i.test(source) });
+}
 cpSync('.next/static', `${standalone}/.next/static`, { recursive: true, force: true });
 // Ship only what the app runs: build inputs traced by the compiler, previous installers and
 // the assets of website-only pages stay out of the installer.
 for (const path of [
-  'release', 'src', 'video', 'reverse-engineering', 'assets', 'tools', 'vercel.json', 'components.json',
+  'desktop/fc', 'release', 'src', 'video', 'reverse-engineering', 'assets', 'tools', 'vercel.json', 'components.json',
   'public/about', 'public/landing', 'public/learn', 'public/parts-previews',
   'public/models/competitor.glb',
   'public/models/reference-imu.glb', 'public/models/reference-range.glb',
@@ -59,4 +66,8 @@ if (nodeRuntime.status !== 0 || !nodeRuntime.stdout.trim()) throw new Error('Cou
 const sidecarDirectory = '.tauri-resources/node';
 mkdirSync(sidecarDirectory, { recursive: true });
 cpSync(nodeRuntime.stdout.trim(), join(sidecarDirectory, process.platform === 'win32' ? 'node.exe' : 'node'), { force: true });
+for (const root of [standalone,'.desktop-resources','.tauri-resources/node']) {
+  const {files,bytes} = pruneRuntime(root,root === standalone);
+  console.log(`Removed ${files} non-runtime files from ${root} (${(bytes/1048576).toFixed(2)} MiB).`);
+}
 console.log('Prepared standalone app and offline Arduino toolchain for the desktop package.');

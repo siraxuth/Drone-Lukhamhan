@@ -1,5 +1,6 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Plus, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -109,10 +110,10 @@ export function EditorThemeSettings({ settings, onChange, onPreview }: {
       <div className="flex flex-wrap gap-2">
         <input aria-label={t("ชื่อธีมโค้ด", "Editor theme name")} value={draft.name} maxLength={48} placeholder={t("ชื่อธีม", "Theme name")}
           className="min-h-10 min-w-36 flex-1 squircle-xl border border-line bg-canvas px-3" onChange={event => setDraft({ ...draft, name: event.target.value })} />
-        <select aria-label={t("พื้นฐานของธีม", "Base theme")} value={draft.base} className="min-h-10 squircle-xl border border-line bg-canvas px-3"
+        <StudioSelect aria-label={t("พื้นฐานของธีม", "Base theme")} value={draft.base} className="min-h-10 squircle-xl border border-line bg-canvas px-3"
           onChange={event => setDraft({ ...draft, base: event.target.value === 'light' ? 'light' : 'dark' })}>
-          <option value="dark">พื้นฐานมืด</option><option value="light">พื้นฐานสว่าง</option>
-        </select>
+          <StudioOption value="dark">พื้นฐานมืด</StudioOption><StudioOption value="light">พื้นฐานสว่าง</StudioOption>
+        </StudioSelect>
       </div>
       <div style={{ background: draft.colors.background }} className="overflow-hidden squircle-xl p-3"><Preview theme={draft} /></div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

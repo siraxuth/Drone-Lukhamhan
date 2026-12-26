@@ -107,7 +107,7 @@ try {
   }
   const lesson = await request('/docs/dronelightshow/install-blender');
   if (!lesson.ok || !(await lesson.text()).includes('/desktop-docs/lettering/blender-download.webp')) throw new Error('Docs used remote lesson media');
-  for (const path of ['/desktop-docs/lettering/blender-download.webp', '/desktop-docs/lettering/collections-startup.mp4']) {
+  for (const path of ['/desktop-docs/lettering/blender-download.webp', '/desktop-docs/lettering/collections-startup-poster.webp']) {
     const asset = await request(path, { method: 'HEAD' });
     if (!asset.ok || Number(asset.headers.get('content-length')) <= 0) throw new Error('Offline lesson media is missing: ' + path);
   }

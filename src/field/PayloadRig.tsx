@@ -122,19 +122,19 @@ export function PayloadRig({ payload, gates }: { payload: Payload; gates: GatePo
       {channels.flatMap((channel, row) => {
         const number = row === 0 ? first : second;
         return Array.from({ length: number }, (_, index) => {
-          const direction = second ? (row === 0 ? 1 : -1) : (index === 0 ? 1 : -1);
-          const x = sign * (second && index === 1 ? 0.096 : 0.062);
+          const direction = second ? (row === 0 ? 1 : -1) : (index % 2 === 0 ? 1 : -1);
+          const x = sign * (0.062 + (second ? index : Math.floor(index / 2)) * 0.029);
           const z = total === 1 ? 0 : direction * 0.014;
           const count = Math.max(0, Math.ceil((counts[channel] - index) / number));
           return <group key={`${channel}-${index}`} position={[x, 0, z]}>
-            <PayloadChute count={count} opening={gates[channel] ?? 0} direction={direction} actuator={!second || index === 0} />
+            <PayloadChute count={count} opening={gates[channel] ?? 0} direction={direction} actuator={index === 0} />
             <Tube bottom={0.0045} top={0.0075} outer={0.01275} inner={OUTER} color="#52616c" />
           </group>;
         });
       })}
       {([1, -1] as const).map(direction => {
-        const rowCount = direction === 1 ? first : second;
-        const endX = sign * (second && rowCount === 2 ? 0.100 : 0.066);
+        const rowCount = second ? (direction === 1 ? first : second) : Math.ceil(first/2);
+        const endX = sign * (0.066 + Math.max(0,rowCount-1) * 0.029);
         const trackZ = direction * (total === 1 ? 0.0123 : 0.0263);
         return <group key={direction}>
           <group position={[sign * 0.053, 0.009, direction * 0.053]} rotation={[0, -Math.atan2(direction, sign), 0]}>

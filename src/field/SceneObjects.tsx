@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { cellName, type BaseSpec, type SceneObject, type ScenarioPattern, type StartPoint } from '@/lib/scenarios';
 
 /** ข้อมูลที่ส่งเข้า 3D/2D: ลายสนาม + วัตถุ + เวลาที่แต่ละจุด/ห่วงถูกทำสำเร็จ (มิลลิวินาที จากผลจำลอง) */
-export type SceneSpec = { mat?: MatSpec; pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
+export type SceneSpec = { takeoffHoop?:boolean; mat?: MatSpec; pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
 
 export function ImageMat({ mat }: { mat: MatSpec }) {
   const invalidate = useThree(state => state.invalidate);

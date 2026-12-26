@@ -1,12 +1,15 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { blockGestures, createTheme } from './block-theme';
 import type * as B from 'blockly';
 import { Button } from '@/components/ui/button';
 import { maxSourceLength } from '@/studio/program';
 import { timedExample } from '@/studio/timed-example';
 import { categories } from './cpp-toolbox';
 import { generate, variableState, type State, type Template } from './cpp-blocks';
+import { BlockChoiceMenu } from './BlockChoiceMenu';
 import { registerBlocks, setBlockLanguage, symbol, type VisualBlock } from './cpp-block-ui';
 
 export type BlockDraft = { source: string; workspace: Record<string, unknown> };
@@ -58,6 +61,8 @@ export function CppBlockWorkspace({
   useEffect(() => {
     let active = true;
     let observer: ResizeObserver | undefined;
+    let releaseGestures: (()=>void) | undefined;
+    let themeObserver: MutationObserver | undefined;
     let timer: ReturnType<typeof setTimeout>;
     let worker: Worker | undefined;
     let remember: (() => void) | undefined;
@@ -87,6 +92,7 @@ export function CppBlockWorkspace({
           horizontalLayout: host.current.clientWidth < 600,
           media: '/blockly/',
           renderer: 'zelos',
+          theme: createTheme(api, host.current),
           sounds: false,
           toolbox: {
             kind: 'categoryToolbox',
@@ -107,6 +113,7 @@ export function CppBlockWorkspace({
           },
           zoom: {
             controls: true,
+            pinch: true,
             wheel: true,
             startScale: host.current.clientWidth < 600 ? 0.55 : 0.76,
             minScale: 0.2,
@@ -116,6 +123,11 @@ export function CppBlockWorkspace({
           trashcan: true,
           grid: { spacing: 24, length: 2, colour: '#94a3b8', snap: true },
         }));
+        releaseGestures = blockGestures(host.current, w);
+        themeObserver = new MutationObserver(() => {
+          if (host.current) w.setTheme(createTheme(api, host.current));
+        });
+        themeObserver.observe(document.documentElement, {attributes:true,attributeFilter:['class','style','data-desktop-theme']});
         setBlockLanguage(w, en);
         remember = () => {
           if (draft && root)
@@ -294,6 +306,8 @@ export function CppBlockWorkspace({
       clearTimeout(timer);
       actions.current = null;
       observer?.disconnect();
+      themeObserver?.disconnect();
+      releaseGestures?.();
       remember?.();
       worker?.terminate();
       workspace.current?.dispose();
@@ -308,7 +322,7 @@ export function CppBlockWorkspace({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface-2 px-2 py-1.5">
-        <select
+        <StudioSelect
           aria-label={en ? 'Go to function' : 'ไปที่ฟังก์ชัน'}
           value=""
           className="min-h-8 max-w-40 squircle-xl border border-line bg-canvas px-2 text-xs"
@@ -320,13 +334,13 @@ export function CppBlockWorkspace({
             }
           }}
         >
-          <option value="">{en ? 'Functions' : 'ไปที่ฟังก์ชัน'}</option>
+          <StudioOption value="">{en ? 'Functions' : 'ไปที่ฟังก์ชัน'}</StudioOption>
           {functions.map((fn) => (
-            <option key={fn.id} value={fn.id}>
+            <StudioOption key={fn.id} value={fn.id}>
               {fn.name}()
-            </option>
+            </StudioOption>
           ))}
-        </select>
+        </StudioSelect>
         <Button size="sm" variant="outline" onClick={() => workspace.current?.undo(false)}>
           {en ? 'Undo' : 'ย้อนกลับ'}
         </Button>
@@ -374,18 +388,19 @@ export function CppBlockWorkspace({
           {checking ? (en ? 'Checking…' : 'กำลังตรวจ…') : count + (en ? ' blocks' : ' บล็อก')}
         </span>
         {onLanguageChange && (
-          <select
+          <StudioSelect
             aria-label="Language"
             className="min-h-8 squircle-xl border border-line bg-canvas px-2 text-xs"
             value={language}
             onChange={(e) => onLanguageChange(e.target.value as 'th' | 'en')}
           >
-            <option value="th">ไทย</option>
-            <option value="en">English</option>
-          </select>
+            <StudioOption value="th">ไทย</StudioOption>
+            <StudioOption value="en">English</StudioOption>
+          </StudioSelect>
         )}
       </div>
-      <div ref={host} className="relative min-h-0 flex-1" />
+      <div ref={host} className="flight-blockly studio-blockly relative min-h-0 flex-1 overflow-hidden" />
+      <BlockChoiceMenu host={host} workspace={workspace} />
       {problem ? (
         <p role="alert" className="shrink-0 px-3 py-1 text-sm text-destructive">
           {problem} · {en ? 'Code keeps the last valid version.' : 'โค้ดยังเป็นเวอร์ชันล่าสุดที่ผ่านการตรวจ'}

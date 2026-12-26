@@ -1,5 +1,7 @@
 'use client';
 
+import {BlockChoiceMenu} from '@/language/BlockChoiceMenu';
+import {createTheme, blockGestures} from '@/language/block-theme';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useStudioLocale, type StudioTranslate } from '@/studio/studio-locale';
 import type * as BlocklyTypes from 'blockly';
@@ -172,29 +174,7 @@ function readWorkspace(workspace: BlocklyTypes.WorkspaceSvg, selectedKey: number
   return { selectedKey: Object.hasOwn(scripts, selectedKey) ? selectedKey : Number(Object.keys(scripts)[0] ?? 1), scripts };
 }
 
-function createTheme(Blockly: BlocklyApi, host: HTMLElement) {
-  const styles = getComputedStyle(host);
-  const token = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
-  const base = Blockly.Themes.Zelos;
-  return Blockly.Theme.defineTheme('drone-simulator', {
-    base,
-    name: 'drone-simulator',
-    startHats: false,
-    componentStyles: {
-      workspaceBackgroundColour: token('--canvas', '#f4f5f6'),
-      toolboxBackgroundColour: token('--surface-2', '#eef0f2'),
-      toolboxForegroundColour: token('--foreground', '#202124'),
-      flyoutBackgroundColour: token('--surface', '#fff'),
-      flyoutForegroundColour: token('--foreground', '#202124'),
-      scrollbarColour: token('--muted-foreground', '#777'),
-      insertionMarkerColour: token('--brand-blue', '#2878d0'),
-      insertionMarkerOpacity: 0.25,
-      scrollbarOpacity: 0.45,
-      cursorColour: token('--brand-blue', '#2878d0'),
-    },
-    fontStyle: { family: styles.fontFamily || 'sans-serif', weight: '600', size: 12 },
-  });
-}
+
 
 export function BlockProgramEditor({ program, onChange, activeCommand = null }: { program: BlockProgram; onChange: (program: BlockProgram) => void; activeCommand?: { key: number; line: number } | null }) {
   const t = useStudioLocale();
@@ -213,6 +193,7 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
     let workspace: BlocklyTypes.WorkspaceSvg | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let themeObserver: MutationObserver | null = null;
+    let releaseGestures: (()=>void) | undefined;
     let BlocklyRef: BlocklyApi | null = null;
     const initialize = async () => {
       try {
@@ -225,7 +206,7 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
           renderer: 'zelos',
           theme: createTheme(Blockly, hostRef.current),
           grid: { spacing: 24, length: 3, colour: getComputedStyle(hostRef.current).getPropertyValue('--line').trim() || '#d7dce0', snap: true },
-          zoom: { controls: true, wheel: true, startScale: hostRef.current.clientWidth < 420 ? 0.68 : hostRef.current.clientWidth < 760 ? 0.78 : 0.9, maxScale: 1.4, minScale: 0.45, scaleSpeed: 1.1 },
+          zoom: { pinch:true, controls: true, wheel: true, startScale: hostRef.current.clientWidth < 420 ? 0.68 : hostRef.current.clientWidth < 760 ? 0.78 : 0.9, maxScale: 1.4, minScale: 0.45, scaleSpeed: 1.1 },
           move: { scrollbars: true, drag: true, wheel: true },
           trashcan: true,
           sounds: false,
@@ -275,12 +256,13 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
           }
         });
         setStatus('ready');
+        releaseGestures = blockGestures(hostRef.current, workspace);
         resizeObserver = new ResizeObserver(() => { if (workspace && BlocklyRef) BlocklyRef.svgResize(workspace); });
         resizeObserver.observe(hostRef.current);
         themeObserver = new MutationObserver(() => {
           if (hostRef.current && workspace) workspace.setTheme(createTheme(Blockly, hostRef.current));
         });
-        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-desktop-theme'] });
       } catch {
         if (!disposed) setStatus('error');
       }
@@ -290,6 +272,7 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
       disposed = true;
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
+      releaseGestures?.();
       workspace?.dispose();
       if (audioRef.current) void audioRef.current.close();
       audioRef.current = null;
@@ -357,6 +340,7 @@ export function BlockProgramEditor({ program, onChange, activeCommand = null }: 
         : t('ลากบล็อกเมื่อกด KEY จากหมวดการบิน แล้วต่อคำสั่งไว้ด้านล่าง', 'Drag a key block from Flight and connect commands below it.')}</span>
       {status === 'ready' && <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={addKey} disabled={blockProgramKeys(program).length === BLOCK_KEYS.length}>{t("เพิ่มปุ่ม", "Add key")}</Button>}
     </div>
+    <BlockChoiceMenu host={hostRef} workspace={workspaceRef} />
     <div ref={hostRef} className="flight-blockly min-h-0 min-w-0 overflow-hidden bg-canvas" aria-label={t("พื้นที่เขียนบล็อก", "Drone block workspace")} />
   </div>;
 }

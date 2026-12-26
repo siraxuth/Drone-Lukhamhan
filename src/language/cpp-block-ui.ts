@@ -50,7 +50,7 @@ export function setBlockLanguage(workspace: B.Workspace, english: boolean) {
 // Labels are presentation only. The generator retains the original punctuation.
 function tokenLabel(kind: string, text: string, en: boolean) {
   const label = text.trim().replace(/\s+/g, ' ');
-  if (label === ';') return '';
+  if (label === ';' || label === 'drone.') return '';
   if (kind === 'conditional_expression') {
     if (label === '?') return en ? 'then' : 'จริงใช้';
     if (label === ':') return en ? 'else' : 'เท็จใช้';

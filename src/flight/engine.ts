@@ -76,6 +76,7 @@ export function breeze(seed: number, t: number, dt: number) {
 
 export type FlightConfig = {
     fieldSize?: FieldSize;
+    requireExit?:boolean;
     blueprint?: DroneBlueprint;
     /** โหมดการเขียนโค้ด: any = ง่าย · drone = บังคับ drone. · parduino = บังคับ pArduino-> */
     style?: Style;
@@ -332,7 +333,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const popped = new Set<string>(environment?.completed?.balloons);
     const platformLanded = new Set<string>(environment?.completed?.platforms);
     const bestRing = new Map<string, number>(environment?.completed?.boards.map(item => [item.id, item.points])); // เป้า → วงที่น้อยที่สุดที่ยิงถูก
-    let shotsMade = 0;
+    const equipment = cfg.initialPayload?.equipment;
+    const darts = cfg.initialPayload?.darts && {...cfg.initialPayload.darts};
+    const inventory = ():Payload => ({
+        ...payloadWithCounts(mag,installed),
+        ...(equipment && darts ? {equipment,darts:{...darts}} : {}),
+    });
     // ความคลาดค่อย ๆ เพิ่มใน 1 เมตรแรก แล้วคงที่ ไม่ทบเพิ่มทุกคำสั่งหรือทุกวินาที
     let driftProgressCm = 0;
     let velocityX = 0, velocityY = 0, velocityZ = 0;
@@ -496,7 +502,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     }
     /** ตรวจปลายเข็มตัดผิวลูกโป่งตามเส้นทางทุกช่วงเฟรม รวมระยะไหลหลังเบรก */
     const scanNeedleContacts = (firstFrame: number, line: number) => {
-        if (!flying || !cfg.balloons.length) return;
+        if (!flying || !cfg.balloons.length || equipment?.needle === false) return;
         for (let i = firstFrame; i < frames.length - 1; i++) {
             const a = frames[i], b = frames[i + 1];
             const da = dirOf(a.yaw), db = dirOf(b.yaw);
@@ -695,7 +701,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
 
         const at = time === t ? { x, y, z } : frameAt(frames, time);
         const platform = cfg.platforms.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= p.r && at.z > PAD_TOP_CM);
-        const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, payload: payloadWithCounts(mag, installed) };
+        const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, payload: inventory() };
         if (cfg.servoBench) {
             events.push({ ...event, text: `ชุดทดสอบปล่อยบอล ${n} ลูก` });
             return;
@@ -1042,6 +1048,10 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 } else if (onPad) {
                     landedOnPad = true;
                     stopTime = t;
+                    if (cfg.requireExit && (!leftHoop || !throughHoop)) {
+                        throughHoop = false;
+                        ev({kind:'error',line:c.line,text:'ต้องบินออกจากฐานผ่านช่องห่วงก่อนกลับมาลงจอด'});
+                    }
                     const pts = throughHoop ? cfg.points.padThroughHoop : cfg.points.padNoHoop;
                     ev({
                         kind: "land",
@@ -1082,6 +1092,10 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             }
             case "pop":
             case "needle": {
+                if (equipment?.needle === false) {
+                    ev({kind:'warn',line:c.line,text:'ไม่ได้ติดเข็มเจาะลูกโป่ง'});
+                    break;
+                }
                 if (!needFly(`${c.name}()`)) break;
                 const d = dirOf(yaw);
                 const tip = { x: x + d.x * NEEDLE_REACH_CM, y: y + d.y * NEEDLE_REACH_CM, z };
@@ -1125,10 +1139,18 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             case "shoots1":
             case "shoots2": {
                 if (!needFly(`${c.name}()`)) break;
+                const reverse = name === "shootb" || name === "shotb" ||
+                    (name === "shoots2" && !!equipment?.back);
+                const side = reverse ? 'back' : 'front';
+                if (darts) {
+                    if (!darts[side] || (name === 'shoots2' && equipment?.servos === 1)) {
+                        ev({kind:'warn',line:c.line,text:'ไม่มีลูกดอกในชุดที่เลือก'});
+                        break;
+                    }
+                    darts[side]--;
+                }
                 t += 350;
                 push();
-                shotsMade++;
-                const reverse = name === "shootb" || name === "shotb";
                 const kind = reverse ? "shot_b" : "shot";
                 const d = dirOf(yaw + (reverse ? 180 : 0));
                 let hit: { b: Board; dist: number; ring: number | null; hx: number; hy: number } | null = null;
@@ -1147,7 +1169,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 }
                 if (!hit) {
                     ev({
-                        kind,
+                        kind, ...(darts ? {payload:inventory()} : {}),
                         line: c.line,
                         text: "ลูกดอกไม่ถูกเป้า",
                         at: { x, y, z },
@@ -1156,7 +1178,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     });
                 } else if (hit.dist < SHOT_MIN_DIST_CM) {
                     ev({
-                        kind,
+                        kind, ...(darts ? {payload:inventory()} : {}),
                         line: c.line,
                         text: `ใกล้เป้าเกินไป (${Math.round(hit.dist)} ซม.) กติกากำหนดห่างอย่างน้อย ${SHOT_MIN_DIST_CM} ซม. ก่อนยิง คะแนนไม่นับ`,
                         at: { x, y, z },
@@ -1170,7 +1192,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         prev === undefined ? (hit.ring as number) : Math.min(prev, hit.ring as number),
                     );
                     ev({
-                        kind,
+                        kind, ...(darts ? {payload:inventory()} : {}),
                         line: c.line,
                         text: `ลูกดอกถูก "${hit.b.id}" วง ${hit.ring} (ยิงจากระยะ ${Math.round(hit.dist)} ซม.)${prev !== undefined ? " · ยิงซ้ำเป้านี้ จะนับลูกที่ได้คะแนนน้อยที่สุด" : ""}`,
                         at: { x, y, z },
@@ -1357,7 +1379,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             label: cfg.free ? (padC === null ? "ลงจอดสำเร็จ" : "ลงจอดบนแท่นฐาน") : throughHoop ? "ลอดห่วงและลงจอดบนแท่น Takeoff" : "ลงจอดบนแท่น Takeoff (ไม่ได้ลอดห่วง)",
             points: throughHoop ? cfg.points.padThroughHoop : cfg.points.padNoHoop,
         });
-    void shotsMade;
+
     const extra = evalExtras(frames, cfg, environment?.completed?.visits);
     breakdown.push(...extra.breakdown);
     const score = breakdown.reduce((s, b) => s + b.points, 0);
@@ -1381,7 +1403,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         ok: !crashed && !events.some(event => event.kind === "error"),
         visits: extra.visits,
         conditions,
-        payloadRemaining: payloadWithCounts(mag, installed),
+        payloadRemaining: inventory(),
         finalPosition: { x, y, z, yaw },
     };
 }

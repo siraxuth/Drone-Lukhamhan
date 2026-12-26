@@ -1,5 +1,6 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useStudioLocale } from '@/studio/studio-locale';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, Download, Save } from 'lucide-react';
@@ -314,7 +315,7 @@ export function ProjectSync({
         <p className="break-all text-xs">{t("รหัส", "Code")} <b className="font-mono">{accountCode}</b> {t("· เปิด", "· Open")} {accountUrl}{' '}{t("ในเบราว์เซอร์เพื่ออนุญาต", "in your browser to authorize")}</p>
       )}
       {projects.length > 0 && (
-        <select
+        <StudioSelect
           aria-label={t("โปรเจกต์ที่บันทึก", "Saved projects")}
           className="min-h-9 w-full squircle-xl border border-line bg-canvas px-2 text-xs"
           value=""
@@ -326,13 +327,13 @@ export function ProjectSync({
             }
           }}
         >
-          <option value="">{t("เลือกงานที่บันทึกไว้…", "Choose a saved project…")}</option>
+          <StudioOption value="">{t("เลือกงานที่บันทึกไว้…", "Choose a saved project…")}</StudioOption>
           {projects.map((p) => (
-            <option key={p.id} value={p.id}>
+            <StudioOption key={p.id} value={p.id}>
               {p.name}
-            </option>
+            </StudioOption>
           ))}
-        </select>
+        </StudioSelect>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
@@ -342,18 +343,18 @@ export function ProjectSync({
           onClick={() => void loadHistory()}
         >{t("ประวัติในบัญชี", "Account history")}</Button>
         {history.length > 0 && (
-          <select
+          <StudioSelect
             aria-label={t("เปิดรุ่นก่อนหน้า", "Open previous version")}
             className="min-h-9 min-w-0 flex-1 squircle-xl border border-line bg-canvas px-2 text-xs"
             value=""
             onChange={(e) => void restore(Number(e.target.value))}
           >
-            <option value="">{t("เลือกรุ่นที่จะเปิด…", "Choose a version…")}</option>
+            <StudioOption value="">{t("เลือกรุ่นที่จะเปิด…", "Choose a version…")}</StudioOption>
             {history.map((v) => (
-              <option key={v.revision} value={v.revision}>{t("รุ่น", "Version")} {v.revision} · {new Date(v.createdAt).toLocaleString()}
-              </option>
+              <StudioOption key={v.revision} value={v.revision}>{t("รุ่น", "Version")} {v.revision} · {new Date(v.createdAt).toLocaleString()}
+              </StudioOption>
             ))}
-          </select>
+          </StudioSelect>
         )}
       </div>
       <p role="status" className="text-xs text-muted-foreground">

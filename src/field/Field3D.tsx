@@ -609,7 +609,7 @@ function HandDrone({ low, loaded, gatePositions }: { low: boolean; loaded: Paylo
     group.current.quaternion.copy(camera.quaternion);
   });
   return <group ref={group}>
-    <group rotation={[0.27, -0.32, -0.08]} scale={0.88}><group rotation-y={Math.PI}><DroneModel low={low} />{!customDrone && <><DroneLedRing low={low} /><PayloadRig payload={loaded} gates={gatePositions} /></>}</group><GripHand /></group>
+    <group rotation={[0.27, -0.32, -0.08]} scale={0.88}><group rotation-y={Math.PI}><DroneModel low={low} />{!customDrone && <><DroneLedRing low={low} /><PracticeRig payload={loaded} gates={gatePositions} /></>}</group><GripHand /></group>
   </group>;
 }
 
@@ -680,7 +680,7 @@ function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low:
       <group ref={grip}>
       <DroneModel low={low} />
       {!customDrone && <DroneLedRing low={low} />}
-      {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
+      {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} />}
       </group>
       <GripHand />
     </group>
@@ -817,9 +817,9 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <group ref={tiltGroup}>
           <DroneModel low={low} propsRef={propNodes} />
           {!customDrone && <DroneLedRing low={low} rgb={ledRgb} statusKey={statusKey} />}
-          {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
-          {!customDrone && dartRack && <DroneDartRack inventory={dartInventory} />}
-          {!customDrone && needle && <DroneNeedle />}
+          {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} />}
+          {!customDrone && !loaded.equipment && dartRack && <DroneDartRack inventory={dartInventory} />}
+          {!customDrone && !loaded.equipment && needle && <DroneNeedle />}
         </group>
       </group>
       {/* ระนาบรับการลาก/แตะ ครอบทั้งสนามที่ระดับพื้น */}
@@ -847,7 +847,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
 
 /** ลูกดอกสองคู่: หัวโดรนหัน +Z และท้ายโดรนหัน -Z */
 /** Toy suction-dart cassette. Local +Y points out of the barrel. */
-function SpringLauncher({ loaded }: { loaded: boolean }) {
+function SpringLauncher({ loaded, actuator = true }: { loaded: boolean; actuator?: boolean }) {
   const spring = useRef<THREE.Group>(null);
   const piston = useRef<THREE.Mesh>(null);
   const latch = useRef<THREE.Group>(null);
@@ -873,7 +873,7 @@ function SpringLauncher({ loaded }: { loaded: boolean }) {
     <mesh position={[0, -0.04, 0]}><cylinderGeometry args={[0.0025, 0.0025, 0.07, 10]} /><meshStandardMaterial color="#c1cbd0" metalness={0.8} roughness={0.3} /></mesh>
     <group ref={spring} position={[0, -0.071, 0]} scale={[1, loaded ? 0.32 : 1, 1]}><mesh><tubeGeometry args={[coil, 144, 0.0014, 6, false]} /><meshStandardMaterial color="#b6c0c6" metalness={0.85} roughness={0.26} /></mesh></group>
     <mesh ref={piston} position={[0, loaded ? -0.05 : -0.006, 0]}><cylinderGeometry args={[0.013, 0.013, 0.006, 20]} /><meshStandardMaterial color="#e98745" roughness={0.7} /></mesh>
-    <group position={[0.026, -0.048, 0]}>
+    {actuator && <group position={[0.026, -0.048, 0]}>
       <RoundedBox args={[0.022, 0.028, 0.019]} radius={0.004} smoothness={3}><meshStandardMaterial color="#344954" roughness={0.45} /></RoundedBox>
       <mesh position={[0, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.006, 16]} /><meshStandardMaterial color="#d3d9da" metalness={0.65} roughness={0.3} /></mesh>
       <group ref={latch} position={[0, 0, 0.016]}>
@@ -881,18 +881,52 @@ function SpringLauncher({ loaded }: { loaded: boolean }) {
         <mesh position={[-0.025, -0.003, -0.008]}><capsuleGeometry args={[0.0025, 0.013, 4, 8]} /><meshStandardMaterial color="#c1cbd0" metalness={0.7} roughness={0.3} /></mesh>
       </group>
       {['#543b29', '#d34a36', '#e6aa35'].map((color, i) => <mesh key={color} position={[0.008 + i * 0.003, -0.023, 0]} rotation={[0, 0, -0.35]}><capsuleGeometry args={[0.0012, 0.035, 3, 6]} /><meshStandardMaterial color={color} roughness={0.8} /></mesh>)}
-    </group>
+    </group>}
     {loaded && <group position={[0, 0.012, 0]} scale={0.48}><DartModel /></group>}
   </group>;
 }
 
-function DroneDartRack({ inventory }: { inventory: { front: number; back: number } }) {
+function DroneDartRack({ inventory, kit }: { inventory: { front: number; back: number }; kit?:Payload['equipment'] }) {
   return <group>
     <mesh position={[0, 0.048, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.052, 0.004, 8, 32]} /><meshStandardMaterial color="#344954" metalness={0.45} roughness={0.45} /></mesh>
-    {(['front', 'back'] as const).flatMap(side => [0, 1].map(i => <group key={`${side}-${i}`} position={[(i - 0.5) * 0.075, 0.077, side === 'front' ? 0.085 : -0.085]} rotation={[side === 'front' ? Math.PI / 2 : -Math.PI / 2, 0, 0]}>
-      <SpringLauncher loaded={i < Math.min(2, inventory[side])} /><group position={[0, -0.015, 0.023]} rotation={[Math.PI / 2, 0, 0]}><MountRail /></group>
-    </group>))}
+    {(['front','back'] as const).flatMap(side => {
+      const slots = kit?.[side] ?? 2;
+      const columns = Math.min(slots,4);
+      const shared = !!kit?.front && !!kit.back;
+      return Array.from({length:slots},(_,i) => {
+        const column = i % columns;
+        const row = Math.floor(i/columns);
+        const actuator = !kit || i === columns-1 || (row===1 && column===columns-1);
+        return <group key={side+i} position={[(column - (columns-1)/2)*0.046,0.077+row*0.044,side==='front'?0.085:-0.085]} rotation={[side==='front'?Math.PI/2:-Math.PI/2,0,0]}>
+          <SpringLauncher loaded={i < inventory[side]} actuator={actuator || (!shared && kit?.servos===2 && i===slots-1)} />
+          <group position={[0,-0.015,0.023]} rotation={[Math.PI/2,0,0]}><MountRail/></group>
+        </group>
+      });
+    })}
   </group>;
+}
+
+function KitMount({payload}:{payload:Payload}) {
+  const kit = payload.equipment;
+  if (!kit || kit.frame==='none') return null;
+  const levels = {A:[1],B:[1],C:[1,-1],D:[1,-1],E:[1,-1]}[kit.frame];
+  const span = {A:0.08,B:0.1,C:0.09,D:0.108,E:0.12}[kit.frame];
+  return <group>{levels.map(level=><group key={level} position={[0,level*0.036,0]}>
+    {[-1,1].map(side=><group key={side}>
+      <RoundedBox args={[span*2,0.006,0.01]} radius={0.002} position={[0,0,side*0.027]}><meshStandardMaterial color="#43525b" metalness={0.32}/></RoundedBox>
+      <RoundedBox args={[0.01,0.009,0.068]} radius={0.002} position={[side*span*0.6,0,0]}><meshStandardMaterial color="#e38533"/></RoundedBox>
+    </group>)}
+  </group>)}</group>
+}
+
+function PracticeRig({payload,gates}:{payload:Payload;gates:GatePositions}) {
+  return <>
+    <KitMount payload={payload}/>
+    <PayloadRig payload={payload} gates={gates}/>
+    {payload.equipment?.needle && <DroneNeedle/>}
+    {payload.darts && payload.equipment && payload.equipment.front+payload.equipment.back>0 &&
+      <DroneDartRack inventory={payload.darts} kit={payload.equipment}/>}
+  </>;
 }
 
 /** เข็มปลายโดรนยื่นถึงระยะตรวจชน 12 ซม. จากกึ่งกลางลำตัว */
@@ -1235,7 +1269,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       <Surroundings />
       {lights && <CornerLeds lights={lights} ceilingLights={ceilingLights ?? [false, false, false, false]} low={low} />}
       {scene && !placement && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
-      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff color={event.field.takeoffColor} hoop={!custom && !placement} /></group>}
+      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
       {!placement && !custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}

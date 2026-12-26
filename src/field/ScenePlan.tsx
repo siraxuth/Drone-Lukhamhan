@@ -13,7 +13,7 @@ export function BaseStartLayer({ cfg, showStart = true, selected = false }: { cf
   return (
     <g pointerEvents="none">
       {b && <rect x={b.x - 0.75} y={b.y - 0.75} width={1.5} height={1.5} fill="#1f9d3a" opacity={0.9} />}
-      {b && <text transform={flip(b.x, b.y - 0.95)} fontSize={0.3} fill="#86efac" textAnchor="middle" dominantBaseline="middle">ฐาน</text>}
+      {b && <text transform={flip(b.x, b.y - 0.95)} fontSize={0.3} fill="#86efac" textAnchor="middle" dominantBaseline="middle">{cfg.takeoffHoop || cfg.pattern === "standard" ? "ฐาน + ห่วง" : "ฐาน"}</text>}
       {showStart && (
         <g transform={`translate(${st.x} ${st.y}) rotate(${-st.yaw})`}>
           <rect x={-0.22} y={-0.22} width={0.44} height={0.44} rx={0.08} fill="#101216" stroke={selected ? '#fff' : 'var(--brand-blue)'} strokeWidth={0.06} />

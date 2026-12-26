@@ -1,5 +1,6 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useState } from 'react';
 import { Palette, Keyboard, Code2, RotateCcw, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -105,9 +106,9 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, 
         <TabsContent value="keyboard" className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-5">
           <div className="mb-4"><h3 className="font-semibold">{t("คีย์ลัดตัวแก้โค้ด", "Editor shortcuts")}</h3><p className="text-sm text-muted-foreground">{t("เปลี่ยนชุดปุ่มได้ · Ctrl จะใช้เป็น Command บน macOS · Alt+คลิก เพิ่มตำแหน่งเคอร์เซอร์", "Customize the shortcuts. Use Command for Ctrl on macOS. Alt+click adds a cursor.")}</p></div>
           {hasShortcutConflict && <p role="status" className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">{t("มีคีย์ลัดซ้ำกัน · เลือกชุดปุ่มที่ไม่ซ้ำเพื่อให้คำสั่งทำงานตรงตามที่ตั้งไว้", "Some actions share a shortcut. Assign a different shortcut to each action.")}</p>}
-          <div className="divide-y divide-line rounded-2xl border border-line">{Object.entries(shortcutLabels).map(([name, label]) => <label key={name} className="flex min-h-14 items-center justify-between gap-4 px-4 py-2 text-sm"><span>{t(...label)}</span><select aria-label={t(`คีย์ลัด ${label[0]}`, `${label[1]} shortcut`)} value={settings.shortcuts[name] ?? ''} onChange={event => patchShortcut(name, event.target.value)} className="min-h-10 min-w-36 rounded-xl border border-line bg-canvas px-3 font-mono text-xs">
-            {shortcutOptions.map(shortcut => <option value={shortcut} key={shortcut}>{shortcut}</option>)}
-          </select></label>)}</div>
+          <div className="divide-y divide-line rounded-2xl border border-line">{Object.entries(shortcutLabels).map(([name, label]) => <label key={name} className="flex min-h-14 items-center justify-between gap-4 px-4 py-2 text-sm"><span>{t(...label)}</span><StudioSelect aria-label={t(`คีย์ลัด ${label[0]}`, `${label[1]} shortcut`)} value={settings.shortcuts[name] ?? ''} onChange={event => patchShortcut(name, event.target.value)} className="min-h-10 min-w-36 rounded-xl border border-line bg-canvas px-3 font-mono text-xs">
+            {shortcutOptions.map(shortcut => <StudioOption value={shortcut} key={shortcut}>{shortcut}</StudioOption>)}
+          </StudioSelect></label>)}</div>
           <Button variant="outline" className="mt-4" onClick={() => patch({ shortcuts: defaultSettings.shortcuts })}><RotateCcw aria-hidden />{t("คืนคีย์ลัดเริ่มต้น", "Restore default shortcuts")}</Button>
         </TabsContent>
         <TabsContent value="editor" className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-5">
@@ -115,7 +116,7 @@ export function DesktopSettingsDialog({ open, onOpenChange, settings, onChange, 
             <EditorThemeSettings settings={settings} onChange={onChange} onPreview={onEditorThemePreview} />
             <div><h3 className="font-semibold">{t("ตัวแก้โค้ด C++", "C++ editor")}</h3><p className="text-sm text-muted-foreground">{t("ตั้งขนาดตัวอักษร การเยื้อง และการจัดบรรทัดให้เหมาะกับการเขียนโค้ด", "Adjust text size, indentation, and line wrapping.")}</p></div>
             <label className="grid gap-2 text-sm">{t("ขนาดตัวอักษร ·", "Font size ·")}{settings.fontSize} px<input type="range" min="11" max="28" value={settings.fontSize} onChange={event => patch({ fontSize: Number(event.target.value) })} /></label>
-            <label className="grid gap-2 text-sm">{t("จำนวนช่องว่างเมื่อกด Tab", "Tab width")}<select className="min-h-11 rounded-xl border border-line bg-canvas px-3" value={settings.tabSize} onChange={event => patch({ tabSize: Number(event.target.value) as 2 | 4 })}><option value={2}>{t("2 ช่อง", "2 spaces")}</option><option value={4}>{t("4 ช่อง", "4 spaces")}</option></select></label>
+            <label className="grid gap-2 text-sm">{t("จำนวนช่องว่างเมื่อกด Tab", "Tab width")}<StudioSelect className="min-h-11 rounded-xl border border-line bg-canvas px-3" value={settings.tabSize} onChange={event => patch({ tabSize: Number(event.target.value) as 2 | 4 })}><StudioOption value={2}>{t("2 ช่อง", "2 spaces")}</StudioOption><StudioOption value={4}>{t("4 ช่อง", "4 spaces")}</StudioOption></StudioSelect></label>
             {[
               ['wordWrap', t("ตัดบรรทัดยาวให้พอดีกับหน้าต่าง", "Wrap long lines")], ['minimap', t("แสดงแผนที่โค้ดด้านขวา", "Show minimap")],
               ...(desktopMode ? [['updateChecks', t("ตรวจหาอัปเดตอัตโนมัติเมื่อออนไลน์", "Check for updates automatically")]] : []),

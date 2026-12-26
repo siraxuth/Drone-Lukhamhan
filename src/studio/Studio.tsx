@@ -1,5 +1,10 @@
 'use client';
 
+import {MissionBuilder} from './MissionBuilder';
+import {readMission,surfaceMat,templates,type StudentMission} from './mission-files';
+import { PracticeEquipment, usePracticeKit } from './PracticeEquipment';
+import { kitPayload } from '@/flight/practice-kit';
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
@@ -215,10 +220,10 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
 
   const profileControls = (t: StudioTranslate) => <>
     <div className="flex min-w-0 items-center gap-1.5">
-      <select id="studio-profile" aria-label={t('ชุดภารกิจ', 'Mission set')} className="h-8 min-w-0 max-w-40 truncate squircle-xl border border-line bg-surface px-2 text-xs" value={profileId}
+      <StudioSelect id="studio-profile" aria-label={t('ชุดภารกิจ', 'Mission set')} className="h-8 min-w-0 max-w-40 truncate squircle-xl border border-line bg-surface px-2 text-xs" value={profileId}
         onChange={event => { setProfileId(event.target.value); }}>
-        {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.id === 'default' && profile.title === 'ภารกิจหลัก' ? t(profile.title, 'Main mission') : profile.title}</option>)}
-      </select>
+        {profiles.map(profile => <StudioOption key={profile.id} value={profile.id}>{profile.id === 'default' && profile.title === 'ภารกิจหลัก' ? t(profile.title, 'Main mission') : profile.title}</StudioOption>)}
+      </StudioSelect>
       <Button size="icon-sm" variant="ghost" title={t('เพิ่มชุดภารกิจ', 'Add mission set')} aria-label={t('เพิ่มชุดภารกิจ', 'Add mission set')} disabled={profiles.length >= 20} onClick={() => { setName(''); setEditing('add'); }}><Plus aria-hidden /></Button>
       <Button size="sm" variant="ghost" onClick={() => { setName(profiles.find(profile => profile.id === profileId)?.title ?? ''); setEditing('rename'); }}>{t('เปลี่ยนชื่อ', 'Rename')}</Button>
     </div>
@@ -527,9 +532,19 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   latestJob.current = job;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
   const unsupportedPreview = useMemo(() => simShown ? [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))] : [], [simShown, previewMissions, model.takeoffHeight]);
+  const [kit,applyKit] = usePracticeKit(storage);
   const [courseId, setCourseId] = useState('');
-  const course = practiceCourses.find(item => item.slug === courseId);
-  const simScene = useMemo<SceneSpec>(() => course ? { ...course.config, mat: amberMat, visits: {} } : emptyScene, [course]);
+  const [saved,setSaved]=useState<StudentMission[]>([]);
+  const missionKey=storage+':missions-v1';
+  useEffect(()=>{try{setSaved(JSON.parse(localStorage.getItem(missionKey)??'[]').map(readMission))}catch{setSaved([])}},[missionKey]);
+  const student=[...saved,...templates].find(item=>item.slug===courseId);
+  const course = student ?? practiceCourses.find(item => item.slug === courseId);
+  function chooseCourse(id:string){
+    const next=[...saved,...templates].find(item=>item.slug===id);
+    if(next){applyKit(next.kit);setUseCustomDrone(false)}
+    setCourseId(id);
+  }
+  const simScene = useMemo<SceneSpec>(() => course ? { ...course.config, mat: student ? surfaceMat(student.surface) : amberMat, visits: {} } : emptyScene, [course,student]);
   const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
     motionMultipliers: {
       fw: config.MS_PER_CM_FWD, bw: config.MS_PER_CM_BACK, ml: config.MS_PER_CM_LEFT, mr: config.MS_PER_CM_RIGHT,
@@ -542,7 +557,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
   }), [config, model, course]);
-  const simulatorConfig = useMemo(() => useCustomDrone ? { ...flightConfig, blueprint } : flightConfig, [useCustomDrone, flightConfig, blueprint]);
+  const simulatorConfig = useMemo(() => useCustomDrone ? { ...flightConfig, blueprint }
+    : { ...flightConfig, initialPayload: kitPayload(kit) }, [useCustomDrone, flightConfig, blueprint, kit]);
 
   function toggleSimulator() {
     if (window.matchMedia('(max-width: 767px)').matches) {
@@ -1293,11 +1309,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         </span>
         <div className="flex min-w-28 flex-1 items-center gap-1 sm:max-w-[22rem]">
           {selectedPort && <span className="size-2 shrink-0 rounded-full bg-emerald-500" title={t('พบพอร์ตที่เลือก', 'Port detected')} />}
-          <select id="studio-board-port" aria-label={t('พอร์ต Arduino Nano', 'Arduino Nano port')} className="h-9 min-w-0 flex-1 truncate squircle-xl border border-line bg-canvas px-2 text-sm"
+          <StudioSelect id="studio-board-port" aria-label={t('พอร์ต Arduino Nano', 'Arduino Nano port')} className="h-9 min-w-0 flex-1 truncate squircle-xl border border-line bg-canvas px-2 text-sm"
             value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
-            <option value="">{!usbSupported ? t('ไม่รองรับพอร์ต USB', 'USB port unavailable') : ports.length ? t('เลือกพอร์ต', 'Select port') : t('ยังไม่พบพอร์ต', 'No port found')}</option>
-            {ports.map((port, index) => <option key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)}</option>)}
-          </select>
+            <StudioOption value="">{!usbSupported ? t('ไม่รองรับพอร์ต USB', 'USB port unavailable') : ports.length ? t('เลือกพอร์ต', 'Select port') : t('ยังไม่พบพอร์ต', 'No port found')}</StudioOption>
+            {ports.map((port, index) => <StudioOption key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)}</StudioOption>)}
+          </StudioSelect>
           <Button type="button" size="sm" variant="ghost" onClick={choosePort} disabled={!usbSupported || !!busy} title={t('ค้นหาพอร์ต USB ของ Arduino Nano', 'Find the Arduino Nano USB port')} aria-label={t('ค้นหาพอร์ต', 'Find port')}>
             <RefreshCw aria-hidden /><span className="hidden lg:inline">{t('ค้นหาพอร์ต', 'Find port')}</span>
           </Button>
@@ -1462,12 +1478,18 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">{t("สนามจำลอง · Simulator", "Simulator")}</h2></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>{t("รีโมต USB", "USB remote")}</Button></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               <label className="mb-2 flex min-w-0 items-center gap-2 text-sm">{t('ภารกิจฝึก','Course')}
-                <select className="min-w-0 flex-1 squircle-xl border border-line bg-canvas p-2" value={courseId} onChange={e=>setCourseId(e.target.value)}>
-                  <option value="">{t('สนามว่าง','Empty field')}</option>
-                  {practiceCourses.map(c=><option key={c.slug} value={c.slug}>{c.title}</option>)}
-                </select>
+                <StudioSelect className="min-w-0 flex-1 squircle-xl border border-line bg-canvas p-2" value={courseId} onChange={e=>chooseCourse(e.target.value)}>
+                  <StudioOption value="">{t('สนามว่าง','Empty field')}</StudioOption>
+                  {[...saved,...templates,...practiceCourses].map(c=><StudioOption key={c.slug} value={c.slug}>{c.title}</StudioOption>)}
+                </StudioSelect>
               </label>
-              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}`} dedicatedRemote={remoteSim} event={simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={course ? maxScore(course.config) : undefined}
+              <MissionBuilder current={student?{...student,kit}:course?{...templates[6],slug:'local-copy',title:course.title,config:course.config,kit,surface:'amber'}:undefined} save={m=>{
+                const next=[{...m,slug:m.slug.startsWith('local-template-')||m.slug==='local-copy'?'local-'+crypto.randomUUID():m.slug},...saved.filter(item=>item.slug!==m.slug)];
+                localStorage.setItem(missionKey,JSON.stringify(next));setSaved(next);applyKit(m.kit);setUseCustomDrone(false);setCourseId(next[0].slug);
+              }}/>
+              {useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
+                : <PracticeEquipment kit={kit} apply={applyKit} />}
+              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />
             </div>
           </section>
@@ -1520,10 +1542,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         <DialogContent data-studio-chrome={chrome} className="max-h-[85dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>{t("รีโมตและเฟิร์มแวร์", "Remote and firmware")}</DialogTitle><DialogDescription>{t("รีโมตกับ Nano ใช้ชิป USB เดียวกัน ตรวจว่าเลือกพอร์ตถูกอุปกรณ์", "The remote and Nano use the same USB chip. Select the port for the device you want.")}</DialogDescription></DialogHeader>
           <div className="flex min-w-0 flex-wrap gap-2">
-            <select aria-label={t("เลือกพอร์ตสำหรับเฟิร์มแวร์", "Select a firmware port")} className={`${input} min-w-0 flex-1`} value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
-              {!ports.length && <option value="">{t("ไม่พบพอร์ต USB Serial", "No USB serial port found")}</option>}
-              {ports.map((port, index) => <option key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)} · {index + 1}</option>)}
-            </select>
+            <StudioSelect aria-label={t("เลือกพอร์ตสำหรับเฟิร์มแวร์", "Select a firmware port")} className={`${input} min-w-0 flex-1`} value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
+              {!ports.length && <StudioOption value="">{t("ไม่พบพอร์ต USB Serial", "No USB serial port found")}</StudioOption>}
+              {ports.map((port, index) => <StudioOption key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)} · {index + 1}</StudioOption>)}
+            </StudioSelect>
             <Button type="button" variant="outline" onClick={choosePort} disabled={!!busy}><RefreshCw aria-hidden />{t("ค้นหาพอร์ต", "Find port")}</Button>
           </div>
           <FirmwarePanel port={selectedPort} busy={!!busy} onBusy={value => { setProgress(0); setBusy(value ? 'flash' : ''); }} />

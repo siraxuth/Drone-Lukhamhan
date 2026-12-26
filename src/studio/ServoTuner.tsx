@@ -1,5 +1,6 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useStudioLocale } from './studio-locale';
 
 import { Canvas, useLoader } from '@react-three/fiber';
@@ -227,9 +228,9 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
       </div>
 
       <div className="grid min-h-0 max-h-[min(76dvh,34rem)] content-start gap-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] squircle-3xl border border-line bg-surface p-4">
-        <label className="grid gap-1.5 text-sm font-semibold">{t("เลือกก้านเซอร์โว", "Servo horn")}<select className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <option key={item.id} value={item.id}>{t(item.label[0], item.label[1])}</option>)}</select>
+        <label className="grid gap-1.5 text-sm font-semibold">{t("เลือกก้านเซอร์โว", "Servo horn")}<StudioSelect className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <StudioOption key={item.id} value={item.id}>{t(item.label[0], item.label[1])}</StudioOption>)}</StudioSelect>
         </label>
-        <label className="grid gap-1.5 text-sm font-semibold">{t("ช่องต่อบนบอร์ด", "Board port")}<select className={input} value={port} onChange={event => update({ port: event.target.value as ServoPortName })}>{outputs.map(item => <option key={item.port} value={item.port}>{item.label}</option>)}</select>
+        <label className="grid gap-1.5 text-sm font-semibold">{t("ช่องต่อบนบอร์ด", "Board port")}<StudioSelect className={input} value={port} onChange={event => update({ port: event.target.value as ServoPortName })}>{outputs.map(item => <StudioOption key={item.port} value={item.port}>{item.label}</StudioOption>)}</StudioSelect>
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="grid gap-1 text-xs font-semibold text-muted-foreground">{t("พัลส์ต่ำสุด (µs)", "Minimum pulse (µs)")}<input className={input} type="number" min={300} max={1500} step={10} value={minimum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value >= 300 && value < maximum) update({ minimum: value, pulse: Math.max(value, pulse) }); }} /></label>

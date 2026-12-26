@@ -1,5 +1,6 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useStudioLocale } from '@/studio/studio-locale';
 
 import { isTypingTarget } from '@/lib/typing-target';
@@ -91,7 +92,7 @@ type Props = {
   focusPlay?: boolean;
   /** โจทย์ฝึก: ตั้งค่าเอนจินและวัตถุบนสนามเอง (ไม่ใส่ = สนามแข่งจริงตามประเภท) */
   config?: FlightConfig;
-  scene?: Pick<SceneSpec, 'pattern' | 'objects' | 'start' | 'base' | 'mat'>;
+  scene?: Pick<SceneSpec, 'pattern' | 'objects' | 'start' | 'base' | 'mat' | 'takeoffHoop'>;
   /** คะแนนเต็มที่โชว์ (undefined = ตามกติกาของประเภท, null = ไม่โชว์คะแนนเต็ม) */
   maxPoints?: number | null;
   /** ขยายสนามจริงให้สูงประมาณครึ่งจอในหน้า Simulator */
@@ -488,6 +489,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         later(() => setPopCallout((current) => current?.id === id ? null : current), 1100 / sp);
       } else a?.sfx('miss');
     } else if (e.kind === 'shot' || e.kind === 'shot_b') {
+      if (e.payload) setLoaded(e.payload);
       a?.sfx('shot');
       later(() => a?.sfx(e.ok ? 'hit' : 'miss', e.points ?? 0), 220 / sp);
       if (e.at && e.to) {
@@ -775,7 +777,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const availableChannels = countsFor(available);
     const previousChannels = previousRemaining && countsFor(previousRemaining);
     const replaying = (replayActions || fresh || (bigPlay && done)) && previousChannels && PAYLOAD_CHANNELS.every(channel => availableChannels[channel] === previousChannels[channel]);
-    const startPayload = replaying ? (replayPayloadRef.current ?? available) : available;
+    const startPayload = replaying ? (replayPayloadRef.current ?? available)
+      : available.equipment && !fresh && !done && previousRemaining ? previousRemaining : available;
     replayPayloadRef.current = startPayload;
     remainingPayloadRef.current = null;
     const runConfig = { ...cfg, initialPayload: startPayload };
@@ -1336,7 +1339,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {lights.map((light, index) => <div key={index} className="grid gap-2 squircle-xl border border-line bg-surface-2 p-2">
               <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={light.enabled} disabled={lightsLocked} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, enabled: event.target.checked } : item) as FieldLights)} />{[t("ซ้ายบน", "Top left"), t("ขวาบน", "Top right"), t("ซ้ายล่าง", "Bottom left"), t("ขวาล่าง", "Bottom right")][index]}</label>
-              <div className="flex items-center gap-2"><label className="sr-only" htmlFor={`sim-led-${index}`}>{t("สีไฟ", "Light color")}{index + 1}</label><select id={`sim-led-${index}`} value={light.color} disabled={!light.enabled} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, color: event.target.value as typeof item.color } : item) as FieldLights)} className="min-h-9 flex-1 squircle-xl border border-line bg-surface px-2 text-sm"><option value="cyan">{t("ฟ้า", "Cyan")}</option><option value="blue">{t("น้ำเงิน", "Blue")}</option><option value="ice">{t("ฟ้าอ่อน", "Light blue")}</option></select>
+              <div className="flex items-center gap-2"><label className="sr-only" htmlFor={`sim-led-${index}`}>{t("สีไฟ", "Light color")}{index + 1}</label><StudioSelect id={`sim-led-${index}`} value={light.color} disabled={!light.enabled} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, color: event.target.value as typeof item.color } : item) as FieldLights)} className="min-h-9 flex-1 squircle-xl border border-line bg-surface px-2 text-sm"><StudioOption value="cyan">{t("ฟ้า", "Cyan")}</StudioOption><StudioOption value="blue">{t("น้ำเงิน", "Blue")}</StudioOption><StudioOption value="ice">{t("ฟ้าอ่อน", "Light blue")}</StudioOption></StudioSelect>
                 <label className="sr-only" htmlFor={`sim-led-strength-${index}`}>{t("ความแรงไฟ", "Intensity")}{index + 1}</label><input id={`sim-led-strength-${index}`} type="range" min="0" max="1" step="0.1" value={light.intensity} disabled={!light.enabled} onChange={event => setLights(previous => previous.map((item, i) => i === index ? { ...item, intensity: Number(event.target.value) } : item) as FieldLights)} className="w-24" /><span className="w-7 text-right font-mono text-xs">{Math.round(light.intensity * 10)}</span></div>
             </div>)}
           </div>
@@ -1348,7 +1351,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
           <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
-        ) : studioMode ? (
+        ) : mode === 'pending' ? (
           <div role="status" className="grid size-full place-items-center text-sm text-muted-foreground">
             {mode === 'pending' ? t('กำลังเตรียมสนาม 3D', 'Loading 3D field') : t('เครื่องนี้เปิดสนาม 3D ไม่ได้', '3D rendering unavailable')}
           </div>
