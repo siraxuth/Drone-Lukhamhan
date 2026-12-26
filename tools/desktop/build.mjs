@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { pruneRuntime } from './runtime-files.mjs';
+import { pruneRuntime, verifyRuntime } from './runtime-files.mjs';
 import { compactToolchains } from './compact-toolchains.mjs';
 
 const bun = process.env.BUN_EXECUTABLE || (process.platform === 'win32' ? 'bun.exe' : 'bun');
@@ -68,6 +68,7 @@ mkdirSync(sidecarDirectory, { recursive: true });
 cpSync(nodeRuntime.stdout.trim(), join(sidecarDirectory, process.platform === 'win32' ? 'node.exe' : 'node'), { force: true });
 for (const root of [standalone,'.desktop-resources','.tauri-resources/node']) {
   const {files,bytes} = pruneRuntime(root,root === standalone);
+  verifyRuntime(root);
   console.log(`Removed ${files} non-runtime files from ${root} (${(bytes/1048576).toFixed(2)} MiB).`);
 }
 console.log('Prepared standalone app and offline Arduino toolchain for the desktop package.');

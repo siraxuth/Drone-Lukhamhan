@@ -64,3 +64,14 @@ export function pruneRuntime(root, web = false) {
   if (existsSync(root)) walk(root);
   return { bytes, files };
 }
+
+// Fail the release even when a later build step reintroduces excluded files.
+export function verifyRuntime(root) {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const full = join(root, entry.name);
+    if (nonRuntime.test(entry.name) || sourceOnly.test(entry.name)) {
+      throw new Error(`Unexpected development file in desktop package: ${full}`);
+    }
+    if (entry.isDirectory()) verifyRuntime(full);
+  }
+}

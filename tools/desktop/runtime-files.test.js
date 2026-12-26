@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { pruneRuntime } from './runtime-files.mjs';
+import { pruneRuntime, verifyRuntime } from './runtime-files.mjs';
 
 test('only runtime files, required headers and notices survive staging', () => {
   const root = mkdtempSync(join(tmpdir(), 'runtime-check-'));
@@ -30,7 +30,9 @@ test('only runtime files, required headers and notices survive staging', () => {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, 'test');
     }
+    assert.throws(() => verifyRuntime(root), /Unexpected development file/);
     pruneRuntime(root, true);
+    verifyRuntime(root);
     for (const name of omit) assert.ok(!existsSync(join(root, name)), name);
     for (const name of [...keep, 'node_modules/demo/LICENSE.md.txt'])
       assert.ok(existsSync(join(root, name)), name);
