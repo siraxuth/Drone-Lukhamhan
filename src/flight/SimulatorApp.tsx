@@ -1,5 +1,6 @@
 'use client';
 
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { isTypingTarget } from '@/lib/typing-target';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -26,6 +27,7 @@ import { ScenePreview } from '@/field/ScenePlan';
 import { currentSeason as season } from '@/rules';
 import { LEVELS, maxScore, PATTERNS, type ScenarioView, type SceneObject } from '@/lib/scenarios';
 import { commandsFor } from './commands';
+import { amberMat } from '@/field/practice';
 import { buildScenarioConfig } from './config';
 import { FlightRunner } from './FlightRunner';
 import { Tour, type TourStep } from '@/components/Tour';
@@ -384,7 +386,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     payloadChannels[channel] === requestedChannels[channel]
     && (payload.installed ?? payloadChannels)[channel] === requestedChannels[channel]);
   const config = useMemo(() => ({ ...buildScenarioConfig(sc.config), style, initialPayload: payload, ...(customDrone?{blueprint}: {}) }), [sc, style, payload, customDrone, blueprint]);
-  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
+  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { mat: sc.slug.startsWith('amber-') ? amberMat : undefined, pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
   const max = maxScore(sc.config);
   const pat = PATTERNS.find((p) => p.id === sc.config.pattern);
 
@@ -652,7 +654,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>{t("เปิด .droneproj", "Open .droneproj")}</Button>{!desktop&&<Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>{t("เก็บโปรเจกต์", "Save project")}</Button>}
         <input ref={projectFileInput} type="file" accept=".droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>100*1024*1024){const message=t("ไฟล์ใหญ่เกิน 100 MB", "The file exceeds 100 MB.");setProjectMessage(message);toast.add({title:t("เปิดโปรเจกต์ไม่สำเร็จ", "Could not open project"),description:message,type:'error',timeout:0,priority:'high'});return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage(t("เปิดโปรเจกต์พร้อมโมเดลแล้ว", "Project and model opened"));toast.add({title:t("เปิดโปรเจกต์แล้ว", "Project opened"),description:file.name,type:'success'});}).catch(error=>{const message=error instanceof Error?error.message:String(error);setProjectMessage(message);toast.add({title:t("เปิดโปรเจกต์ไม่สำเร็จ", "Could not open project"),description:message,type:'error',timeout:0,priority:'high'});});}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
         {!desktop&&<><Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">{t("แต่งโดรน", "Customize drone")}</Link>
-        <select aria-label={t("โดรนที่ใช้จำลอง", "Drone model")} className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><option value="lesson">{t("โดรนบทเรียนเดิม", "Standard drone")}</option><option value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</option></select></>}
+        <StudioSelect aria-label={t("โดรนที่ใช้จำลอง", "Drone model")} className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><StudioOption value="lesson">{t("โดรนบทเรียนเดิม", "Standard drone")}</StudioOption><StudioOption value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</StudioOption></StudioSelect></>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden />{t("ตั้งค่า", "Settings")}</Button>
       </nav>
       <header data-simulator-heading className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
@@ -785,10 +787,16 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
             <Button size="sm" className="min-h-9" onClick={() => setPanel(null)}>{t("ใช้ด่านนี้ต่อ", "Continue this mission")}</Button>
           </section>
+          {categories.includes('สนามสีส้ม') && <Button className="justify-self-start" size="sm" variant={missionType === 'สนามสีส้ม' ? 'default' : 'outline'}
+            aria-pressed={missionType === 'สนามสีส้ม'} onClick={() => {
+              setMissionLevel('ทุกระดับ');
+              setMissionSearch('');
+              setMissionType(missionType === 'สนามสีส้ม' ? 'ทุกประเภท' : 'สนามสีส้ม');
+            }}>{t("สนามสีส้ม 10 × 10 ม. · 32 ภารกิจ", "Amber grid 10 × 10 m · 32 missions")}</Button>}
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <input value={missionSearch} onChange={(e) => setMissionSearch(e.target.value)} placeholder={t("ค้นหาด่าน...", "Search missions…")} aria-label={t("ค้นหาภารกิจ", "Search missions")} className="h-10 min-w-0 squircle-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-blue" />
-            <select aria-label={t("กรองตามระดับ", "Filter by difficulty")} value={missionLevel} onChange={(e) => setMissionLevel(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option value="ทุกระดับ">{t("ทุกระดับ", "All levels")}</option>{LEVELS.map((level) => <option key={level} value={level}>{localLevel(level)}</option>)}</select>
-            <select aria-label={t("กรองตามชนิดภารกิจ", "Filter by mission type")} value={missionType} onChange={(e) => setMissionType(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><option value="ทุกประเภท">{t("ทุกประเภท", "All types")}</option>{categories.map((type) => <option key={type} value={type}>{typeLabel[type] ?? type}</option>)}</select>
+            <StudioSelect aria-label={t("กรองตามระดับ", "Filter by difficulty")} value={missionLevel} onChange={(e) => setMissionLevel(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><StudioOption value="ทุกระดับ">{t("ทุกระดับ", "All levels")}</StudioOption>{LEVELS.map((level) => <StudioOption key={level} value={level}>{localLevel(level)}</StudioOption>)}</StudioSelect>
+            <StudioSelect aria-label={t("กรองตามชนิดภารกิจ", "Filter by mission type")} value={missionType} onChange={(e) => setMissionType(e.target.value)} className="h-10 squircle-xl border border-line bg-canvas px-3 text-sm"><StudioOption value="ทุกประเภท">{t("ทุกประเภท", "All types")}</StudioOption>{categories.map((type) => <StudioOption key={type} value={type}>{typeLabel[type] ?? type}</StudioOption>)}</StudioSelect>
           </div>
           {(() => {
             const card = (s: ScenarioView, n?: number) => {

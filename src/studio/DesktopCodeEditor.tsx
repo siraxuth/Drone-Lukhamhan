@@ -432,15 +432,10 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   }, [workspaceFiles]);
 
   const theme = 'drone-editor';
-  const editorTheme = activeEditorTheme(settings);
-  const appColors = settings.editorTheme === 'follow-app' ? settings.customThemes.find(item => item.id === settings.theme) : undefined;
   useEffect(() => {
-    const colors = appColors
-      ? { ...editorTheme.colors, background: appColors.background, foreground: appColors.foreground, accent: appColors.accent }
-      : editorTheme.colors;
-    monaco.editor.defineTheme(theme, monacoEditorTheme({ ...editorTheme, colors }));
+    monaco.editor.defineTheme(theme, monacoEditorTheme(activeEditorTheme(settings)));
     monaco.editor.setTheme(theme);
-  }, [theme, editorTheme, appColors, mounted]);
+  }, [theme, settings, mounted]);
 
   return <div className="flex h-full min-h-0 w-full flex-col overflow-hidden" aria-label="ตัวแก้ไข C++ Drone Studio">
     <div className="min-h-0 flex-1"><Editor

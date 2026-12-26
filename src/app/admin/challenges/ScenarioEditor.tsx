@@ -1,5 +1,6 @@
 'use client';
 
+import {matRect,type MatSpec} from '@/field/practice';
 import dynamic from 'next/dynamic';
 import { useMemo, useRef, useState } from 'react';
 import { Copy, Flag, Target as TargetIcon, Trash2, Circle, Disc3, MousePointer2, RectangleVertical } from 'lucide-react';
@@ -45,12 +46,14 @@ function Num({ label, value, onChange, min, max, unit, placeholder }: { label: s
  * ตัวจัดการสนามแบบลากวาง: เลือกลายสนาม (สนามจริง/กริด 5×5/พื้นว่าง) แล้ววางจุดผ่าน ห่วง แท่น ลูกโป่ง เป้า
  * ลากบนแผนผังเพื่อย้าย (ยึดติดช่องได้) หรือกดลูกศรบนคีย์บอร์ด · ผลลัพธ์ส่งเป็น JSON ใน input ชื่อ config
  */
-export function ScenarioEditor({ initial }: { initial: ScenarioConfig }) {
+export function ScenarioEditor({ initial,mat,onEdit }: { initial: ScenarioConfig;mat?:MatSpec;onEdit?:(c:ScenarioConfig)=>void }) {
   const [cfg, setCfg] = useState<ScenarioConfig>(initial);
   const draft = useChallengeDraft();
+  const image=mat&&matRect(mat);
+  useEffect(()=>{onEdit?.(cfg)},[cfg]);
   useEffect(() => { if (draft.restoreNonce && draft.fields.config) { try { setCfg(JSON.parse(draft.fields.config) as ScenarioConfig); } catch { /* ignore invalid recovery data */ } } }, [draft.restoreNonce, draft.fields.config]);
   const [sel, setSel] = useState<string | null>(null);
-  const [view, setView] = useState<'3d' | '2d'>('3d');
+  const [view, setView] = useState<'3d' | '2d'>(onEdit?'2d':'3d');
   const snap = 0;
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<string | null>(null); // id วัตถุ หรือ '__start' / '__base'
@@ -180,19 +183,20 @@ export function ScenarioEditor({ initial }: { initial: ScenarioConfig }) {
             </div>
           </div>
           {view === '3d' ? (
-            <ScenarioViewport cfg={cfg} selected={sel} snap={snap} onSelect={setSel} onMove={moveItem} onRotate={(id, yaw) => patch(id, { yaw })} onAdd={add} onFallback={() => setView('2d')} />
+            <ScenarioViewport mat={mat} cfg={onEdit ? initial : cfg} selected={sel} snap={snap} onSelect={setSel} onMove={moveItem} onRotate={(id, yaw) => patch(id, { yaw })} onAdd={add} onFallback={() => setView('2d')} />
           ) : <>
           <svg ref={svg} viewBox="-6.2 -6.2 12.4 12.4" tabIndex={0} onKeyDown={onKey} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }}
             onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as SVGElement).dataset.bg) setSel(null); }}
             className="aspect-square w-full touch-none squircle-2xl border border-line bg-[#171b26] outline-none focus-visible:border-brand-blue" role="application" aria-label="แผนผังสนาม ลากวัตถุเพื่อย้าย หรือเลือกแล้วกดลูกศร">
             <g transform="scale(1,-1)">
               <rect data-bg="1" x={-5} y={-5} width={10} height={10} rx={0.3} fill="#212839" stroke="#ffffff" strokeOpacity={0.18} strokeWidth={0.08} />
+              {image&&mat&&<image pointerEvents="none" transform="scale(1,-1)" href={mat.url} x={image.x} y={image.y} width={image.width} height={image.length} preserveAspectRatio="none"/>}
               {[-4, -3, -2, -1, 1, 2, 3, 4].map((g) => (
                 <g key={g} stroke="#ffffff" strokeOpacity={0.08} strokeWidth={0.02}><line x1={g} y1={-5} x2={g} y2={5} /><line x1={-5} y1={g} x2={5} y2={g} /></g>
               ))}
               {standard && [[-2.5, 2.5], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={0.5} fill="#1d3fae" opacity={0.5} />)}
               <ScenePlanLayer pattern={cfg.pattern} objects={cfg.objects} selected={sel} />
-              <BaseStartLayer cfg={cfg} selected={sel === '__start'} />
+              <BaseStartLayer cfg={onEdit ? initial : cfg} selected={sel === '__start'} />
               <circle cx={st.x} cy={st.y} r={0.6} fill="transparent" style={{ cursor: 'grab' }}
                 onPointerDown={(e) => { e.stopPropagation(); setSel('__start'); drag.current = '__start'; (e.currentTarget as Element).setPointerCapture?.(e.pointerId); svg.current?.focus(); }} />
               {!standard && baseMode === 'custom' && bp && (

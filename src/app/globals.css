@@ -701,3 +701,46 @@ html[data-model-seen] .model-loader { display: none; }
 	[data-studio-editor] > div:first-child { gap: .25rem; padding-inline: .5rem; }
 	[data-simulator-toolbar] > span { display: none; }
 }
+
+.flight-blockly { isolation: isolate; }
+.flight-blockly, .flight-blockly .blocklySvg {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.flight-blockly .blocklyToolboxCategoryLabel { color: var(--foreground); }
+/* Tailwind preflight sets display:block on SVG, including Blockly scrollbars
+   whose SVG display attribute has been set to none by the closed flyout. */
+.flight-blockly svg[display="none"] { display: none !important; }
+.studio-blockly .blocklyBlock > .blocklyPath[fill="#fff"],
+.studio-blockly .blocklyInputField > rect {
+  fill: var(--surface) !important;
+  fill-opacity: 1 !important;
+  stroke: var(--line);
+}
+.studio-blockly .blocklyInputField .blocklyFieldText {
+  fill: var(--foreground) !important;
+  font-weight: 650;
+}
+html[data-desktop-theme] .blocklyHtmlInput {
+  background-color: var(--surface);
+  color: var(--foreground);
+  caret-color: var(--foreground);
+}
+html[data-desktop-theme] [data-slot="select-content"] {
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--foreground);
+  --border: var(--line);
+}
+
+[data-code-colors] .code-syntax { color: var(--code-fg); }
+[data-code-colors] .code-syntax .text-foreground { color: inherit; }
+[data-code-colors] .code-syntax .text-violet-700 { color: var(--code-keyword); }
+[data-code-colors] .code-syntax .text-blue-700 { color: var(--code-function); }
+[data-code-colors] .code-syntax .text-emerald-700 { color: var(--code-comment); }
+[data-code-colors] .code-syntax .text-orange-600 { color: var(--code-number); }
+[data-code-colors] .code-syntax .text-amber-700 { color: var(--code-string); }
+[data-code-colors] .code-syntax .text-zinc-500 { color: var(--code-operator); }
+[data-code-colors] textarea { caret-color: var(--code-accent); }
+[data-code-colors] textarea::selection { background: color-mix(in srgb, var(--code-accent) 35%, transparent); }

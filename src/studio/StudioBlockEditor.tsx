@@ -1,5 +1,7 @@
 'use client';
 
+import { BlockChoiceMenu } from '@/language/BlockChoiceMenu';
+import { blockGestures } from '@/language/block-theme';
 import { useEffect, useRef, useState } from 'react';
 import type * as BlocklyTypes from 'blockly';
 import { commandEnglish, commandGroupEnglish, commandGroups, retiredCommands, commandImplementation, type StudioConfig } from './catalog';
@@ -179,7 +181,7 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
   };
   Blockly.Blocks[setupType] = {
     init(this: BlocklyTypes.Block) {
-      this.appendDummyInput().appendField('setup() · drone.beginDefault()');
+      this.appendDummyInput().appendField('setup() · beginDefault()');
       this.appendStatementInput('BODY').appendField(language === 'th' ? 'คำสั่งตอนเริ่ม' : 'Startup actions');
       this.setColour('#3E8E68');
       this.setTooltip('โค้ดในส่วนนี้จะอยู่ใน setup() หลัง drone.beginDefault() และทำงานครั้งเดียวตอนเปิดบอร์ด');
@@ -477,6 +479,8 @@ export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onCon
     let workspace: BlocklyTypes.WorkspaceSvg | null = null;
     let observer: ResizeObserver | undefined;
     let flyoutObserver: MutationObserver | undefined;
+    let themeObserver: MutationObserver | undefined;
+    let releaseGestures: (()=>void) | undefined;
     let closeFlyoutButton: HTMLButtonElement | null = null;
     void import('blockly').then(Blockly => {
       if (disposed || !host.current) return;
@@ -486,10 +490,15 @@ export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onCon
         media: '/blockly/',
         toolbox: toolboxXml(language), renderer: 'zelos', theme: studioTheme(Blockly, host.current),
         grid: { spacing: 24, length: 3, colour: '#d7dce0', snap: true },
-        zoom: { controls: true, wheel: true, startScale: 1, maxScale: 1.5, minScale: 0.45, scaleSpeed: 1.1 },
+        zoom: { controls: true, pinch: true, wheel: true, startScale: host.current.clientWidth < 600 ? 0.68 : 0.9, maxScale: 1.5, minScale: 0.45, scaleSpeed: 1.1 },
         move: { scrollbars: true, drag: true, wheel: true }, trashcan: true, sounds: false,
       });
       workspaceRef.current = workspace;
+      releaseGestures = blockGestures(host.current, workspace);
+      themeObserver = new MutationObserver(()=>{
+        if (workspace && host.current) workspace.setTheme(studioTheme(Blockly,host.current));
+      });
+      themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-desktop-theme','style']});
       const toolbox = workspace.getToolbox();
       const flyout = toolbox?.getFlyout() as BlocklyTypes.Flyout | null | undefined;
       if (flyout) {
@@ -499,7 +508,7 @@ export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onCon
         // Keep the command drawer at a steady size while the main workspace zooms.
         flyout.getFlyoutScale = () => host.current && host.current.clientWidth < 420 ? 0.72 : host.current && host.current.clientWidth < 760 ? 0.8 : 0.88;
       }
-      toolbox?.selectItemByPosition(4);
+      if (host.current.clientWidth >= 760) toolbox?.selectItemByPosition(4);
       closeFlyoutButton = document.createElement('button');
       closeFlyoutButton.type = 'button';
       closeFlyoutButton.textContent = language === 'th' ? 'ปิดแผงคำสั่ง' : 'Close toolbox';
@@ -545,7 +554,7 @@ export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onCon
       observer = new ResizeObserver(() => { if (workspace) Blockly.svgResize(workspace); positionFlyoutButton(); });
       observer.observe(host.current);
     }).catch(() => {});
-    return () => { disposed = true; observer?.disconnect(); flyoutObserver?.disconnect(); closeFlyoutButton?.remove(); workspace?.dispose(); workspaceRef.current = null; };
+    return () => { disposed = true; observer?.disconnect(); flyoutObserver?.disconnect(); themeObserver?.disconnect(); releaseGestures?.(); closeFlyoutButton?.remove(); workspace?.dispose(); workspaceRef.current = null; };
   }, [language]);
 
   useEffect(() => {
@@ -570,6 +579,7 @@ export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onCon
       <button type="button" onClick={() => onLanguageChange('th')} aria-pressed={language === 'th'} className={`min-h-7 squircle-lg px-2.5 text-xs font-semibold ${language === 'th' ? 'bg-emphasis text-emphasis-foreground' : 'text-muted-foreground hover:bg-surface-2'}`}>ไทย</button>
       <button type="button" onClick={() => onLanguageChange('en')} aria-pressed={language === 'en'} className={`min-h-7 squircle-lg px-2.5 text-xs font-semibold ${language === 'en' ? 'bg-emphasis text-emphasis-foreground' : 'text-muted-foreground hover:bg-surface-2'}`}>EN</button>
     </div>
-    <div ref={host} aria-label={language === 'th' ? 'โปรแกรมบล็อกการบิน' : 'Flight block program'} className="relative min-h-0 flex-1 overflow-hidden" />
+    <BlockChoiceMenu host={host} workspace={workspaceRef} />
+    <div ref={host} aria-label={language === 'th' ? 'โปรแกรมบล็อกการบิน' : 'Flight block program'} className="flight-blockly studio-blockly relative min-h-0 flex-1 overflow-hidden" />
   </div>;
 }

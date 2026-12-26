@@ -14,7 +14,7 @@ import { simulatorAirframe } from './simulator-airframe';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls, RoundedBox, useGLTF, useTexture } from '@react-three/drei';
 import { baseAt } from '@/lib/scenarios';
-import { PlainMat, SceneLayer3D, type SceneSpec } from './SceneObjects';
+import { ImageMat, PlainMat, SceneLayer3D, type SceneSpec } from './SceneObjects';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { FIELD, launchFrameBars } from './layout';
@@ -214,6 +214,7 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
   const { camera, gl } = useThree();
   const keys = useRef(new Set<string>());
   const lastReport = useRef(0);
+  const stride = useRef({ vx: 0, vy: 0, phase: 0 });
   const dragLook = useRef<{ id: number; x: number; y: number } | null>(null);
   const padCenter = useMemo(() => scene ? baseAt(scene) : { x: 0, y: 0 }, [scene]);
   const obstacles = useMemo(() => scene?.pattern !== 'standard' && scene
@@ -259,8 +260,15 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
     gl.domElement.addEventListener('pointermove', drag);
     gl.domElement.addEventListener('pointerup', endDrag);
     gl.domElement.addEventListener('pointercancel', endDrag);
+    const release = () => {
+      keys.current.clear();
+      dragLook.current = null;
+      stride.current.vx = stride.current.vy = 0;
+      Object.assign(inputRef.current, { forward: 0, right: 0, lookX: 0, lookY: 0 });
+    };
+    window.addEventListener('blur', release);
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('mousemove', move);
-    return () => { keys.current.clear(); dragLook.current = null; gl.domElement.removeEventListener('pointerdown', lock); gl.domElement.removeEventListener('pointermove', drag); gl.domElement.removeEventListener('pointerup', endDrag); gl.domElement.removeEventListener('pointercancel', endDrag); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('mousemove', move); if (document.pointerLockElement === gl.domElement) document.exitPointerLock(); };
+    return () => { release(); window.removeEventListener('blur', release); gl.domElement.removeEventListener('pointerdown', lock); gl.domElement.removeEventListener('pointermove', drag); gl.domElement.removeEventListener('pointerup', endDrag); gl.domElement.removeEventListener('pointercancel', endDrag); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('mousemove', move); if (document.pointerLockElement === gl.domElement) document.exitPointerLock(); };
   }, [gl, poseRef, enabled]);
   useFrame((state, delta) => {
     const pose = poseRef.current, input = inputRef.current;
@@ -270,13 +278,25 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
     const forward = enabled ? Math.max(-1, Math.min(1, input.forward + Number(keys.current.has('KeyW')) - Number(keys.current.has('KeyS')))) : 0;
     const right = enabled ? Math.max(-1, Math.min(1, input.right + Number(keys.current.has('KeyD')) - Number(keys.current.has('KeyA')))) : 0;
     const radians = pose.yaw * Math.PI / 180;
-    const speed = 2.1 * dt / Math.max(1, Math.hypot(forward, right));
-    const nextX = THREE.MathUtils.clamp(pose.x + (Math.sin(radians) * forward + Math.cos(radians) * right) * speed, -4.72, 4.72);
-    const nextY = THREE.MathUtils.clamp(pose.y + (Math.cos(radians) * forward - Math.sin(radians) * right) * speed, -4.72, 4.72);
-    const blocked = obstacles.some(([x, y, radius]) => Math.hypot(nextX - x, nextY - y) < radius)
-      || !!padCenter && Math.abs(nextX - padCenter.x) < FIELD.takeoff.size / 2 + 0.18 && Math.abs(nextY - padCenter.y) < FIELD.takeoff.size / 2 + 0.18;
-    if (!blocked) { pose.x = nextX; pose.y = nextY; }
-    camera.position.set(pose.x, 1.7, -pose.y);
+    const speed = 2.1 / Math.max(1, Math.hypot(forward, right));
+    const step = stride.current;
+    step.vx = THREE.MathUtils.damp(step.vx, (Math.sin(radians) * forward + Math.cos(radians) * right) * speed, 14, dt);
+    step.vy = THREE.MathUtils.damp(step.vy, (Math.cos(radians) * forward - Math.sin(radians) * right) * speed, 14, dt);
+    const limitX = (scene?.mat?.width ?? 10) / 2 - 0.28;
+    const limitY = (scene?.mat?.length ?? 10) / 2 - 0.28;
+    const blocked = (px: number, py: number) =>
+      obstacles.some(([x, y, radius]) => Math.hypot(px - x, py - y) < radius)
+      || !!padCenter && Math.abs(px - padCenter.x) < FIELD.takeoff.size / 2 + 0.18 && Math.abs(py - padCenter.y) < FIELD.takeoff.size / 2 + 0.18;
+    const x0 = pose.x, y0 = pose.y;
+    const nextX = THREE.MathUtils.clamp(x0 + step.vx * dt, -limitX, limitX);
+    const nextY = THREE.MathUtils.clamp(y0 + step.vy * dt, -limitY, limitY);
+    // Resolve each axis independently so a glancing step slides along the obstacle.
+    if (!blocked(nextX, y0)) pose.x = nextX;
+    if (!blocked(pose.x, nextY)) pose.y = nextY;
+    const distance = Math.min(2.1 * dt, Math.hypot(pose.x - x0, pose.y - y0));
+    step.phase += distance * 9;
+    const bob = 0.012 * Math.sin(step.phase) * distance / Math.max(dt * 2.1, 0.001);
+    camera.position.set(pose.x, 1.7 + bob, -pose.y);
     camera.rotation.order = 'YXZ';
     camera.rotation.set(pose.pitch * Math.PI / 180, -radians, 0);
     if (state.clock.elapsedTime - lastReport.current >= 0.15) { lastReport.current = state.clock.elapsedTime; onWalk?.({ ...pose }); }
@@ -582,34 +602,51 @@ function HandDrone({ low, loaded, gatePositions }: { low: boolean; loaded: Paylo
   const { camera } = useThree();
   const customDrone=useContext(DroneRuntimeContext).blueprint;
   const group = useRef<THREE.Group>(null);
+  const offset = useMemo(() => new THREE.Vector3(), []);
   useFrame(() => {
     if (!group.current) return;
-    group.current.position.copy(camera.localToWorld(new THREE.Vector3(0.15, -0.22, -0.9)));
+    group.current.position.copy(camera.localToWorld(offset.set(0.17, -0.19, -0.75)));
     group.current.quaternion.copy(camera.quaternion);
   });
   return <group ref={group}>
-    <group rotation={[0.45, -0.4, -0.2]} scale={0.6}><DroneModel low={low} />{!customDrone && <><DroneLedRing low={low} /><PayloadRig payload={loaded} gates={gatePositions} /></>}<GripHand /></group>
+    <group rotation={[0.27, -0.32, -0.08]} scale={0.88}><group rotation-y={Math.PI}><DroneModel low={low} />{!customDrone && <><DroneLedRing low={low} /><PracticeRig payload={loaded} gates={gatePositions} /></>}</group><GripHand /></group>
   </group>;
 }
 
-/** Palm, thumb and articulated curled fingers wrapping the battery housing. */
+// Palm faces +Y. The right wrist runs towards the camera and the thumb
+// rests on the far side of the housing, opposite the curled fingertips.
 function GripHand() {
-  const skin = <meshStandardMaterial color="#bd8b70" roughness={0.82} />;
-  return <group position={[0.085, -0.045, 0]} rotation={[0, 0, -0.3]}>
-    <group position={[0.038, -0.025, 0]} rotation={[0, 0, 0.55]}>
-      <mesh><latheGeometry args={[[new THREE.Vector2(0.025, 0.025), new THREE.Vector2(0.024, 0), new THREE.Vector2(0.029, -0.045), new THREE.Vector2(0.038, -0.12), new THREE.Vector2(0.043, -0.21)], 28]} />{skin}</mesh>
-      <mesh position={[0, -0.22, 0]}><cylinderGeometry args={[0.045, 0.048, 0.055, 28]} /><meshStandardMaterial color="#303b45" roughness={0.95} /></mesh>
+  const skin = <meshStandardMaterial color="#c58c69" roughness={0.74} />;
+  const fingers = useMemo(() => [1, 1.08, 1, 0.83].map((length, i) => {
+    const z = (i - 1.5) * 0.019;
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.012, -0.057, z * 0.88),
+      new THREE.Vector3(-0.018 * length, -0.052, z),
+      new THREE.Vector3(-0.042 * length, -0.039, z),
+      new THREE.Vector3(-0.045 * length, -0.014, z * 0.94),
+      new THREE.Vector3(-0.038 * length, -0.005, z * 0.9),
+    ]);
+    return { path, tip: path.getPoint(1), radius: i === 3 ? 0.008 : 0.0095 };
+  }), []);
+  return <group>
+    <group position={[0.082, -0.072, 0.012]} rotation={[-0.68, 0, 0.94]}>
+      <mesh position={[0, -0.105, 0]} scale={[0.83,1,1]}>
+        <cylinderGeometry args={[0.032, 0.051, 0.22, 24]} />{skin}
+      </mesh>
+      <mesh position={[0,-0.23,0]}><cylinderGeometry args={[0.051,0.068,0.21,24]} /><meshStandardMaterial color="#202c39" roughness={0.94}/></mesh>
+      <mesh position={[0,-0.13,0]}><cylinderGeometry args={[0.05,0.054,0.025,24]} /><meshStandardMaterial color="#354457" /></mesh>
     </group>
-    <mesh scale={[0.8, 0.42, 1]}><sphereGeometry args={[0.065, 20, 14]} />{skin}</mesh>
-    {[0, 1, 2, 3].map(i => <group key={i} position={[-0.03, 0, (i - 1.5) * 0.022]} scale={[i === 3 ? 0.78 : i === 1 ? 1.07 : 1, 1, i === 3 ? 0.85 : 1]} rotation={[0, 0, -0.6]}>
-      <mesh position={[-0.02, 0.008, 0]} rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[0.0105, 0.027, 5, 10]} />{skin}</mesh>
-      <group position={[-0.038, 0.018, 0]} rotation={[0, 0, -0.9]}>
-        <mesh position={[-0.012, 0, 0]} rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[0.0095, 0.019, 5, 10]} />{skin}</mesh>
-        <mesh position={[-0.025, 0.008, 0]} rotation={[0, 0, -0.4]}><capsuleGeometry args={[0.0085, 0.014, 5, 10]} />{skin}</mesh>
-        <mesh position={[-0.026, 0.016, 0.006]} scale={[0.65, 1, 0.25]}><sphereGeometry args={[0.008, 10, 8]} /><meshStandardMaterial color="#d7ad99" roughness={0.48} /></mesh>
-      </group>
+    <mesh position={[0.04,-0.06,0]} rotation={[0,-0.1,-0.19]} scale={[0.059,0.022,0.043]}><sphereGeometry args={[1,28,18]}/>{skin}</mesh>
+    <mesh position={[0.049,-0.047,-0.029]} rotation={[0,0,-0.46]} scale={[0.033,0.021,0.02]}><sphereGeometry args={[1,20,14]}/>{skin}</mesh>
+    <mesh position={[0.035,-0.024,-0.046]} rotation={[0.2,0,-0.12]}><capsuleGeometry args={[0.013,0.036,8,16]}/>{skin}</mesh>
+    <mesh position={[0.021,-0.002,-0.043]} rotation={[0,0,1.26]}><capsuleGeometry args={[0.011,0.022,8,16]}/>{skin}</mesh>
+    {fingers.map(({path,tip,radius}, i) => <group key={i}>
+      <mesh><tubeGeometry args={[path,22,radius,12,false]}/>{skin}</mesh>
+      <mesh position={tip}><sphereGeometry args={[radius,14,10]}/>{skin}</mesh>
+      <mesh position={[tip.x-radius*0.7,tip.y+0.003,tip.z]} rotation={[0,0,-0.59]} scale={[0.0025,0.007,0.006]}>
+        <sphereGeometry args={[1,12,8]}/><meshStandardMaterial color="#e4b49b" roughness={0.52}/>
+      </mesh>
     </group>)}
-    <mesh position={[-0.012, 0.033, 0.049]} rotation={[0.6, 0, -0.8]}><capsuleGeometry args={[0.014, 0.042, 6, 12]} />{skin}</mesh>
   </group>;
 }
 
@@ -629,18 +666,22 @@ function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low:
     const elapsed = clock.elapsedTime - began.current;
     const lift = THREE.MathUtils.smoothstep(elapsed, 0, 0.62);
     const flip = THREE.MathUtils.smoothstep(elapsed, 0.25, 0.92);
-    if (view === 'walk') camera.localToWorld(target.set(0.19, -0.2, -0.82));
+    if (view === 'walk') camera.localToWorld(target.set(0.17, -0.19, -0.75));
     else target.set(walker.current.x + 0.18, 1.28, -walker.current.y - 0.12);
     carrier.current.position.copy(origin).lerp(target, lift);
     carrier.current.quaternion.copy(yaw).slerp(view === 'walk' ? camera.quaternion : yaw, lift);
-    grip.current.rotation.x = Math.PI * flip;
+    // Rotate the airframe through a full roll while the palm stays upright.
+    grip.current.rotation.z = 2 * Math.PI * flip;
+    grip.current.rotation.y = Math.PI * lift;
     if (elapsed < 0.92) invalidate();
   });
   return <group ref={carrier} position={origin} quaternion={yaw}>
-    <group ref={grip} scale={1.4}>
+    <group scale={0.88} rotation={[0.27, -0.32, -0.08]}>
+      <group ref={grip}>
       <DroneModel low={low} />
       {!customDrone && <DroneLedRing low={low} />}
-      {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
+      {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} />}
+      </group>
       <GripHand />
     </group>
   </group>;
@@ -776,9 +817,9 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <group ref={tiltGroup}>
           <DroneModel low={low} propsRef={propNodes} />
           {!customDrone && <DroneLedRing low={low} rgb={ledRgb} statusKey={statusKey} />}
-          {!customDrone&&<PayloadRig payload={loaded} gates={gatePositions} />}
-          {!customDrone && dartRack && <DroneDartRack inventory={dartInventory} />}
-          {!customDrone && needle && <DroneNeedle />}
+          {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} />}
+          {!customDrone && !loaded.equipment && dartRack && <DroneDartRack inventory={dartInventory} />}
+          {!customDrone && !loaded.equipment && needle && <DroneNeedle />}
         </group>
       </group>
       {/* ระนาบรับการลาก/แตะ ครอบทั้งสนามที่ระดับพื้น */}
@@ -806,7 +847,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
 
 /** ลูกดอกสองคู่: หัวโดรนหัน +Z และท้ายโดรนหัน -Z */
 /** Toy suction-dart cassette. Local +Y points out of the barrel. */
-function SpringLauncher({ loaded }: { loaded: boolean }) {
+function SpringLauncher({ loaded, actuator = true }: { loaded: boolean; actuator?: boolean }) {
   const spring = useRef<THREE.Group>(null);
   const piston = useRef<THREE.Mesh>(null);
   const latch = useRef<THREE.Group>(null);
@@ -832,7 +873,7 @@ function SpringLauncher({ loaded }: { loaded: boolean }) {
     <mesh position={[0, -0.04, 0]}><cylinderGeometry args={[0.0025, 0.0025, 0.07, 10]} /><meshStandardMaterial color="#c1cbd0" metalness={0.8} roughness={0.3} /></mesh>
     <group ref={spring} position={[0, -0.071, 0]} scale={[1, loaded ? 0.32 : 1, 1]}><mesh><tubeGeometry args={[coil, 144, 0.0014, 6, false]} /><meshStandardMaterial color="#b6c0c6" metalness={0.85} roughness={0.26} /></mesh></group>
     <mesh ref={piston} position={[0, loaded ? -0.05 : -0.006, 0]}><cylinderGeometry args={[0.013, 0.013, 0.006, 20]} /><meshStandardMaterial color="#e98745" roughness={0.7} /></mesh>
-    <group position={[0.026, -0.048, 0]}>
+    {actuator && <group position={[0.026, -0.048, 0]}>
       <RoundedBox args={[0.022, 0.028, 0.019]} radius={0.004} smoothness={3}><meshStandardMaterial color="#344954" roughness={0.45} /></RoundedBox>
       <mesh position={[0, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.006, 0.006, 0.006, 16]} /><meshStandardMaterial color="#d3d9da" metalness={0.65} roughness={0.3} /></mesh>
       <group ref={latch} position={[0, 0, 0.016]}>
@@ -840,18 +881,52 @@ function SpringLauncher({ loaded }: { loaded: boolean }) {
         <mesh position={[-0.025, -0.003, -0.008]}><capsuleGeometry args={[0.0025, 0.013, 4, 8]} /><meshStandardMaterial color="#c1cbd0" metalness={0.7} roughness={0.3} /></mesh>
       </group>
       {['#543b29', '#d34a36', '#e6aa35'].map((color, i) => <mesh key={color} position={[0.008 + i * 0.003, -0.023, 0]} rotation={[0, 0, -0.35]}><capsuleGeometry args={[0.0012, 0.035, 3, 6]} /><meshStandardMaterial color={color} roughness={0.8} /></mesh>)}
-    </group>
+    </group>}
     {loaded && <group position={[0, 0.012, 0]} scale={0.48}><DartModel /></group>}
   </group>;
 }
 
-function DroneDartRack({ inventory }: { inventory: { front: number; back: number } }) {
+function DroneDartRack({ inventory, kit }: { inventory: { front: number; back: number }; kit?:Payload['equipment'] }) {
   return <group>
     <mesh position={[0, 0.048, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.052, 0.004, 8, 32]} /><meshStandardMaterial color="#344954" metalness={0.45} roughness={0.45} /></mesh>
-    {(['front', 'back'] as const).flatMap(side => [0, 1].map(i => <group key={`${side}-${i}`} position={[(i - 0.5) * 0.075, 0.077, side === 'front' ? 0.085 : -0.085]} rotation={[side === 'front' ? Math.PI / 2 : -Math.PI / 2, 0, 0]}>
-      <SpringLauncher loaded={i < Math.min(2, inventory[side])} /><group position={[0, -0.015, 0.023]} rotation={[Math.PI / 2, 0, 0]}><MountRail /></group>
-    </group>))}
+    {(['front','back'] as const).flatMap(side => {
+      const slots = kit?.[side] ?? 2;
+      const columns = Math.min(slots,4);
+      const shared = !!kit?.front && !!kit.back;
+      return Array.from({length:slots},(_,i) => {
+        const column = i % columns;
+        const row = Math.floor(i/columns);
+        const actuator = !kit || i === columns-1 || (row===1 && column===columns-1);
+        return <group key={side+i} position={[(column - (columns-1)/2)*0.046,0.077+row*0.044,side==='front'?0.085:-0.085]} rotation={[side==='front'?Math.PI/2:-Math.PI/2,0,0]}>
+          <SpringLauncher loaded={i < inventory[side]} actuator={actuator || (!shared && kit?.servos===2 && i===slots-1)} />
+          <group position={[0,-0.015,0.023]} rotation={[Math.PI/2,0,0]}><MountRail/></group>
+        </group>
+      });
+    })}
   </group>;
+}
+
+function KitMount({payload}:{payload:Payload}) {
+  const kit = payload.equipment;
+  if (!kit || kit.frame==='none') return null;
+  const levels = {A:[1],B:[1],C:[1,-1],D:[1,-1],E:[1,-1]}[kit.frame];
+  const span = {A:0.08,B:0.1,C:0.09,D:0.108,E:0.12}[kit.frame];
+  return <group>{levels.map(level=><group key={level} position={[0,level*0.036,0]}>
+    {[-1,1].map(side=><group key={side}>
+      <RoundedBox args={[span*2,0.006,0.01]} radius={0.002} position={[0,0,side*0.027]}><meshStandardMaterial color="#43525b" metalness={0.32}/></RoundedBox>
+      <RoundedBox args={[0.01,0.009,0.068]} radius={0.002} position={[side*span*0.6,0,0]}><meshStandardMaterial color="#e38533"/></RoundedBox>
+    </group>)}
+  </group>)}</group>
+}
+
+function PracticeRig({payload,gates}:{payload:Payload;gates:GatePositions}) {
+  return <>
+    <KitMount payload={payload}/>
+    <PayloadRig payload={payload} gates={gates}/>
+    {payload.equipment?.needle && <DroneNeedle/>}
+    {payload.darts && payload.equipment && payload.equipment.front+payload.equipment.back>0 &&
+      <DroneDartRack inventory={payload.darts} kit={payload.equipment}/>}
+  </>;
 }
 
 /** เข็มปลายโดรนยื่นถึงระยะตรวจชน 12 ซม. จากกึ่งกลางลำตัว */
@@ -1190,11 +1265,11 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       <hemisphereLight args={['#dbe7ff', '#202530', fieldLit ? 0.65 : 0.9]} />
       <directionalLight position={[5, 9, 6]} intensity={fieldLit ? 1.65 : 2.2} />
       <Surround />
-      {scene && scene.pattern !== 'standard' ? <PlainMat pattern={scene.pattern} low={low} /> : <Mat low={low} />}
+      {scene?.mat ? <ImageMat mat={scene.mat} /> : scene && scene.pattern !== 'standard' ? <PlainMat pattern={scene.pattern} low={low} /> : <Mat low={low} />}
       <Surroundings />
       {lights && <CornerLeds lights={lights} ceilingLights={ceilingLights ?? [false, false, false, false]} low={low} />}
       {scene && !placement && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
-      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff color={event.field.takeoffColor} hoop={!custom && !placement} /></group>}
+      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
       {!placement && !custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}

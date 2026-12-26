@@ -26,6 +26,7 @@ export type StartPoint = { x: number; y: number; yaw: number };
 /** ฐาน = แท่นที่ลงจอดแล้วหยุดเวลา: start = อยู่ที่จุดเริ่ม · custom = อยู่ตำแหน่งอื่น · none = ไม่มีฐาน (ลงตรงไหนก็จบภารกิจ) */
 export type BaseSpec = { mode: 'start' | 'custom' | 'none'; x?: number; y?: number };
 export type ScenarioConfig = {
+  takeoffHoop?: boolean;
   pattern: ScenarioPattern;
   event: EventId;
   objects: SceneObject[];
@@ -41,7 +42,7 @@ export type ScenarioConfig = {
 export const DEFAULT_START: StartPoint = { x: 0, y: 0, yaw: 0 };
 export const DEFAULT_BASE: BaseSpec = { mode: 'start' };
 /** ตำแหน่งฐานจริงบนสนาม (เมตร) หรือ null ถ้าไม่มีฐาน · สนามแข่งจริงมีฐานกลางสนามเสมอ */
-export type StartBase = Pick<ScenarioConfig, 'pattern' | 'start' | 'base'>;
+export type StartBase = Pick<ScenarioConfig, 'pattern' | 'start' | 'base' | 'takeoffHoop'>;
 export function baseAt(c: StartBase): { x: number; y: number } | null {
   if (c.pattern === 'standard') return { x: 0, y: 0 };
   const st = c.start ?? DEFAULT_START;
@@ -66,6 +67,7 @@ const objectSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('target'), cz: num(30, 250).optional(), r: num(10, 100).optional() }),
 ]);
 const configSchema = z.object({
+  takeoffHoop: z.boolean().optional(),
   pattern: z.enum(['standard', 'grid5', 'blank']),
   event: z.enum(['mission', 'aviation', 'innovation']),
   objects: z.array(objectSchema).max(60),

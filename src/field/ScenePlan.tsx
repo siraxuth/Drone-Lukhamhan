@@ -1,3 +1,4 @@
+import { amberMat, matRect } from './practice';
 import { baseAt, cellName, startOf, type ScenarioConfig, type SceneObject, type StartBase } from '@/lib/scenarios';
 
 /** วาดลายสนามและวัตถุของโจทย์ฝึกเป็น SVG (พิกัดเมตร y ชี้ขึ้น ต้องวางในกลุ่มที่ scale(1,-1) แล้ว) */
@@ -12,7 +13,7 @@ export function BaseStartLayer({ cfg, showStart = true, selected = false }: { cf
   return (
     <g pointerEvents="none">
       {b && <rect x={b.x - 0.75} y={b.y - 0.75} width={1.5} height={1.5} fill="#1f9d3a" opacity={0.9} />}
-      {b && <text transform={flip(b.x, b.y - 0.95)} fontSize={0.3} fill="#86efac" textAnchor="middle" dominantBaseline="middle">ฐาน</text>}
+      {b && <text transform={flip(b.x, b.y - 0.95)} fontSize={0.3} fill="#86efac" textAnchor="middle" dominantBaseline="middle">{cfg.takeoffHoop || cfg.pattern === "standard" ? "ฐาน + ห่วง" : "ฐาน"}</text>}
       {showStart && (
         <g transform={`translate(${st.x} ${st.y}) rotate(${-st.yaw})`}>
           <rect x={-0.22} y={-0.22} width={0.44} height={0.44} rx={0.08} fill="#101216" stroke={selected ? '#fff' : 'var(--brand-blue)'} strokeWidth={0.06} />
@@ -78,10 +79,12 @@ export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels
 /** ภาพย่อสนาม (การ์ดเลือกโจทย์ / รายการหลังบ้าน) */
 export function ScenePreview({ config, className }: { config: ScenarioConfig; className?: string }) {
   const standard = config.pattern === 'standard';
+  const image = config.tags?.includes('สนามสีส้ม') && matRect(amberMat);
   return (
     <svg viewBox="-6.2 -6.2 12.4 12.4" className={className} role="img" aria-label="ภาพย่อสนามของโจทย์">
       <g transform="scale(1,-1)">
         <rect x={-5} y={-5} width={10} height={10} rx={0.3} fill="#171b26" stroke="#ffffff" strokeOpacity={0.15} strokeWidth={0.08} />
+        {image && <image href={amberMat.url} transform="scale(1,-1)" x={image.x} y={image.y} width={image.width} height={image.length} preserveAspectRatio="none" />}
         {standard && [[-2.5, 2.5], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={0.5} fill="#1d3fae" opacity={0.55} />)}
         <ScenePlanLayer pattern={config.pattern} objects={config.objects} labels={false} />
         <BaseStartLayer cfg={config} />

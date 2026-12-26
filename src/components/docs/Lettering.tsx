@@ -1,6 +1,6 @@
 import { Figure } from './Figure';
 
-import { LIGHTSHOW_LESSON_MEDIA as BASE, LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
+import { LIGHTSHOW_VIDEO_BASE, LIGHTSHOW_LESSON_MEDIA as BASE, LIGHTSHOW_LION_IMAGE } from '@/lib/dronelightshow-media';
 
 /** คลิปสอน: โหลดเมื่อกดเล่น (preload none) มีภาพปกให้เห็นก่อน ไฟล์ต้นทางมีเฉพาะภาพหน้าจอ ไม่มีเสียง */
 export function LessonVideo({ name, caption, loop }: { name: string; caption: string; loop?: boolean }) {
@@ -14,7 +14,7 @@ export function LessonVideo({ name, caption, loop }: { name: string; caption: st
           preload="none"
           loop={loop}
           poster={`${BASE}/${name}-poster.webp`}
-          src={`${BASE}/${name}.mp4`}
+          src={`${LIGHTSHOW_VIDEO_BASE}/${name}.mp4`}
           aria-label={caption}
         />
       </div>

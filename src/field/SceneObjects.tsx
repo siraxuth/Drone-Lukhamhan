@@ -1,12 +1,35 @@
 'use client';
 
-import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { matRect, type MatSpec } from './practice';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { cellName, type BaseSpec, type SceneObject, type ScenarioPattern, type StartPoint } from '@/lib/scenarios';
 
 /** ข้อมูลที่ส่งเข้า 3D/2D: ลายสนาม + วัตถุ + เวลาที่แต่ละจุด/ห่วงถูกทำสำเร็จ (มิลลิวินาที จากผลจำลอง) */
-export type SceneSpec = { pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
+export type SceneSpec = { takeoffHoop?:boolean; mat?: MatSpec; pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
+
+export function ImageMat({ mat }: { mat: MatSpec }) {
+  const invalidate = useThree(state => state.invalidate);
+  const mesh = useRef<THREE.MeshBasicMaterial>(null);
+  const rect = matRect(mat);
+  useEffect(() => {
+    let disposed = false;
+    const texture = new THREE.TextureLoader().load(mat.url, map => {
+      if (!mesh.current || disposed) return;
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      mesh.current.map = map;
+      mesh.current.needsUpdate = true;
+      invalidate();
+    });
+    return () => { disposed = true; texture.dispose(); };
+  }, [mat.url, invalidate]);
+  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[rect.x + rect.width / 2, 0.002, rect.y + rect.length / 2]}>
+    <planeGeometry args={[rect.width, rect.length]} />
+    <meshBasicMaterial ref={mesh} toneMapped={false} />
+  </mesh>;
+}
 
 const p3 = (x: number, y: number, z = 0): [number, number, number] => [x, z, -y];
 const BLUE = '#3b82f6', GREEN = '#22c55e', ORANGE = '#f59e0b';

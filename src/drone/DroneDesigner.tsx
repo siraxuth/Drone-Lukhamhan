@@ -1,4 +1,5 @@
 'use client';
+import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useCallback, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -555,7 +556,7 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
               </div>
               <label className="grid gap-1 text-xs">
                 หน้าที่
-                <select
+                <StudioSelect
                   className={field}
                   value={item.kind}
                   onChange={(e) =>
@@ -563,11 +564,11 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
                   }
                 >
                   {moduleKinds.map((kind) => (
-                    <option key={kind} value={kind}>
+                    <StudioOption key={kind} value={kind}>
                       {moduleLabels[kind]}
-                    </option>
+                    </StudioOption>
                   ))}
-                </select>
+                </StudioSelect>
               </label>
               <label className="grid gap-1 text-xs">
                 ชื่อกลุ่ม (ลาก gizmo เพื่อย้ายพร้อมกัน)
@@ -579,7 +580,7 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
               </label>
               <label className="grid gap-1 text-xs">
                 ยึดตรงจุดติดตั้ง
-                <select
+                <StudioSelect
                   className={field}
                   value=""
                   onChange={(e) => {
@@ -587,13 +588,13 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
                     if (mount) patch({ position: snapToMount(item, mount) });
                   }}
                 >
-                  <option value="">เลือกจุดยึดบนชิ้นอื่น…</option>
+                  <StudioOption value="">เลือกจุดยึดบนชิ้นอื่น…</StudioOption>
                   {mounts.map((m, i) => (
-                    <option key={i} value={i}>
+                    <StudioOption key={i} value={i}>
                       {m.name}
-                    </option>
+                    </StudioOption>
                   ))}
-                </select>
+                </StudioSelect>
               </label>
               {vector('position', 'ตำแหน่ง (มม.)')}
               {vector('rotation', 'มุมติดตั้ง (องศา)', 180 / Math.PI)}
@@ -618,18 +619,18 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
               </label>
               <label className="grid gap-1 text-xs">
                 PORT ที่ควบคุม
-                <select
+                <StudioSelect
                   className={field}
                   value={item.port}
                   onChange={(e) => patch({ port: Number(e.target.value) })}
                 >
-                  <option value={0}>ไม่ต่อ / โครงสร้าง</option>
+                  <StudioOption value={0}>ไม่ต่อ / โครงสร้าง</StudioOption>
                   {[1, 2, 3, 4, 5, 6].map((port) => (
-                    <option key={port} value={port}>
+                    <StudioOption key={port} value={port}>
                       PORT{port}
-                    </option>
+                    </StudioOption>
                   ))}
-                </select>
+                </StudioSelect>
               </label>
               {['servo', 'cargo', 'shooter'].includes(item.kind) && (
                 <section className="space-y-2 border-t border-line pt-3">
@@ -677,7 +678,7 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
               {item.kind === 'motor' && (
                 <>
                   {numeric('thrustN', 'แรงยกสูงสุด (N)', 0.1)}
-                  <select
+                  <StudioSelect
                     aria-label="ทิศหมุน"
                     className={field}
                     value={item.spin}
@@ -685,9 +686,9 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
                       patch({ spin: e.target.value as 'cw' | 'ccw' })
                     }
                   >
-                    <option value="cw">CW</option>
-                    <option value="ccw">CCW</option>
-                  </select>
+                    <StudioOption value="cw">CW</StudioOption>
+                    <StudioOption value="ccw">CCW</StudioOption>
+                  </StudioSelect>
                 </>
               )}
               {item.kind === 'led' && numeric('ledCount', 'จำนวน LED', 1)}

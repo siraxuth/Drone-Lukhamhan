@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { activeEditorTheme } from './editor-themes';
 import { CodeEditor } from '@/components/CodeEditor';
 import { useTouchControls } from '@/hooks/use-touch-controls';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
@@ -59,7 +60,9 @@ function TouchCodeEditor({ value, onChange, commands, settings, workspace, proje
     };
   }, []);
 
-  return <div className="flex h-full min-h-0 min-w-0 flex-col">
+  const { colors } = activeEditorTheme(settings);
+  const palette = Object.fromEntries(Object.entries(colors).map(([name, color]) => ['--code-' + name, color]));
+  return <div data-code-colors="" style={{...palette, '--code-bg':colors.background, '--code-fg':colors.foreground} as React.CSSProperties} className="flex h-full min-h-0 min-w-0 flex-col">
     {search && <CodeSearch request={search} files={searchFiles} activeFile={filename}
       caret={() => input.current?.selectionEnd ?? 0}
       onScope={scope => setSearch({ ...search, scope, nonce: search.nonce + 1 })}

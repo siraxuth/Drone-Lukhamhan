@@ -7,6 +7,7 @@ import type { RuleEvent } from '@/rules/types';
 import { cellName } from '@/lib/scenarios';
 import type { SceneSpec } from './SceneObjects';
 import { measureColor, polygonArea, segmentLength, type Measurement } from '@/flight/measurements';
+import { matRect } from './practice';
 import { BaseStartLayer, ScenePlanLayer } from './ScenePlan';
 
 /**
@@ -19,7 +20,8 @@ export function FieldPlan2D({
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
   const h = FIELD.size / 2;
-  const view = 6.2;
+  const image = scene?.mat && matRect(scene.mat);
+  const view = image ? Math.max(5.4, -image.x, -image.y, image.x+image.width, image.y+image.length) : 6.2;
 
   const toField = (e: React.PointerEvent) => {
     const r = svg.current!.getBoundingClientRect();
@@ -37,7 +39,7 @@ export function FieldPlan2D({
       viewBox={`${-view} ${-view} ${view * 2} ${view * 2}`}
       className={className}
       role="img"
-      aria-label={`แผนผังสนาม 10×10 เมตร ประเภท ${event.name}`}
+      aria-label={`แผนผังสนาม ${scene?.mat?.width ?? 10}×${scene?.mat?.length ?? 10} เมตร ประเภท ${event.name}`}
       style={{ touchAction: interactive ? 'none' : undefined, cursor: interactive ? 'crosshair' : undefined }}
       onPointerDown={interactive ? (e) => { dragging.current = true; (e.target as Element).setPointerCapture?.(e.pointerId); onDrone?.(toField(e)); } : undefined}
       onPointerMove={interactive ? (e) => { if (dragging.current) onDrone?.(toField(e)); } : undefined}
@@ -45,6 +47,7 @@ export function FieldPlan2D({
     >
       {/* ตัวสนาม (y กลับด้านเพราะ SVG แกน y ชี้ลง) */}
       <g transform="scale(1,-1)">
+        {image && scene?.mat ? <image href={scene.mat.url} transform="scale(1,-1)" x={image.x} y={image.y} width={image.width} height={image.length} preserveAspectRatio="none"/> : <>
         <rect x={-h} y={-h} width={FIELD.size} height={FIELD.size} rx={0.15} fill="var(--surface)" stroke="var(--line)" strokeWidth={0.05} />
         {[-4, -3, -2, -1, 1, 2, 3, 4].map((g) => (
           <g key={g} stroke="var(--line)" strokeWidth={0.015} opacity={0.7}>
@@ -54,6 +57,7 @@ export function FieldPlan2D({
         ))}
         <g stroke="var(--line)" strokeWidth={0.03}><line x1={0} y1={-h} x2={0} y2={h} /><line x1={-h} y1={0} x2={h} y2={0} /></g>
 
+        </>}
         {scene && <ScenePlanLayer pattern={scene.pattern} objects={scene.objects} visits={scene.visits} />}
 
         {/* แท่นทิ้ง/Check Point วงกลม */}

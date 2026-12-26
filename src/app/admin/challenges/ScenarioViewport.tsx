@@ -6,7 +6,7 @@ import { OrbitControls, TransformControls } from '@react-three/drei';
 import { Plane, Raycaster, Vector2, Vector3, type Group } from 'three';
 import { Button } from '@/components/ui/button';
 import { Balloons, DroneModel, Mat, Platforms, Takeoff, Targets } from '@/field/Field3D';
-import { PlainMat, SceneLayer3D } from '@/field/SceneObjects';
+import { ImageMat, PlainMat, SceneLayer3D } from '@/field/SceneObjects';
 import { baseAt, startOf, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
 import { currentSeason } from '@/rules';
 
@@ -74,7 +74,8 @@ function SceneItem({ id, position, selected, snap, yaw = 0, rotate = false, onRo
   );
 }
 
-export default function ScenarioViewport({ cfg, selected, snap, onSelect, onMove, onRotate, onAdd, onFallback }: {
+export default function ScenarioViewport({ mat,cfg, selected, snap, onSelect, onMove, onRotate, onAdd, onFallback }: {
+  mat?:import('@/field/practice').MatSpec;
   cfg: ScenarioConfig;
   selected: string | null;
   snap: number;
@@ -158,12 +159,12 @@ export default function ScenarioViewport({ cfg, selected, snap, onSelect, onMove
           <ambientLight intensity={1.1} />
           <hemisphereLight args={['#dbe7ff', '#202530', 1]} />
           <directionalLight position={[5, 9, 6]} intensity={2} />
-          {standard ? <Mat low /> : <PlainMat pattern={cfg.pattern} low />}
+          {mat ? <ImageMat mat={mat}/> : standard ? <Mat low /> : <PlainMat pattern={cfg.pattern} low />}
           {base && (!standard && cfg.base?.mode === 'custom' ? (
             <SceneItem id="__base" position={base} selected={selected === '__base'} snap={snap} onSelect={onSelect} onMove={onMove}>
-              <Takeoff color={event?.field.takeoffColor ?? 'green'} hoop={false} />
+              <Takeoff color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} />
             </SceneItem>
-          ) : <group position={[base.x, 0, -base.y]}><Takeoff color={event?.field.takeoffColor ?? 'green'} hoop={standard} /></group>)}
+          ) : <group position={[base.x, 0, -base.y]}><Takeoff color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} /></group>)}
           {standard && event?.field.platforms && <Platforms />}
           {standard && event?.field.balloons && <Balloons popped={[]} />}
           {standard && event?.field.targets && <Targets />}
