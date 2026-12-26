@@ -28,6 +28,7 @@ import { FirmwarePanel } from './FirmwarePanel';
 import { useBlueprint } from '@/drone/useBlueprint';
 import { ProjectSync } from '@/drone/ProjectSync';
 import { validateProjectFiles, validProjectFilename } from '@/language/files';
+import { CppBlockWorkspace, type BlockDraft } from '@/language/CppBlockWorkspace';
 import { StudioBlockEditor } from './StudioBlockEditor';
 import { defaultServoTuneSettings, readServoTuneSettings, type ServoTuneSettings } from './servo-settings';
 import type { ServoTuningSession } from './serial';
@@ -35,7 +36,7 @@ import { commandEnglish, commandGroupEnglish, commandGroups, commandImplementati
 import { storageNamespace } from './offline';
 import { describeSymbol, indexFiles } from './symbols';
 import { downloadStudioBundle } from './download';
-import { inspectProgram, maxSourceLength, missionName, parseProgram, previousStarter, printProgram, printStep, readConfig, starter, type Mission, type Step } from './program';
+import { inspectProgram, maxSourceLength, missionName, previousStarter, printProgram, printStep, readConfig, starter, type Mission, type Step } from './program';
 import { flashNanoAuto, readHex, serialApi, type DesktopUpdateState, type Port } from './serial';
 import { servoPortNumber } from './servo-ports';
 import { previewProgram } from './preview-program';
@@ -279,7 +280,23 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [toolOpen, setToolOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [commandCopy, setCommandCopy] = useState<{ name: string; ok: boolean } | null>(null);
-  const [blockNotice, setBlockNotice] = useState(false);
+  const [blockNotice, setBlockNotice] = useState('');
+  const insertCppBlock = useRef<((statement: string) => void) | null>(null);
+  const visualDraft = useRef<BlockDraft | null>(null);
+  const [blockPending, setBlockPending] = useState(true);
+  const [cppBlocks, setCppBlocks] = useState(false);
+  const blockIncomplete = mode === 'blocks' && cppBlocks && blockPending;
+
+  function openBlocks(code: string, advanced = false) {
+    const result = inspectProgram(code);
+    setBlockNotice('');
+    setStudioCodeFile('Main.ino');
+    if (mode !== 'blocks' || !cppBlocks) setBlockPending(true);
+    setCppBlocks(advanced || !result.ok || visualDraft.current?.source === code);
+    if (result.ok) setBlockDraft(result.missions);
+    setMode('blocks');
+    setMobileTab('blocks');
+  }
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [ready, setReady] = useState(false);
   const [updateState, setUpdateState] = useState<DesktopUpdateState>({ status: 'idle' });
@@ -384,12 +401,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         if (typeof draft.source === 'string') {
           const restoredSource = [previousStarter, starter.replace(/^#include "DroneEasy\.hpp"\n\n/, '')].includes(draft.source) ? starter : draft.source;
           setSource(restoredSource);
-          try {
-            setBlockDraft(parseProgram(restoredSource));
-            if (draft.mode === 'blocks') setMode('blocks');
-          } catch {
-            if (draft.mode === 'blocks') setMode('cpp');
-          }
+          if (draft.mode === 'blocks') openBlocks(restoredSource, draft.cppBlocks === true);
         }
         if (typeof draft.projectName === 'string') setProjectName(draft.projectName);
         const savedBlocks = draft.blockDraft ?? JSON.parse(localStorage.getItem(`${storage}:blocks`) ?? 'null');
@@ -443,13 +455,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     if (!ready) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, servoTune }));
+        localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, cppBlocks, servoTune }));
         localStorage.setItem(`${storage}:blocks`, JSON.stringify(blockDraft));
       }
       catch { /* The current tab still holds the draft. */ }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, storage, source, projectName, config, model, mode, servoTune, blockDraft, firmwareSource]);
+  }, [ready, storage, source, projectName, config, model, mode, cppBlocks, servoTune, blockDraft, firmwareSource]);
 
   const parseSource = useDeferredValue(source);
   const parsed = useMemo(() => {
@@ -476,7 +488,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const orderError = useMemo(() => checkFlightOrder(parsed.missions).join(' · '), [parsed.missions]);
   const mission = parsed.missions.find(item => item.steps.length > 0) ?? parsed.missions[0] ?? emptyMission;
   const [avr, setAvr] = useState<{source: string; height: number; missions?: Mission[]; error?: string}>();
-  const needsPreview = desktopMode && simShown && mode !== 'blocks' && !!parsed.error && source === parseSource && !!source.trim();
+  const needsPreview = desktopMode && simShown && (mode !== 'blocks' || cppBlocks) && !!parsed.error && source === parseSource && !!source.trim();
   const compiled = needsPreview && avr?.source === source && avr.height === model.takeoffHeight ? avr : undefined;
   useEffect(() => {
     if (!needsPreview || busy) return;
@@ -507,7 +519,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   // Flight-order feedback is advisory: keep generating KEY bindings and the
   // simulator preview so a warning about setHeight timing cannot hide controls.
   const previewCode = useMemo(() => !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM]);
-  const sourceKind = mode === 'blocks' ? 'blocks' : 'cpp';
+  const sourceKind = mode === 'blocks' && !cppBlocks ? 'blocks' : 'cpp';
   const job = useMemo(() => JSON.stringify({ firmwareRevision: 'studio-cpp-servo-poll-v2', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) }), [source, config, firmwareSource]);
   const latestJob = useRef(job);
   latestJob.current = job;
@@ -541,7 +553,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   function edit(next: string) {
     setSource(next.slice(0, maxSourceLength));
-    setBlockNotice(false);
+    setBlockNotice('');
   }
 
   function loadCodeSource(): Promise<Record<string, string>> {
@@ -748,7 +760,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }
 
   function insert(step: Step) {
-    if (mode === 'blocks') {
+    if (mode === 'blocks' && cppBlocks) {
+      insertCppBlock.current?.(printStep(step));
+    } else if (mode === 'blocks') {
       if (parsed.error) return;
       updateSteps([...mission.steps, step]);
       setStudioCodeFile('Main.ino');
@@ -808,6 +822,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }
 
   async function compileOnly() {
+    if (blockIncomplete) return;
     if (operationActive.current || busy) return;
     setTerminalOpen(true);
     if (!ready || sourceLoading || configError || !source.trim()) {
@@ -896,7 +911,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     } finally { operationActive.current = false; setBusy(''); }
   }
 
-  const invalid = Boolean(configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
+  const invalid = Boolean(blockIncomplete || configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
   const programEmpty = sourceKind === 'cpp' ? !source.trim()
     : !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
   const studioFiles = useMemo(() => ['Main.ino', ...Object.keys(firmwareSource ?? {}).filter(name => name !== 'Main.ino')], [firmwareSource]);
@@ -1049,16 +1064,14 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       catch { /* Imported sources remain active for this session and can still be saved as a project file. */ }
       setProjectName(project.name);
       setSource(project.workspace.source);
-      setBlockNotice(false);
+      setBlockNotice('');
       restoredBlockDraft.current = true;
       setBlockDraft(project.workspace.blockDraft);
       setConfig(project.workspace.config);
       setModel(project.workspace.model);
       setServoTune(project.workspace.servoTune);
-      if (project.workspace.mode === 'blocks') {
-        try { parseProgram(project.workspace.source); setMode('blocks'); }
-        catch { setMode('cpp'); }
-      } else setMode(project.workspace.mode);
+      if (project.workspace.mode === 'blocks') openBlocks(project.workspace.source);
+      else setMode(project.workspace.mode);
       setStudioCodeFile('Main.ino');
       setArtifact(null);
       setNotice(`เปิดโปรเจกต์ “${project.name}” แล้ว · บันทึกอัตโนมัติในเครื่องนี้${boardFiles !== project.workspace.firmwareSource ? ' · ซ่อมส่วนเรียกจูนเซอร์โวในไฟล์รุ่นเก่าแล้ว' : ''}`);
@@ -1138,7 +1151,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const terminalText = [...terminalLogs, compiled?.error, sourceKind === 'cpp' && simShown && orderError,
     unsupportedPreview.length ? t('ยังจำลองไม่ได้', 'Unsupported in simulation') + ' ' + unsupportedPreview.join(', ') : ''].filter(Boolean).join('\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
   const resizeTerminal = (height: number) => setTerminalHeight(Math.min(300, Math.max(42, Math.round(height))));
-  const canCompile = ready && !sourceLoading && !busy && !configError && !!source.trim();
+  const canCompile = !blockIncomplete && ready && !sourceLoading && !busy && !configError && !!source.trim();
   const canUpload = ready && !sourceLoading && usbSupported && !!selectedPort && !invalid && !programEmpty && !busy && !liveServoSession;
   const revealFileTab = useCallback((tab: HTMLButtonElement | null) => {
     tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1404,18 +1417,25 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-line bg-surface px-2">
             <div className="flex shrink-0 gap-0.5" aria-label={t('พื้นที่แก้ไข', 'Editor mode')}>
               <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}><Braces aria-hidden /> {t('โค้ด', 'Code')}</Button>
-              <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'blocks'} onClick={() => {
-                if (parsed.error) { setBlockNotice(true); return; }
-                setBlockNotice(false); setBlockDraft(parsed.missions); setMode('blocks');
-              }}><Layers3 aria-hidden /> {t('บล็อก', 'Blocks')}</Button>
+              <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'blocks'} onClick={() => openBlocks(source, mode === 'blocks' && cppBlocks)}><Layers3 aria-hidden /> {t('บล็อก', 'Blocks')}</Button>
               <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}><SlidersHorizontal aria-hidden /> {t('เซอร์โว', 'Servo')}</Button>
             </div>
             <fieldset disabled={!!busy} className="min-w-0 shrink-0">{profileControls(t)}</fieldset>
           </div>
           {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
+          ) : cppBlocks ? (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <CppBlockWorkspace draft={visualDraft} onPending={setBlockPending} insertRef={insertCppBlock} source={source} onChange={edit} language={locale}
+                onLanguageChange={interfaceLanguage => setDesktopSettings(settings => ({ ...settings, interfaceLanguage }))}
+                onError={message => {
+                  setBlockNotice(message);
+                  setMode('cpp');
+                  setMobileTab('code');
+                }} />
+            </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor config={config} onConfigChange={(name, value) => setConfig(current => ({ ...current, [name]: value }))} missions={blockDraft} language={locale} onLanguageChange={interfaceLanguage => setDesktopSettings(settings => ({ ...settings, interfaceLanguage }))} onChange={next => {
+            <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor onOpenCpp={() => openBlocks(source, true)} config={config} onConfigChange={(name, value) => setConfig(current => ({ ...current, [name]: value }))} missions={blockDraft} language={locale} onLanguageChange={interfaceLanguage => setDesktopSettings(settings => ({ ...settings, interfaceLanguage }))} onChange={next => {
               setBlockDraft(next);
               try { localStorage.setItem(`${storage}:blocks`, JSON.stringify(next)); } catch { /* React state keeps the current workspace until storage is available. */ }
               const nextSource = printProgram(next);
@@ -1425,7 +1445,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           )}
           {(sourceKind === 'blocks' || blockNotice || configError) && <div className="grid shrink-0 gap-1 border-t border-line px-4 py-1.5 text-xs text-muted-foreground">
             {sourceKind === 'blocks' && <p>{t("ปุ่ม K13 ยกเลิกโปรแกรม · K14 ตัดมอเตอร์", "Remote keys: K13 cancels the program. K14 stops the motors.")}</p>}
-            {blockNotice && <p role="status">{t("โค้ดชุดนี้ยังเปิดเป็นบล็อกไม่ได้ แก้และคอมไพล์ต่อในแท็บ Code ได้", "This sketch cannot be shown as blocks. Continue editing and compiling in Code.")}</p>}
+            {blockNotice && <p role="alert" className="text-destructive">{blockNotice}</p>}
             {(configError || (sourceKind === 'blocks' && orderError)) && <p role="alert" className="text-sm font-medium text-destructive">{configError || orderError}</p>}
           </div>}
         </section>
@@ -1518,7 +1538,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               setConfig(project.workspace.config);
               setModel(project.workspace.model);
               setServoTune(project.workspace.servoTune);
-              setMode(project.workspace.mode);
+              if (project.workspace.mode === 'blocks') openBlocks(project.workspace.source);
+              else setMode(project.workspace.mode);
               setFirmwareSource(project.workspace.firmwareSource);
               try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(project.workspace.firmwareSource)); } catch { /* Current session remains usable. */ }
             }}
@@ -1532,8 +1553,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           ['simulator', <Gamepad2 aria-hidden className="size-5" />, t('จำลอง', 'Simulator')],
         ] as const).map(([view, icon, label]) => <button key={view} type="button" aria-current={mobileTab === view ? 'page' : undefined} onClick={() => {
           if (view === 'blocks') {
-            if (parsed.error) { setBlockNotice(true); setMobileTab('code'); setMode('cpp'); return; }
-            setBlockNotice(false); setBlockDraft(parsed.missions); setMode('blocks');
+            openBlocks(source, mode === 'blocks' && cppBlocks);
           } else if (view === 'code') setMode('cpp');
           else setSimShown(true);
           setMobileTab(view);

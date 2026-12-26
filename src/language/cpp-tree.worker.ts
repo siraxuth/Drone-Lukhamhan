@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { Parser, Language, Edit, type Tree } from 'web-tree-sitter';
+import { blockState, templateState, type Template } from './cpp-blocks';
 import { sourceTree } from './source-tree';
 let parser: Promise<Parser> | undefined;
 let previous: Tree | null = null;
@@ -14,42 +15,41 @@ function point(source: string, index: number) {
 // Serialize messages: the grammar only loads once and edits always apply to the last parsed revision.
 let chain = Promise.resolve();
 self.onmessage = (
-  event: MessageEvent<{ source: string; revision: number }>,
+  event: MessageEvent<{
+    source: string;
+    revision: number;
+    visual?: boolean;
+    validate?: boolean;
+    templates?: Template[];
+  }>,
 ) => {
   chain = chain.then(async () => {
     try {
       parser ??= (async () => {
         await Parser.init({
-          locateFile: () =>
-            new URL('/language/web-tree-sitter.wasm', self.location.origin)
-              .href,
+          locateFile: () => new URL('/language/web-tree-sitter.wasm', self.location.origin).href,
         });
         const p = new Parser();
         p.setLanguage(
-          await Language.load(
-            new URL('/language/tree-sitter-cpp.wasm', self.location.origin)
-              .href,
-          ),
+          await Language.load(new URL('/language/tree-sitter-cpp.wasm', self.location.origin).href),
         );
         return p;
       })();
       const p = await parser;
+      if (event.data.templates) {
+        self.postMessage({
+          revision: event.data.revision,
+          templates: event.data.templates.map((item) => templateState(p, item)),
+        });
+        return;
+      }
       const source = event.data.source;
       if (previous) {
         let start = 0;
-        while (
-          start < text.length &&
-          start < source.length &&
-          text[start] === source[start]
-        )
-          start++;
+        while (start < text.length && start < source.length && text[start] === source[start]) start++;
         let oldEnd = text.length,
           newEnd = source.length;
-        while (
-          oldEnd > start &&
-          newEnd > start &&
-          text[oldEnd - 1] === source[newEnd - 1]
-        ) {
+        while (oldEnd > start && newEnd > start && text[oldEnd - 1] === source[newEnd - 1]) {
           oldEnd--;
           newEnd--;
         }
@@ -69,7 +69,14 @@ self.onmessage = (
       previous?.delete();
       previous = tree;
       text = source;
-      self.postMessage(sourceTree(tree.rootNode, source, event.data.revision));
+      const mapped = sourceTree(tree.rootNode, source, event.data.revision);
+      if (event.data.visual || event.data.validate) {
+        self.postMessage({
+          revision: mapped.revision,
+          error: mapped.error,
+          state: !mapped.error && event.data.visual ? blockState(tree.rootNode, source) : undefined,
+        });
+      } else self.postMessage(mapped);
     } catch (error) {
       previous?.delete();
       previous = null;

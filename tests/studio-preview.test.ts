@@ -1,3 +1,6 @@
+import { Parser, Language } from 'web-tree-sitter';
+import { flattenBlocks, printSourceBlock, sourceTree } from '../src/language/source-tree';
+import { inspectProgram } from '../src/studio/program';
 import { simulate } from '../src/flight/engine';
 import { buildScenarioConfig } from '../src/flight/config';
 import { test } from 'node:test';
@@ -6,50 +9,36 @@ import { previewProgram } from '../src/studio/preview-program';
 import { simulatorSource } from '../src/studio/simulator-adapter';
 import { parse } from '../src/flight/parser';
 
-const sketch = `#include "DroneEasy.hpp"
-extern bool studioSetServoTune(uint8_t port, int pulseWidth);
-constexpr uint8_t LED_PORT = PORT5;
-constexpr uint8_t SERVO_PIN = PORT4;
-constexpr uint8_t SERVO_CHANNEL = 4;
-constexpr int SERVO_HOME = 1500;
-constexpr int SERVO_LEFT = 1300;
-constexpr int SERVO_RIGHT = 1700;
-const uint8_t colors[][3] = {
- {255,0,0},{0,255,0},{0,0,255},{255,255,0},{0,255,255},{255,0,255}
-};
-constexpr uint8_t COLOR_COUNT = sizeof(colors) / sizeof(colors[0]);
-void key1() {
- const unsigned long started = millis();
- unsigned long nextLed = 0;
- unsigned long nextServo = 0;
- uint8_t colorIndex = 0;
- bool goRight = true;
- while (true) {
-   drone.poll();
-   if (pArduino->cancelled()) return;
-   const unsigned long elapsed = millis() - started;
-   if (elapsed >= 90000UL) return;
-   if (elapsed >= nextLed) {
-     const uint8_t* rgb = colors[colorIndex];
-     drone.ledColor(LED_PORT, rgb[0], rgb[1], rgb[2]);
-     colorIndex = (colorIndex + 1) % COLOR_COUNT;
-     nextLed += 3000UL;
-   }
-   if (elapsed >= nextServo) {
-     if (!studioSetServoTune(SERVO_CHANNEL, goRight ? SERVO_RIGHT : SERVO_LEFT)) return;
-     goRight = !goRight;
-     nextServo += 10000UL;
-   }
-   drone.wait(5);
- }
-}
-void setup() {
- drone.beginDefault();
- drone.ledBrightness(LED_PORT, 24);
- drone.ledColor(LED_PORT, 255, 255, 255);
- drone.servoRelease(SERVO_PIN, SERVO_HOME);
-}
-void loop() { drone.onKey1(key1); drone.poll(); }`;
+import { timedExample as sketch } from '../src/studio/timed-example';
+
+test('C++ blocks preserve timed LED and servo callbacks and isolate nested edits', async () => {
+  await Parser.init({ locateFile: () => resolve('public/language/web-tree-sitter.wasm') });
+  const parser = new Parser();
+  parser.setLanguage(await Language.load(resolve('public/language/tree-sitter-cpp.wasm')));
+  const map = (source: string) => {
+    const tree = parser.parse(source)!;
+    try { return sourceTree(tree.rootNode, source, 1); }
+    finally { tree.delete(); }
+  };
+  assert.equal(inspectProgram(sketch).ok, false);
+  const mapped = map(sketch);
+  assert.equal(mapped.error, undefined);
+  const print = () => mapped.blocks.map(printSourceBlock).join('') + mapped.tail;
+  assert.equal(print(), sketch);
+  const functions = mapped.blocks.filter(b => b.kind === 'function_definition');
+  assert.deepEqual(functions.map(b => b.label), ['void key1()', 'void setup()', 'void loop()']);
+  const loop = functions[0].slots[0].find(b => b.kind === 'while_statement')!;
+  assert.equal(loop.slots[0].filter(b => b.kind === 'if_statement').length, 4);
+  const timer = flattenBlocks(loop.slots[0]).find(b => b.label === 'nextLed += 3000UL;')!;
+  timer.pieces[0] = timer.pieces[0].replace('3000UL', '2000UL');
+  assert.equal(print(), sketch.replace('3000UL', '2000UL'));
+  const broken = map('void key1() {\n  drone.poll()\n}');
+  assert.match(broken.error ?? '', /บรรทัด 2/);
+  assert.equal(broken.blocks.length, 0);
+  assert.match(map('void f() {}\nvoid f(void) {}').error ?? '', /บรรทัด 2/);
+  assert.equal(map('void f() {}\nvoid f(int n) {}').error, undefined);
+  parser.delete();
+});
 
 test('Studio K1 schedules LED and servo independently', () => {
   const missions = previewProgram(sketch);
