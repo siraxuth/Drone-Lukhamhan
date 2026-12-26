@@ -121,3 +121,40 @@ test(
     }
   },
 );
+
+test('flight commands keep their names and attach editable waits, time and distance', async () => {
+  await Parser.init({ locateFile: () => resolve('public/language/web-tree-sitter.wasm') });
+  const parser = new Parser();
+  parser.setLanguage(await Language.load(resolve('public/language/tree-sitter-cpp.wasm')));
+  registerBlocks(Blockly);
+  const workspace = new Blockly.Workspace();
+  try {
+    const [basics, timed] = categories(false);
+    assert.equal(basics.name, 'บินพื้นฐาน');
+    assert.equal(timed.items.length, 4);
+    const load = (code: string) => Blockly.serialization.blocks.append(templateState(parser, { code }), workspace);
+    for (const code of ['drone.autoLand();', 'autoLand();', 'delay(1000);', 'drone.moveForward(100, 2);']) {
+      const block = load(code);
+      const field = block.inputList.flatMap(input => input.fieldRow).find(f => f.name);
+      assert.ok(field instanceof Blockly.FieldLabelSerializable);
+      assert.equal(field.isClickable(), false);
+      assert.equal(generate(Blockly.serialization.blocks.save(block)!), code);
+    }
+    assert.ok(load('myMission();').inputList[0].fieldRow.some(f => f instanceof Blockly.FieldTextInput));
+    const height = load(basics.items.find(i=>i.code.includes('setHeight'))!.code);
+    assert.match(height.toString(), /ความสูง .*120/);
+    assert.match(height.getNextBlock()!.toString(), /wait .*1500/);
+    const move = load(basics.items.find(i=>i.code.includes('moveForward'))!.code);
+    assert.match(move.toString(), /ระยะ .*100 .*สปีด .*2/);
+    assert.equal(move.getNextBlock(), null);
+    for(const [i,item] of timed.items.entries()){
+      const block=load(item.code);
+      assert.ok(block.toString().includes(['เดินหน้า','ถอยหลัง','ซ้าย','ขวา'][i]));
+      assert.match(block.getNextBlock()!.toString(), /wait .*1000/);
+      assert.match(block.getNextBlock()!.getNextBlock()!.toString(), /posHold/);
+    }
+  } finally {
+    workspace.dispose();
+    parser.delete();
+  }
+});

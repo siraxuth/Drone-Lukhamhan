@@ -63,3 +63,21 @@ test("four bays and two servos have finite supplies", () => {
   );
   assert.deepEqual(r.payloadRemaining.darts, { front: 0, back: 0 });
 });
+
+test('timed flight templates preserve duration and speed in Studio simulation', async () => {
+  const { categories } = await import('../src/language/cpp-toolbox');
+  const { simulatorSource } = await import('../src/studio/simulator-adapter');
+  const { previewProgram } = await import('../src/studio/preview-program');
+  const { checkFlightOrder } = await import('../src/studio/flight-check');
+  const { parse } = await import('../src/flight/parser');
+  const [basics, timed] = categories(false);
+  const start = basics.items.slice(0,3).map(item=>item.code).join('\n');
+  for(const [i,item] of timed.items.entries()){
+    const missions=previewProgram(`void key1(){${start}\n${item.code}\ndelay(1000);drone.autoLand();}`);
+    assert.equal(missions.length,1);
+    assert.deepEqual(checkFlightOrder(missions),[]);
+    const result=parse(simulatorSource(missions),'any',1);
+    assert.deepEqual(result.errors,[]);
+    assert.deepEqual(result.calls.find(c=>c.name===['fwt','bwt','mlt','mrt'][i])?.args,[1000,2]);
+  }
+});

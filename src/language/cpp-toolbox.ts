@@ -1,4 +1,5 @@
-import { commandGroups, commandGroupEnglish, retiredCommands } from '@/studio/catalog';
+import { commandGroupEnglish } from '@/studio/catalog';
+import { flightBasics, flightWaits, flightLabel, moreGroups, directions } from '@/studio/flight-toolbox';
 import { printStep } from '@/studio/program';
 import type { Template } from './cpp-blocks';
 
@@ -7,6 +8,28 @@ const values = (...codes: string[]): Template[] => codes.map((code) => ({ code, 
 
 export function categories(en: boolean) {
   return [
+    {
+      name: flightLabel(en),
+      colour: '210',
+      items: statements(
+        ...flightBasics.map((c) => {
+          const code = printStep({
+            name: c.name,
+            args: c.args.map((arg) => arg.value),
+          });
+          const wait = flightWaits.get(c.name);
+          return wait ? code + '\ndrone.wait(' + wait + ');' : code;
+        }),
+        'delay(1000);',
+      ),
+    },
+    {
+      name: en ? 'Fly by time' : 'บินตามเวลา',
+      colour: '215',
+      items: statements(
+        ...directions.map((_, i) => `drone.direction(${i + 1}, 2);\ndrone.wait(1000);\ndrone.posHold(2);`),
+      ),
+    },
     {
       name: en ? 'Program' : 'โปรแกรม',
       colour: '195',
@@ -119,13 +142,11 @@ export function categories(en: boolean) {
         ),
       ],
     },
-    ...commandGroups.map((group) => ({
+    ...moreGroups.map((group) => ({
       name: en ? (commandGroupEnglish[group.label] ?? group.label) : group.label,
       colour: '210',
       items: statements(
-        ...group.commands
-          .filter((c) => !retiredCommands[c.name])
-          .map((c) => printStep({ name: c.name, args: c.args.map((arg) => arg.value) })),
+        ...group.commands.map((c) => printStep({ name: c.name, args: c.args.map((arg) => arg.value) })),
       ),
     })),
   ];

@@ -38,7 +38,16 @@ const commandForSimulator = (step: Step): string | null => {
 function previewSteps(steps: Step[], takeoffHeight: number, startingHeight = 0, functions: UserFunction[] = []): { lines: string[]; unsupported: string[]; height: number } {
   const lines: string[] = [], unsupported: string[] = [];
   let height = startingHeight;
-  for (const step of steps) {
+  for (let index=0;index<steps.length;index++) {
+    const step=steps[index];
+    const duration=steps[index+1], stop=steps[index+2];
+    if ('args' in step && step.name==='direction' && step.args[0]>=1 && step.args[0]<=4 &&
+        duration && 'args' in duration && duration.name==='wait' && stop && 'args' in stop && stop.name==='posHold') {
+      const dir=['forward','backward','left','right'][step.args[0]-1];
+      lines.push(`drone.move_${dir}_time(${duration.args[0]}, ${step.args[1]});`, 'drone.poshold();');
+      index+=2;
+      continue;
+    }
     if (isIfStep(step)) {
       const passed = step.operator === '>' ? height > step.value : step.operator === '>=' ? height >= step.value
         : step.operator === '<' ? height < step.value : step.operator === '<=' ? height <= step.value

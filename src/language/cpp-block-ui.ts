@@ -1,12 +1,31 @@
+import { commandGroups } from '@/studio/catalog';
+import { commandAliases } from '@/studio/program';
 import type * as B from 'blockly';
 import { operators, type Shape, type Part } from './cpp-blocks';
 
 export type Api = typeof B;
 export type VisualBlock = B.Block & { shape?: Shape };
+
+const commands = new Map(commandGroups.flatMap((group) => group.commands).map((c) => [c.name, c]));
+const builtins = new Set(['delay', 'millis', 'micros', 'studioSetServoTune', 'delayMicroseconds']);
 type Field = Extract<Part, { kind: 'field' }>;
 
-function fieldFor(api: Api, part: Field) {
+function fieldFor(api: Api, part: Field, en: boolean) {
   const { initial, role } = part;
+  if (
+    role === 'method' ||
+    (role === 'callee' &&
+      (builtins.has(initial) || commands.has(initial) || Object.hasOwn(commandAliases, initial))) ||
+    (role === 'function' && ['setup', 'loop'].includes(initial))
+  ) {
+    return new api.FieldLabelSerializable(initial);
+  }
+  if (role === 'flightDirection') {
+    const choices = en
+      ? ['Forward', 'Backward', 'Left', 'Right', 'Up', 'Down', 'Hold']
+      : ['เดินหน้า', 'ถอยหลัง', 'ซ้าย', 'ขวา', 'ขึ้น', 'ลง', 'หยุดนิ่ง'];
+    return new api.FieldDropdown(choices.map((label, i) => [label, String(i + 1)] as [string, string]));
+  }
   const options = operators[role];
   if (options?.includes(initial)) {
     return new api.FieldDropdown(options.map((value) => [value, value] as [string, string]));
@@ -135,17 +154,49 @@ export function registerBlocks(api: Api) {
         const attach = (input: B.Input) => {
           for (const label of labels) {
             if (typeof label === 'string') input.appendField(label);
-            else input.appendField(fieldFor(api, label), label.name);
+            else input.appendField(fieldFor(api, label, en), label.name);
           }
           labels.length = 0;
         };
+        const call = shape.parts.find((p) => p.kind === 'field' && ['method', 'callee'].includes(p.role));
+        const name = call?.kind === 'field' ? call.initial : '';
+        const cmd = commands.get(name) ?? commands.get(commandAliases[name]);
+        const known = !!cmd || builtins.has(name) || (call?.kind === 'field' && call.role === 'method');
+        let argIndex = 0;
+        if (cmd) this.setTooltip(en ? name : cmd.description);
         for (const part of shape.parts) {
           if (part.kind === 'token') {
             const label = tokenLabel(shape.kind, part.text, en);
-            if (label) labels.push(label);
+            if (label && !(known && /^[(),;]+$/.test(label))) labels.push(label);
           } else if (part.kind === 'field') labels.push(part);
-          else if (part.kind === 'value') attach(this.appendValueInput(part.name));
-          else {
+          else if (part.kind === 'value') {
+            const arg = cmd?.args[argIndex];
+            if (name === 'delay') labels.push(en ? 'time (ms)' : 'เวลา (ms)');
+            else if (arg) {
+              const english = arg.label.includes('ซม.')
+                ? arg.label.includes('สูง')
+                  ? 'height (cm)'
+                  : 'distance (cm)'
+                : arg.label.includes('ความเร็ว')
+                  ? 'speed (1–3)'
+                  : arg.label.includes('เวลา')
+                    ? 'time (ms)'
+                    : arg.label.includes('มุม')
+                      ? 'angle (°)'
+                      : name === 'setYaw'
+                        ? '1 right / 2 left'
+                        : '';
+              const label =
+                name === 'direction' && argIndex === 0
+                  ? ''
+                  : en
+                    ? english
+                    : arg.label.replace('ระดับความเร็ว', 'สปีด (1–3)');
+              if (label) labels.push(label);
+            }
+            argIndex++;
+            attach(this.appendValueInput(part.name));
+          } else {
             if (labels.length) attach(this.appendDummyInput());
             this.appendStatementInput(part.name);
           }

@@ -133,6 +133,11 @@ export function blockState(root: Node, source: string, prefix = 'file'): State {
       token(child.startIndex);
       const name = 'V' + parts.length;
       const block = make(child, 'value');
+      if (child.type==='number_literal' && /^[1-7]$/.test(child.text) &&
+          child.parent?.type==='argument_list' && child.parent.firstNamedChild?.id===child.id &&
+          child.parent.parent?.childForFieldName('function')?.text==='drone.direction') {
+        block.extraState.parts[0].role='flightDirection';
+      }
       parts.push({ kind: 'value', name, original: block.extraState.origin });
       state.inputs![name] = { block };
       pos = child.endIndex;

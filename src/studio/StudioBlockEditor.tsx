@@ -4,7 +4,8 @@ import { BlockChoiceMenu } from '@/language/BlockChoiceMenu';
 import { blockGestures } from '@/language/block-theme';
 import { useEffect, useRef, useState } from 'react';
 import type * as BlocklyTypes from 'blockly';
-import { commandEnglish, commandGroupEnglish, commandGroups, retiredCommands, commandImplementation, type StudioConfig } from './catalog';
+import { flightBasics, flightWaits, flightLabel, moreGroups, directions } from './flight-toolbox';
+import { commandEnglish, commandGroupEnglish, commandGroups, commandImplementation, type StudioConfig } from './catalog';
 import { addRuleBlocks, defineRuleBlocks, ruleEvent, syncRuleBlocks, type RuleKey } from './rule-blocks';
 import { isCallStep, isIfStep, isRepeatStep, type Mission, type Step, type UserFunction } from './program';
 import { isServoPortArg, servoPorts } from './servo-ports';
@@ -23,7 +24,9 @@ const hexToRgb = (hex: string) => {
 const keyList = Array.from({ length: 12 }, (_, index) => index + 1);
 const compactArgumentLabel = (label: string, language: StudioLanguage) => {
   const thai = label.replace(/\s*\([^)]*\)/g, '').trim();
-  if (language === 'th') return thai;
+  if (label === 'ระดับความเร็ว') return language === 'th' ? 'สปีด (1–3)' : 'Speed (1–3)';
+  if (label === 'ด้าน (1 ขวา / 2 ซ้าย)') return language === 'th' ? '1 ขวา / 2 ซ้าย' : '1 right / 2 left';
+  if (language === 'th') return /\((ซม\.|ms|°)\)/.test(label) ? label : thai;
   if (label.includes('พอร์ต')) return 'Port';
   if (label.includes('ความสว่าง')) return 'Brightness';
   if (label.includes('index')) return 'Index';
@@ -31,9 +34,9 @@ const compactArgumentLabel = (label: string, language: StudioLanguage) => {
   if (label.includes('ระดับกำลัง')) return 'Power';
   if (label.includes('ระดับความเร็ว')) return 'Speed';
   if (label.includes('ทิศทาง')) return 'Direction';
-  if (label.includes('ระยะ')) return 'Distance';
-  if (label.includes('ความสูง')) return 'Height';
-  if (label.includes('เวลา')) return 'Time';
+  if (label.includes('ระยะ')) return 'Distance (cm)';
+  if (label.includes('ความสูง')) return 'Height (cm)';
+  if (label.includes('เวลา')) return 'Time (ms)';
   if (label.includes('พัลส์')) return label.includes('180') ? 'Pulse at 180°' : label.includes('0°') ? 'Pulse at 0°' : 'Pulse';
   if (label.includes('มุม')) return 'Angle';
   return thai;
@@ -232,11 +235,12 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
         : command.args.map((arg, index) => {
           const ledPort = command.name.startsWith('led') && index === 0;
           const servoPort = isServoPortArg(command.name, index) || ledPort;
+          if(command.name==='direction' && index===0) return {type:'field_dropdown',name:'ARG0',options:(language==='th'?['เดินหน้า','ถอยหลัง','ซ้าย','ขวา','ขึ้น','ลง','หยุดนิ่ง']:['Forward','Backward','Left','Right','Up','Down','Hold']).map((label,i)=>[label,String(i+1)])};
           return servoPort
             ? { type: 'field_dropdown', name: `ARG${index}`, options: (ledPort ? ledPortOptions : servoPorts).map(port => [port.name, String(port.number)]) }
             : { type: 'field_number', name: `ARG${index}`, value: arg.value, min: arg.min, max: arg.max, precision: arg.decimal ? 0.01 : 1 };
         });
-    const commandLabel = language === 'th' ? command.label : commandEnglish(command.name);
+    const commandLabel = command.name === 'wait' ? (language === 'th' ? 'รอ (delay)' : 'Wait (delay)') : language === 'th' ? command.label : commandEnglish(command.name);
     // Three or more values in a row make a block wider than the workspace: give each its own line.
     const stacked = args0.length >= 3;
     const message0 = stacked
@@ -275,8 +279,14 @@ function defineBlocks(Blockly: BlocklyApi, language: StudioLanguage) {
 
 function toolboxXml(language: StudioLanguage) {
   const escapeXml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  const categories = commandGroups.map(group => `<category name="${escapeXml(language === 'th' ? (group.label === 'ไฟ LED · NeoPixel' ? 'ไฟ LED' : group.label) : commandGroupEnglish[group.label] ?? group.label)}" colour="#2878D0">${group.commands
-    .filter(command => !retiredCommands[command.name]).map(command => `<block type="studio_${command.name}"/>`).join('')}</category>`).join('');
+  const basic = flightBasics.map(({name}) => {
+    const ms = flightWaits.get(name);
+    const next = ms ? `<next><block type="studio_wait"><field name="ARG0">${ms}</field></block></next>` : '';
+    return `<block type="studio_${name}">${next}</block>`;
+  }).join('');
+  const timed = directions.map((_,i)=>`<block type="studio_direction"><field name="ARG0">${i+1}</field><next><block type="studio_wait"><next><block type="studio_posHold"/></next></block></next></block>`).join('');
+  const categories = `<category name="${flightLabel(language==='en')}" colour="#2878D0">${basic}</category><category name="${language==='en'?'Fly by time':'บินตามเวลา'}" colour="#2878D0">${timed}</category>` + moreGroups.map(group => `<category name="${escapeXml(language === 'th' ? (group.label === 'ไฟ LED · NeoPixel' ? 'ไฟ LED' : group.label) : commandGroupEnglish[group.label] ?? group.label)}" colour="#2878D0">${group.commands
+    .map(command => `<block type="studio_${command.name}"/>`).join('')}</category>`).join('');
   const basics = language === 'th'
     ? ['ปุ่มรีโมต', 'ฟังก์ชัน', 'เงื่อนไข', 'วนซ้ำ']
     : ['Keys', 'Functions', 'Logic', 'Loops'];

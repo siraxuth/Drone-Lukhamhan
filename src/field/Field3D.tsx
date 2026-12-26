@@ -1294,3 +1294,16 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
     </Canvas>
   );
 }
+
+export function EquipmentView({ payload }: { payload: Payload }) {
+  return (
+    <Canvas frameloop="demand" dpr={[1, 1.75]} camera={{ position: [0.39, 0.32, 0.35], fov: 34, near: 0.01, far: 5 }}>
+      <hemisphereLight intensity={2} />
+      <directionalLight position={[1, 2, 3]} intensity={2.3} />
+      <directionalLight position={[-2, 1, -1]} intensity={1.4} />
+      <DroneModel low={false} />
+      <PracticeRig payload={payload} gates={{}} />
+      <OrbitControls enablePan={false} enableZoom={false} />
+    </Canvas>
+  );
+}

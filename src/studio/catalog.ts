@@ -17,7 +17,7 @@ const command = (name: string, label: string, description: string, args: Argumen
   ({ name, label, description, args, preview });
 
 export const commandGroupEnglish: Record<string, string> = {
-  'ขึ้นบินและลงจอด': 'Takeoff / Land', 'การเคลื่อนที่': 'Move',
+  'ปรับเทียบและหยุด': 'Calibrate / Stop', 'ขึ้นบินและลงจอด': 'Takeoff / Land', 'การเคลื่อนที่': 'Move',
   'ความสูงและเซนเซอร์': 'Height / Sensors', 'โหมดบินและกล้อง': 'Flight / Camera',
   'เซอร์โวและกลไก': 'Servo / Mechanism', 'ไฟ LED · NeoPixel': 'LED / NeoPixel',
 };

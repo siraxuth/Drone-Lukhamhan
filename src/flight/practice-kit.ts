@@ -3,12 +3,12 @@ import { payloadWithCounts, type Payload, type ChannelCounts } from './payload';
 
 // Names only. These are the eight R7 mating cases, not fabrication geometry.
 export const mounts = {
-  none: 'ไม่ติดตั้ง',
-  A: 'A-1 + A-2',
-  B: 'B-12 + B-34',
-  C: 'C-Upper + C-Middle + C-Lower',
-  D: 'D + A (บน) · D + D (ล่าง)',
-  E: 'E-A + E-B',
+  none: 'โดรนเปล่า',
+  A: 'ชั้นเดียว · กะทัดรัด',
+  B: 'ชั้นเดียว · กว้าง',
+  C: 'สองชั้น · กะทัดรัด',
+  D: 'สองชั้น · กว้าง',
+  E: 'สองชั้น · กว้างพิเศษ',
 } as const;
 const balls = z.number().int().min(0).max(20);
 export const kitSchema = z
