@@ -27,6 +27,41 @@ export function sourceTree(
   source: string,
   revision: number,
 ): SourceTree {
+  if (root.hasError) {
+    let issue = root;
+    while (!issue.isError && !issue.isMissing) {
+      const child = issue.children.find((node) => node.hasError || node.isMissing || node.isError);
+      if (!child) break;
+      issue = child;
+    }
+    // A lone call without a semicolon can be parsed as a braced initializer
+    // with a missing ";" after the function's closing brace.
+    const before = source.slice(0, issue.startIndex);
+    const misplaced = issue.isMissing && issue.type === ';' && issue.parent?.type === 'declaration'
+      && /\bvoid\s+\w+\s*\([^)]*\)\s*\{[^{}]*\)\s*\}$/.test(issue.parent.text);
+    const location = misplaced ? before.slice(0, -1).trimEnd() : before;
+    const row = location.split('\n').length - 1;
+    const column = location.length - location.lastIndexOf('\n') - 1;
+    const detail = issue.isMissing ? `ขาด ${issue.type}` : `ตรวจโค้ดใกล้ “${issue.text.slice(0, 38).trim()}”`;
+    return { revision, blocks: [], tail: source, error: `บรรทัด ${row + 1} คอลัมน์ ${column + 1} · ${detail} แล้วลองอีกครั้ง` };
+  }
+  // The grammar also accepts statements outside a function and repeated definitions.
+  const routines = new Set<string>();
+  for (const node of root.namedChildren) {
+    const line = node.startPosition.row + 1;
+    if (['if_statement', 'while_statement', 'for_statement', 'return_statement'].includes(node.type)
+        || (node.type === 'expression_statement' && /^(drone\s*\.|pArduino\s*->)/.test(node.text))) {
+      return { revision, blocks: [], tail: source, error: `บรรทัด ${line} · ย้ายคำสั่งนี้เข้าไปในฟังก์ชันก่อน` };
+    }
+    if (node.type !== 'function_definition') continue;
+    const declarator = node.childForFieldName('declarator')?.text;
+    const name = declarator?.match(/^([a-zA-Z_]\w*)\s*\(\s*(?:void\s*)?\)$/)?.[1];
+    if (!name) continue;
+    if (routines.has(name)) {
+      return { revision, blocks: [], tail: source, error: `บรรทัด ${line} · มีฟังก์ชัน ${name}() อยู่แล้ว ลองเปลี่ยนชื่อหรือรวมคำสั่งไว้ด้วยกัน` };
+    }
+    routines.add(name);
+  }
   const occurrence = new Map<string, number>();
   const convert = (node: Node, start: number): SourceBlock => {
     const bodies: Node[] = [];
@@ -71,17 +106,9 @@ export function sourceTree(
         cursor = child.endIndex;
         return result;
       });
-      // Keep trailing comments/whitespace with a raw leaf so moving other blocks cannot erase it.
-      if (cursor < body.endIndex - 1)
-        children.push(
-          raw(
-            source.slice(cursor, body.endIndex - 1),
-            cursor,
-            body.endIndex - 1,
-          ),
-        );
+      // Keep the whitespace before the closing brace in the next fixed piece.
       slots.push(children);
-      from = body.endIndex - 1;
+      from = cursor;
     }
     pieces.push(source.slice(from, node.endIndex));
     const label =
@@ -105,17 +132,6 @@ export function sourceTree(
       text: source.slice(start, node.endIndex),
     };
   };
-  const raw = (text: string, start: number, end: number): SourceBlock => ({
-    id: `trivia-${start}`,
-    kind: 'trivia',
-    label: text.trim() || '↵',
-    start,
-    codeStart: start,
-    end,
-    pieces: [text],
-    slots: [],
-    text,
-  });
   let from = 0;
   const blocks = root.namedChildren.map((node) => {
     const block = convert(node, from);
@@ -126,9 +142,6 @@ export function sourceTree(
     revision,
     blocks,
     tail: source.slice(from),
-    ...(root.hasError
-      ? { error: 'โค้ดยังไม่สมบูรณ์ · คงบล็อกรุ่นก่อนหน้าไว้จนกว่าจะแปลงได้' }
-      : {}),
   };
 }
 export function flattenBlocks(blocks: SourceBlock[]): SourceBlock[] {

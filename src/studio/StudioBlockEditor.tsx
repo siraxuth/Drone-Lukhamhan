@@ -446,7 +446,8 @@ function loadWorkspace(Blockly: BlocklyApi, workspace: BlocklyTypes.WorkspaceSvg
   } finally { Blockly.Events.enable(); }
 }
 
-export function StudioBlockEditor({ missions, onChange, config, onConfigChange, language, onLanguageChange }: {
+export function StudioBlockEditor({ onOpenCpp, missions, onChange, config, onConfigChange, language, onLanguageChange }: {
+  onOpenCpp: () => void;
   config: StudioConfig;
   onConfigChange: (name: RuleKey, value: number) => void;
   missions: Mission[];
@@ -562,6 +563,7 @@ export function StudioBlockEditor({ missions, onChange, config, onConfigChange, 
     <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-end gap-1 border-b border-line bg-surface px-2 py-1">
       <button type="button" onClick={() => { const rule = workspaceRef.current?.getBlocksByType('studio_rule_height', false)[0]; if (rule) workspaceRef.current?.centerOnBlock(rule.id); }} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ไปที่กฎของบอร์ด' : 'Board rules'}</button>
       <button type="button" onClick={() => { const program = workspaceRef.current?.getBlocksByType(keyType, false)[0]; if (program) workspaceRef.current?.centerOnBlock(program.id); }} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ไปที่โปรแกรม' : 'Program'}</button>
+      <button type="button" onClick={onOpenCpp} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'บล็อก C++' : 'C++ blocks'}</button>
       <button type="button" onClick={() => workspaceRef.current?.zoomToFit()} className="min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{language === 'th' ? 'ดูทั้งหมด' : 'Fit all'}</button>
       <button type="button" aria-pressed={full} onClick={() => setFull(value => !value)} className="mr-auto min-h-7 squircle-lg border border-line px-2.5 text-xs font-semibold hover:bg-surface-2">{full ? (language === 'th' ? 'ออกจากเต็มจอ' : 'Exit full screen') : (language === 'th' ? 'เต็มจอ' : 'Full screen')}</button>
       <span className="mr-1 text-xs text-muted-foreground">{language === 'th' ? 'ภาษา' : 'Language'}</span>
