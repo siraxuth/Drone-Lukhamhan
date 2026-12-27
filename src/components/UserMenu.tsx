@@ -1,19 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { CodeXml, GraduationCap, LayoutDashboard, LogIn, LogOut } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { authClient } from '@/lib/auth-client';
-import { clearStudioOffline } from '@/studio/offline';
+import { signOutHere } from '@/lib/sign-out';
 
 const ROLE: Record<string, string> = { ADMIN: 'แอดมิน', TEACHER: 'ครู', MEMBER: 'สมาชิก' };
 const btn = 'grid size-10 shrink-0 place-items-center squircle-xl border border-line bg-surface-2 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue';
 
 /** ยังไม่ล็อกอิน = ปุ่มไอคอนไปหน้า login · ล็อกอินแล้ว = อวาตาร์ เปิดเมนูผู้ใช้ */
 export function UserMenu() {
-  const router = useRouter();
   const { data, isPending } = authClient.useSession();
 
   if (isPending) return <span aria-hidden className={`${btn} animate-pulse`} />;
@@ -60,7 +58,7 @@ export function UserMenu() {
         )}
         <DropdownMenuItem
           className="min-h-11 squircle-xl px-3 text-base text-brand-red"
-          onClick={async () => { await authClient.signOut(); await clearStudioOffline().catch(() => {}); router.refresh(); }}
+          onClick={() => void signOutHere()}
         >
           <LogOut className="size-5" aria-hidden /> ออกจากระบบ
         </DropdownMenuItem>
@@ -71,7 +69,6 @@ export function UserMenu() {
 
 /** บัญชีผู้ใช้ในลิ้นชักเมนูมือถือ: ยังไม่ล็อกอิน = ปุ่มเข้าสู่ระบบ · ล็อกอินแล้ว = ชื่อ อีเมล บทบาท + ทางเข้าหลังบ้านกับปุ่มออกจากระบบ */
 export function UserMenuMobile({ onNavigate }: { onNavigate?: () => void }) {
-  const router = useRouter();
   const { data, isPending } = authClient.useSession();
   const row = 'flex min-h-12 w-full items-center gap-3 squircle-xl px-4 text-base font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-blue';
 
@@ -114,7 +111,7 @@ export function UserMenuMobile({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
       )}
       <button type="button" className={`${row} bg-surface text-brand-red hover:bg-muted`}
-        onClick={async () => { await authClient.signOut(); await clearStudioOffline().catch(() => {}); onNavigate?.(); router.refresh(); }}>
+        onClick={() => void signOutHere()}>
         <LogOut className="size-5" aria-hidden /> ออกจากระบบ
       </button>
     </div>

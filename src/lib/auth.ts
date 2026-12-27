@@ -7,7 +7,10 @@ import { getSession } from './session';
 export { getSession } from './session';
 import { ALLOWED_DOMAIN, devPasswordLogin, googleConfigured, isAdminEmail, isAllowedEmail } from './school';
 
+import { publicAuthOrigin } from './auth-origin';
+
 export const auth = betterAuth({
+  baseURL: publicAuthOrigin,
   database: prismaAdapter(db, { provider: 'postgresql' }),
   // เข้าสู่ระบบด้วย Google ของโรงเรียนเท่านั้น (รหัสผ่านใช้ได้เฉพาะตอนพัฒนาในเครื่องที่ยังไม่ตั้ง Google)
   emailAndPassword: { enabled: devPasswordLogin() },
@@ -34,7 +37,7 @@ export const auth = betterAuth({
   // dev: พอร์ตอาจเปลี่ยนเมื่อ 3000 ถูกใช้อยู่
   // production: โดเมนจริง + ลิงก์ preview ของ Vercel (VERCEL_URL, VERCEL_BRANCH_URL) · dev: localhost
   trustedOrigins: [
-    process.env.BETTER_AUTH_URL,
+    publicAuthOrigin,
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
     process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,

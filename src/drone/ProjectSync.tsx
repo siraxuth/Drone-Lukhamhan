@@ -25,6 +25,7 @@ type Saved = {
   updatedAt: string;
 };
 export function ProjectSync({
+  localUser,
   blueprint,
   onLoad,
   studio,
@@ -33,6 +34,7 @@ export function ProjectSync({
   autoSyncByDefault = false,
   autoSyncStorageKey = 'drone-studio:auto-cloud',
 }: {
+  localUser?: string;
   blueprint: DroneBlueprint;
   onLoad: (value: DroneBlueprint) => void;
   studio?: StudioProject;
@@ -104,7 +106,7 @@ export function ProjectSync({
         form.set('type', asset.type);
         form.set('name', asset.name);
         form.set('file', new Blob([asset.bytes.slice().buffer]));
-        const response = await cloudFetch('/api/studio/assets', {
+        const response = await cloudFetch(localUser, '/api/studio/assets', {
           method: 'POST',
           body: form,
         });
@@ -113,7 +115,7 @@ export function ProjectSync({
             (await response.json()).error || 'อัปโหลดโมเดลไม่สำเร็จ',
           );
       }
-      const response = await cloudFetch('/api/studio/projects', {
+      const response = await cloudFetch(localUser, '/api/studio/projects', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -151,7 +153,7 @@ export function ProjectSync({
       busyRef.current = false;
       setBusy(false);
     }
-  }, [local, refresh]);
+  }, [local, refresh, localUser]);
   useEffect(() => {
     const timer = setTimeout(() => {
       void local().catch((error) => setStatus(String(error)));
@@ -173,7 +175,7 @@ export function ProjectSync({
   const pull = async () => {
     setBusy(true);
     try {
-      const response = await cloudFetch('/api/studio/projects');
+      const response = await cloudFetch(localUser, '/api/studio/projects');
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       const localProjects = await getLocalProjects<Saved>();
@@ -194,7 +196,7 @@ export function ProjectSync({
           drone.modules.flatMap((m) => (m.asset ? [m.asset] : [])),
         )) {
           if (await getAsset(hash)) continue;
-          const r = await cloudFetch(`/api/studio/assets/${hash}`);
+          const r = await cloudFetch(localUser, `/api/studio/assets/${hash}`);
           if (!r.ok) throw new Error(t("ดาวน์โหลดโมเดลไม่สำเร็จ", "Could not download model"));
           const info = data.assets?.find(
             (a: { hash: string }) => a.hash === hash,
@@ -224,7 +226,7 @@ export function ProjectSync({
   };
   const loadHistory = async () => {
     try {
-      const response = await cloudFetch(
+      const response = await cloudFetch(localUser,
         `/api/studio/projects/history?project=${encodeURIComponent(id)}`,
       );
       if (!response.ok) throw new Error(t("ยังไม่มีประวัติในบัญชี", "No account history yet"));
@@ -236,7 +238,7 @@ export function ProjectSync({
   const restore = async (revision: number) => {
     try {
       await local();
-      const response = await cloudFetch(
+      const response = await cloudFetch(localUser,
         `/api/studio/projects/history?project=${encodeURIComponent(id)}&revision=${revision}`,
       );
       if (!response.ok) throw new Error(t("อ่านประวัติไม่สำเร็จ", "Could not read project history"));
@@ -298,17 +300,19 @@ export function ProjectSync({
             return;
           }
           abortLink.current?.abort();
-          abortLink.current = new AbortController();
+          const controller = new AbortController();
+          abortLink.current = controller;
           setStatus(t("กำลังเชื่อมบัญชี…", "Connecting account…"));
-          void connectCloud((code, url) => {
+          void connectCloud(localUser, (code, url) => {
             setAccountCode(code);
             setAccountUrl(url);
-          }, abortLink.current.signal)
+          }, controller.signal)
             .then(() => {
+              if (controller.signal.aborted) return;
               setStatus(t("เชื่อมบัญชีแล้ว · กดซิงก์ได้เลย", "Account connected. You can sync now."));
               setAccountCode('');
             })
-            .catch((error) => setStatus(String(error)));
+            .catch((error) => { if (!controller.signal.aborted) setStatus(String(error)); });
         }}
       >{t("เชื่อมบัญชีโรงเรียน", "Connect school account")}</Button>
       {accountCode && (

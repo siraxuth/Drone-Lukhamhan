@@ -1,5 +1,6 @@
 'use client';
 
+import { signOutHere } from '@/lib/sign-out';
 import {effectiveRules} from './flight-rules';
 import {RuleSettings} from './RuleSettings';
 import {MissionBuilder} from './MissionBuilder';
@@ -10,7 +11,7 @@ import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { Archive, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
+import { Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
@@ -1249,6 +1250,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuItem title={desktopSettings.shortcuts.save} onClick={() => void saveProjectFile()}><Save aria-hidden /> {t('บันทึกโปรเจกต์', 'Save project')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void saveProjectFile(true)}><FilePlus2 aria-hidden /> {t('บันทึกเป็น…', 'Save as…')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSyncOpen(true)}><Cloud aria-hidden /> {t('ซิงก์และประวัติโปรเจกต์…', 'Sync and project history…')}</DropdownMenuItem>
+              <DropdownMenuItem disabled={!!busy || !!liveServoSession} onClick={() => void signOutHere(desktopMode ? user : undefined)}><LogOut aria-hidden /> {t('ออกจากระบบในเครื่องนี้', 'Sign out on this device')}</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t('ส่งออกโปรเจกต์', 'Export project')}</DropdownMenuLabel>
@@ -1563,6 +1565,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <p className="text-sm text-muted-foreground">{t("บันทึกในเครื่องได้แม้ออฟไลน์ และซิงก์ขึ้นบัญชีเมื่อออนไลน์", "Save locally and sync to your account when connected.")}</p>
           </header>
           {ready && <ProjectSync
+            localUser={desktopMode ? user : undefined}
             blueprint={blueprint}
             onLoad={updateBlueprint}
             studio={syncProject}

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Plane, ShieldAlert } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
@@ -28,14 +27,18 @@ function explain(code: string | undefined, domain: string) {
 }
 
 export function LoginForm({ next, error, domain, googleReady, devPassword, localDesktop = false }: { next: string; error?: string; domain: string; googleReady: boolean; devPassword: boolean; localDesktop?: boolean }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(explain(error, domain) ?? '');
 
   async function google() {
     setBusy(true); setMsg('');
-    const res = await authClient.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: `/login?next=${encodeURIComponent(next)}` });
-    if (res?.error) { setBusy(false); setMsg(res.error.message ?? 'เริ่มเข้าสู่ระบบไม่ได้'); }
+    try {
+      const res = await authClient.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: `/login?next=${encodeURIComponent(next)}` });
+      if (res?.error) { setBusy(false); setMsg(res.error.message ?? 'เริ่มเข้าสู่ระบบไม่ได้'); }
+    } catch {
+      setBusy(false);
+      setMsg('ติดต่อ Google ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง');
+    }
   }
 
   // เฉพาะตอนพัฒนาในเครื่องที่ยังไม่ตั้ง Google
@@ -45,7 +48,7 @@ export function LoginForm({ next, error, domain, googleReady, devPassword, local
     const res = await authClient.signIn.email({ email: String(f.get('email')), password: String(f.get('password')) });
     setBusy(false);
     if (res.error) return setMsg(res.error.message ?? 'เกิดข้อผิดพลาด');
-    router.push(next); router.refresh();
+    window.location.replace(next);
   }
 
   async function localSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -58,7 +61,7 @@ export function LoginForm({ next, error, domain, googleReady, devPassword, local
       });
       const result = await response.json();
       if (!response.ok) { setMsg(result.error ?? 'เข้าสู่ระบบในเครื่องไม่สำเร็จ'); return; }
-      router.push(next); router.refresh();
+      window.location.replace(next);
     } catch { setMsg('เปิดเซิร์ฟเวอร์ในเครื่องไม่สำเร็จ ลองเปิดแอปอีกครั้ง'); }
     finally { setBusy(false); }
   }

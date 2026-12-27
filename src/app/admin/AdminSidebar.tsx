@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { BookOpen, CalendarCheck, Flag, GraduationCap, FolderKanban, Gauge, Images, LayoutList, LogOut, Puzzle, Users } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar } from '@/components/ui/sidebar';
-import { authClient } from '@/lib/auth-client';
+import { signOutHere } from '@/lib/sign-out';
 
 const groups = [
   { label: 'ภาพรวม', items: [{ href: '/admin', label: 'แดชบอร์ด', icon: Gauge }] },
@@ -28,7 +28,6 @@ const roleTh = { ADMIN: 'แอดมิน', TEACHER: 'ครู', MEMBER: 'ส
 
 export function AdminSidebar({ user, role }: { user: { name: string; email: string }; role: keyof typeof roleTh }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { setOpenMobile } = useSidebar();
   const active = (href: string) => (href === '/admin' ? pathname === '/admin' : pathname.startsWith(href));
 
@@ -74,7 +73,7 @@ export function AdminSidebar({ user, role }: { user: { name: string; email: stri
         </div>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" tooltip="ออกจากระบบ" className="text-base group-data-[collapsible=icon]:justify-center" onClick={async () => { await authClient.signOut(); router.push('/login'); router.refresh(); }}>
+            <SidebarMenuButton size="lg" tooltip="ออกจากระบบ" className="text-base group-data-[collapsible=icon]:justify-center" onClick={() => void signOutHere()}>
               <LogOut className="size-5 shrink-0" aria-hidden /> <span className="group-data-[collapsible=icon]:hidden">ออกจากระบบ</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
