@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
-import { authOrigin } from '../src/lib/auth-origin';
+import { authOrigin, trustedWebOrigins } from '../src/lib/auth-origin';
 
 test('production OAuth returns to the current school site even with stale deployment settings', () => {
   const old = 'https://drone.sirayuth.com';
@@ -50,4 +50,32 @@ test('Google authorization URL points back to the same host as the login cookie'
   });
   assert.ok(result.url);
   assert.equal(new URL(result.url).searchParams.get('redirect_uri'), 'https://drone.dekgp.com/api/auth/callback/google');
+});
+
+test('production sign-out accepts the school origin behind a proxy and rejects unrelated origins', async () => {
+  const school = 'https://drone.dekgp.com';
+  assert.equal(authOrigin('https://build.example', school, true), school);
+  const baseURL = 'https://build.example';
+  assert.deepEqual(trustedWebOrigins(baseURL, false), [baseURL]);
+  const auth = betterAuth({
+    baseURL,
+    trustedOrigins: trustedWebOrigins(baseURL, true),
+    secret: crypto.randomUUID() + crypto.randomUUID(),
+    database: memoryAdapter({ user: [], account: [], session: [], verification: [] }),
+    logger: { disabled: true },
+    advanced: { disableCSRFCheck: false, disableOriginCheck: false },
+  });
+  const post = (origin: string) => auth.handler(new Request('http://web:3000/api/auth/sign-out', {
+    method: 'POST',
+    headers: { origin, cookie: 'origin_check=1', 'content-type': 'application/json' },
+    body: '{}',
+  }));
+  const ok = await post(school);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { success: true });
+  for (const origin of ['https://drone.dekgp.com.example', 'https://drone.sirayuth.com', 'http://drone.dekgp.com']) {
+    const denied = await post(origin);
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).code, 'INVALID_ORIGIN');
+  }
 });

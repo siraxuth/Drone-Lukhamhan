@@ -7,7 +7,7 @@ import { getSession } from './session';
 export { getSession } from './session';
 import { ALLOWED_DOMAIN, devPasswordLogin, googleConfigured, isAdminEmail, isAllowedEmail } from './school';
 
-import { publicAuthOrigin } from './auth-origin';
+import { publicAuthOrigin, trustedWebOrigins } from './auth-origin';
 
 export const auth = betterAuth({
   baseURL: publicAuthOrigin,
@@ -37,8 +37,11 @@ export const auth = betterAuth({
   // dev: พอร์ตอาจเปลี่ยนเมื่อ 3000 ถูกใช้อยู่
   // production: โดเมนจริง + ลิงก์ preview ของ Vercel (VERCEL_URL, VERCEL_BRANCH_URL) · dev: localhost
   trustedOrigins: [
-    publicAuthOrigin,
-    process.env.NEXT_PUBLIC_SITE_URL,
+    ...trustedWebOrigins(
+      publicAuthOrigin,
+      process.env.NODE_ENV === 'production' && process.env.DRONE_STUDIO_LOCAL !== '1' && process.env.VERCEL_ENV !== 'preview',
+    ),
+    ...(process.env.NODE_ENV === 'production' ? [] : [process.env.NEXT_PUBLIC_SITE_URL]),
     process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
     process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,
     ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000', 'http://localhost:3001']),
