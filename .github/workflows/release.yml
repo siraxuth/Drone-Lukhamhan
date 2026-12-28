@@ -174,8 +174,33 @@ jobs:
           path: tauri-release-assets/*
           if-no-files-found: error
 
-  merge-tauri-updater:
+  windows-upgrade:
     needs: [release, tauri-packages]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-release-windows-x86_64
+          path: candidate
+      - name: Upgrade from the latest public Windows version with its Node runtime locked
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARDUINO_NETWORK_PROXY: http://127.0.0.1:9
+        run: |
+          $name = 'Lukhamhan-Drone-Studio-Windows-x64.exe'
+          gh release download --pattern $name --dir previous
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download previous Windows release' }
+          tools/desktop/test-windows-install.ps1 -PreviousInstaller "previous/$name" -Installer "candidate/$name" -ExpectedVersion "${{ needs.release.outputs.version }}"
+
+  merge-tauri-updater:
+    needs: [release, tauri-packages, windows-upgrade]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
