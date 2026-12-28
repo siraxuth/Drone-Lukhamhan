@@ -11,7 +11,7 @@ import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
+import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, Pencil, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
@@ -23,6 +23,8 @@ import { StudioLocaleContext, studioTranslations, type StudioTranslate } from '.
 import { useWorkspaceSettings } from './useWorkspaceSettings';
 import { insertCppStatement } from '@/language/cpp-mutation';
 import './tauri-bridge';
+import { CodeFileTabs, CodeFileIcon } from './CodeFileTabs';
+import { fileSuggestions, orderedFiles, renameCodeFile, resolveCodeName } from './code-files';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { Cmd } from '@/flight/commands';
@@ -54,7 +56,7 @@ import { previewProgram } from './preview-program';
 import { simulatorSource, simulatorUnsupportedSteps } from './simulator-adapter';
 import { checkFlightOrder } from './flight-check';
 import { compileStudioJob, StudioCompileError } from './compile';
-import { createStudioProject, downloadStudioProject, parseStudioProject, decodeStudioProject, encodeStudioProject, studioProjectExtension, studioProjectMime } from './project-file';
+import { createStudioProject, downloadStudioProject, parseStudioProject, decodeStudioProject, encodeStudioProject, studioProjectExtension, studioProjectExtensions, studioProjectMime } from './project-file';
 
 const input = 'min-h-12 min-w-0 squircle-xl border border-line bg-canvas px-3 text-base text-foreground';
 const panel = 'min-w-0 squircle-panel border border-line bg-surface';
@@ -97,7 +99,7 @@ const modelFields: Record<keyof ModelConfig, { label: string; help: string }> = 
 };
 type Artifact = { job: string; hex: string; logs?: string[] };
 type StudioEditorHandle = { value(): string; caret(): number; selection(): { start: number; end: number }; focus(): void; selectAll(): void; undo(): void; redo(): void };
-type StudioFileHandle = { getFile(): Promise<File>; createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }> };
+type StudioFileHandle = { readonly name: string; getFile(): Promise<File>; createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }> };
 const emptyMission = { key: 1, doubleTap: false, steps: [] };
 
 function matchesShortcut(event: KeyboardEvent, shortcut: string) {
@@ -299,6 +301,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [firmwareOriginal, setFirmwareOriginal] = useState<Record<string, string> | null>(null);
   const [studioCodeFile, setStudioCodeFile] = useState('Main.ino');
   const [deleteFile, setDeleteFile] = useState<string | null>(null);
+  const [fileOrder, setFileOrder] = useState<string[]>([]);
+  const [renameFrom, setRenameFrom] = useState<string | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [newFileName, setNewFileName] = useState('');
   const [newFileError, setNewFileError] = useState('');
@@ -379,8 +383,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const syncFiles = useDeferredValue(firmwareSource);
   const syncProject = useMemo(() => createStudioProject({
     name: projectName,
-    workspace: { source: syncSource, blockDraft, config, model, servoTune, mode, firmwareSource: syncFiles ?? {}, blueprint },
-  }), [projectName, syncSource, blockDraft, config, model, servoTune, mode, syncFiles, blueprint]);
+    workspace: { source: syncSource, blockDraft, config, model, servoTune, mode, firmwareSource: syncFiles ?? {}, fileOrder, blueprint },
+  }), [projectName, syncSource, blockDraft, config, model, servoTune, mode, syncFiles, fileOrder, blueprint]);
 
   const applyDesktopUpdateState = useEffectEvent((state: DesktopUpdateState) => {
     const dismissed = localStorage.getItem('drone-studio:update-dismissed') === state.version;
@@ -410,7 +414,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const updateRunning = useRef(false);
   const saveBeforeRestart = useRef(() => {});
   saveBeforeRestart.current = () => {
-    localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, cppBlocks, servoTune }));
+    localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, cppBlocks, servoTune, fileOrder }));
     localStorage.setItem(storage + ':blocks', JSON.stringify(blockDraft));
     if (firmwareSource) localStorage.setItem(storage + ':firmware-source', JSON.stringify(firmwareSource));
   };
@@ -451,6 +455,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           setSource(restoredSource);
           if (draft.mode === 'blocks') openBlocks(restoredSource, draft.cppBlocks === true);
         }
+        if (Array.isArray(draft.fileOrder)) setFileOrder(draft.fileOrder.filter((name: unknown) => typeof name === 'string'));
         if (typeof draft.projectName === 'string') setProjectName(draft.projectName);
         const savedBlocks = draft.blockDraft ?? JSON.parse(localStorage.getItem(`${storage}:blocks`) ?? 'null');
         if (Array.isArray(savedBlocks)) {
@@ -503,13 +508,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     if (!ready) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, cppBlocks, servoTune }));
+        localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, cppBlocks, servoTune, fileOrder }));
         localStorage.setItem(`${storage}:blocks`, JSON.stringify(blockDraft));
       }
       catch { /* The current tab still holds the draft. */ }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, storage, source, projectName, config, model, mode, cppBlocks, servoTune, blockDraft, firmwareSource]);
+  }, [ready, storage, source, projectName, config, model, mode, cppBlocks, servoTune, blockDraft, firmwareSource, fileOrder]);
 
   const parseSource = useDeferredValue(source);
   const parsed = useMemo(() => {
@@ -779,6 +784,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     setReveal(previous => ({ start, end, focus, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
   const closeSearch = () => { setSearch(null); setMarks([]); setReveal(null); requestAnimationFrame(focusEditor); };
+  const renameFromShortcut = useEffectEvent((target: EventTarget | null) => {
+    const name = target instanceof HTMLElement ? target.closest('[data-studio-file-tabs] [role=tab]')?.getAttribute('data-file') : null;
+    openRename(name ?? studioCodeFile);
+  });
   const saveFromShortcut = useEffectEvent(() => { void saveProjectFile(); });
   const compileFromShortcut = useEffectEvent(() => { void compileOnly(); });
   const uploadFromShortcut = useEffectEvent(() => { void upload(); });
@@ -795,6 +804,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         return;
       }
       if (dialogOpen) return;
+      if (event.key === 'F2' && mode === 'cpp' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        if (event.target instanceof HTMLElement && event.target.matches('input,textarea,[contenteditable=true]') && !event.target.closest('.monaco-editor')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) renameFromShortcut(event.target);
+        return;
+      }
       if (matchesShortcut(event, desktopSettings.shortcuts.save)) {
         event.preventDefault();
         event.stopPropagation();
@@ -1006,7 +1022,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const invalid = Boolean(blockIncomplete || configError || (sourceKind === 'blocks' && (parsed.error || orderError)));
   const programEmpty = sourceKind === 'cpp' ? !source.trim()
     : !parsed.missions.some(item => item.steps.length || item.setupSteps?.length);
-  const studioFiles = useMemo(() => ['Main.ino', ...Object.keys(firmwareSource ?? {}).filter(name => name !== 'Main.ino')], [firmwareSource]);
+  const studioFiles = useMemo(() => orderedFiles(firmwareSource ?? {}, fileOrder), [firmwareSource, fileOrder]);
+  const suggestedFiles = useMemo(() => newFileOpen ? fileSuggestions(newFileName, studioFiles, renameFrom ?? undefined) : [],
+    [newFileOpen, newFileName, studioFiles, renameFrom]);
   const visibleCode = studioCodeFile === 'Main.ino' ? source : firmwareSource?.[studioCodeFile] ?? '';
   const projectFiles = useMemo<Record<string, string>>(() => ({ ...firmwareSource, 'Main.ino': source }), [firmwareSource, source]);
   const searchFiles = useMemo(() => studioFiles.map(name => ({ name, text: projectFiles[name] ?? '' })), [studioFiles, projectFiles]);
@@ -1020,6 +1038,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     if (!firmwareSource || !canDeleteFile(name)) return;
     const updated = { ...firmwareSource };
     delete updated[name];
+    setFileOrder(studioFiles.filter(file => file !== name));
+    localStorage.removeItem(storage + ':hex');
     setFirmwareSource(updated);
     setStudioCodeFile('Main.ino');
     closeSearch();
@@ -1034,7 +1054,19 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     toast.add({ title: t('ลบไฟล์แล้ว', 'File deleted'), description: name, type: 'success' });
   }
 
+  function openRename(file: string) {
+    if (!canDeleteFile(file)) {
+      if (!busy) toast.add({ title: t('ไฟล์หลักของระบบต้องใช้ชื่อเดิม', 'Built-in files must keep their original names'), description: file });
+      return;
+    }
+    setRenameFrom(file);
+    setNewFileName(file);
+    setNewFileError('');
+    setNewFileOpen(true);
+  }
+
   function openNewFile() {
+    setRenameFrom(null);
     setNewFileName('');
     setNewFileError('');
     setNewFileOpen(true);
@@ -1042,15 +1074,27 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   function createCodeFile() {
     if (!firmwareSource) { setNewFileError('โหลดไฟล์ของโปรเจกต์ให้เสร็จก่อนเพิ่มไฟล์'); return; }
-    const requested = newFileName.trim();
-    const name = requested.includes('.') ? requested : requested + '.ino';
-    if (!requested || !/^[A-Za-z_][\w-]{0,55}\.(ino|cpp|hpp|h)$/.test(name) || !validProjectFilename(name) ||
-        /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name)) {
-      setNewFileError('ใช้ชื่อภาษาอังกฤษ ตัวเลข _ หรือ - และลงท้าย .ino, .cpp, .hpp หรือ .h');
+    const name = resolveCodeName(newFileName, studioFiles, renameFrom ?? undefined);
+    if (!name) {
+      setNewFileError(t('ใช้ชื่อที่ไม่ซ้ำ เริ่มด้วยตัวอักษรอังกฤษหรือ _ และลงท้าย .ino, .cpp, .hpp หรือ .h',
+        'Choose an unused name starting with a letter or _ and ending in .ino, .cpp, .hpp or .h.'));
       return;
     }
-    if ([...studioFiles, 'Studio.ino', 'StudioSketchDefaults.cpp', 'StudioAutoDeclarations.hpp'].some(file => file.toLowerCase() === name.toLowerCase())) {
-      setNewFileError('มีไฟล์ชื่อนี้ในโปรเจกต์แล้ว');
+    if (renameFrom) {
+      if (!canDeleteFile(renameFrom)) return;
+      if (name !== renameFrom) {
+        try {
+          const { 'Main.ino': main, ...board } = renameCodeFile(projectFiles, renameFrom, name);
+          if (main.length > maxSourceLength) throw Error(t('โค้ดหลักยาวเกินกำหนด', 'Sketch size limit exceeded'));
+          applyTuning(config, board);
+          if (main !== source) edit(main);
+          setFileOrder(studioFiles.map(file => file === renameFrom ? name : file));
+          setStudioCodeFile(name);
+          closeSearch();
+        } catch (error) { setNewFileError((error as Error).message); return; }
+      }
+      setNewFileOpen(false);
+      requestAnimationFrame(focusEditor);
       return;
     }
     const content = /\.h(?:pp)?$/.test(name) ? '#pragma once\n\n' : name.endsWith('.cpp') ? '#include "DroneEasy.hpp"\n\n' : '';
@@ -1058,6 +1102,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     try { validateProjectFiles({ ...next, 'Main.ino': source }); }
     catch (error) { setNewFileError((error as Error).message); return; }
     if (!editFirmwareFile(name, content)) { setNewFileError('เพิ่มไฟล์ไม่ได้ · โปรเจกต์มีซอร์สเกินพื้นที่ที่รองรับ'); return; }
+    setFileOrder([...studioFiles, name]);
     setStudioCodeFile(name);
     setMode('cpp');
     setMobileTab('code');
@@ -1094,15 +1139,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       if (!Object.keys(code).length) throw new Error('โหลดไฟล์ C++ ไม่สำเร็จ · เชื่อมต่อแอปหรืออินเทอร์เน็ตแล้วลองอีกครั้ง');
       const project = createStudioProject({
         name: projectName,
-        workspace: { source, blockDraft, config, model, servoTune, mode, firmwareSource: code, blueprint },
+        workspace: { source, blockDraft, config, model, servoTune, mode, firmwareSource: code, fileOrder, blueprint },
       });
       const bridge = window.droneStudioDesktop;
       if (!saveAs && projectFileHandle.current) {
+        const filename = projectFileHandle.current.name;
         const writable = await projectFileHandle.current.createWritable();
         await writable.write(await encodeStudioProject(project));
         await writable.close();
-        setNotice(`บันทึกทับ ${projectName}${studioProjectExtension} แล้ว`);
-        toast.add({ title: t("บันทึกโปรเจกต์แล้ว", "Project saved"), description: `${projectName}${studioProjectExtension}`, type: 'success' });
+        setNotice(`บันทึกทับ ${filename} แล้ว`);
+        toast.add({ title: t("บันทึกโปรเจกต์แล้ว", "Project saved"), description: filename, type: 'success' });
       } else if (!saveAs && bridge?.saveProjectBinaryCurrent) {
         const filename = await bridge.saveProjectBinaryCurrent(await encodeStudioProject(project));
         if (filename) {
@@ -1155,6 +1201,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(boardFiles)); }
       catch { /* Imported sources remain active for this session and can still be saved as a project file. */ }
       setProjectName(project.name);
+      setFileOrder(project.workspace.fileOrder ?? []);
       setSource(project.workspace.source);
       setBlockNotice('');
       restoredBlockDraft.current = true;
@@ -1180,7 +1227,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     try {
       if (file.size > 100 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 100 MB');
       const decoded = await decodeStudioProject(new Uint8Array(await file.arrayBuffer()));
-      projectFileHandle.current = handle ?? null;
+      projectFileHandle.current = /\.json$/i.test(file.name) ? null : handle ?? null;
       updateBlueprint(decoded.blueprint);
       if (decoded.project) await loadProjectText(JSON.stringify(decoded.project));
       else setNotice('โหลดโดรนที่แต่งไว้แล้ว · โค้ดภารกิจปัจจุบันยังอยู่');
@@ -1198,7 +1245,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       const picker = (window as Window & { showOpenFilePicker?: (options: unknown) => Promise<StudioFileHandle[]> }).showOpenFilePicker;
       if (picker) {
         try {
-          const [handle] = await picker({ multiple: false, types: [{ description: 'Drone Studio Project', accept: { 'application/octet-stream': [studioProjectExtension], 'application/json': ['.json'] } }] });
+          const [handle] = await picker({ multiple: false, types: [{ description: 'Drone Studio Project', accept: { 'application/octet-stream': studioProjectExtensions, 'application/json': ['.json'] } }] });
           if (!handle) return;
           const file = await handle.getFile();
           await openProjectFile(file, handle);
@@ -1245,17 +1292,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const resizeTerminal = (height: number) => setTerminalHeight(Math.min(300, Math.max(42, Math.round(height))));
   const canCompile = !blockIncomplete && ready && !sourceLoading && !busy && !configError && !!source.trim();
   const canUpload = ready && !sourceLoading && usbSupported && !!selectedPort && !invalid && !programEmpty && !busy && !liveServoSession;
-  const revealFileTab = useCallback((tab: HTMLButtonElement | null) => {
-    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, []);
-
   const renderCodeWorkspace = () => <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div className="flex min-h-9 shrink-0 items-center border-b border-line bg-surface pr-2">
-      <div data-studio-file-tabs role="tablist" aria-label={t('ไฟล์โค้ด', 'Code files')} className="flex min-w-0 self-stretch overflow-x-auto [scrollbar-width:thin]">
-        {studioFiles.map(file => <Button key={file} ref={studioCodeFile === file ? revealFileTab : undefined} role="tab" aria-selected={studioCodeFile === file} className="h-auto min-h-9 shrink-0 rounded-none border-r border-line px-2.5" size="sm" variant="ghost" onClick={() => setStudioCodeFile(file)}>
-          {file === 'Main.ino' ? <FileCode2 aria-hidden /> : <CodeXml aria-hidden />}{file}
-        </Button>)}
-      </div>
+      <CodeFileTabs files={studioFiles} active={studioCodeFile} select={setStudioCodeFile}
+        reorder={setFileOrder} rename={openRename} editable={canDeleteFile} />
       <Button type="button" size="icon-lg" variant="ghost" className="mx-1 text-muted-foreground hover:bg-accent max-md:size-11"
         aria-label={t('เพิ่มไฟล์โค้ด', 'Add code file')} title={t('เพิ่มไฟล์โค้ด', 'Add code file')}
         disabled={!firmwareSource || sourceLoading || !!busy} onClick={openNewFile}><Plus aria-hidden /></Button>
@@ -1270,6 +1310,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     </div>
     {studioCodeFile !== 'Main.ino' && firmwareSource && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5">
       <p className="text-xs text-muted-foreground">{t("แก้ไขและบันทึกอัตโนมัติ · คอมไพล์/อัปโหลดจะใช้ไฟล์นี้", "Changes are saved locally and included when you compile or upload.")}</p>
+      {canDeleteFile(studioCodeFile) && <Button type="button" size="sm" variant="outline" onClick={() => openRename(studioCodeFile)}><Pencil aria-hidden/>{t('เปลี่ยนชื่อ', 'Rename')} <kbd>F2</kbd></Button>}
       {canDeleteFile(studioCodeFile) && <Button type="button" size="sm" variant="outline" onClick={() => setDeleteFile(studioCodeFile)}><Trash2 aria-hidden />{t('ลบไฟล์', 'Delete file')}</Button>}
       {firmwareOriginal?.[studioCodeFile] !== undefined && <Button type="button" size="sm" variant="outline" onClick={resetFirmwareFile} disabled={firmwareSource[studioCodeFile] === firmwareOriginal[studioCodeFile]}><RotateCcw aria-hidden />{t("คืนไฟล์นี้", "Restore file")}</Button>}
     </div>}
@@ -1298,7 +1339,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
   return (
     <StudioLocaleContext.Provider value={locale}><main data-studio-shell data-studio-chrome={chrome} lang={locale} data-mobile-tab={mobileTab} className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-canvas">
-      <input ref={projectFileInput} className="sr-only" type="file" accept={`${studioProjectExtension},${studioProjectMime},application/json,.json`} aria-label={t("เปิดไฟล์โปรเจกต์ Drone Studio", "Open a Drone Studio project")} onChange={event => {
+      <input ref={projectFileInput} className="sr-only" type="file" accept={`${studioProjectExtensions.join(',')},${studioProjectMime},application/json,.json`} aria-label={t("เปิดไฟล์โปรเจกต์ Drone Studio", "Open a Drone Studio project")} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (file) void openProjectFile(file);
@@ -1311,6 +1352,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>{t('ไฟล์', 'File')}</DropdownMenuTrigger>
             <DropdownMenuContent data-studio-chrome={chrome} align="start" className="min-w-56">
               <DropdownMenuItem disabled={!firmwareSource || !!busy} onClick={openNewFile}><FilePlus2 aria-hidden /> {t('เพิ่มไฟล์โค้ด…', 'New code file…')}</DropdownMenuItem>
+              <DropdownMenuItem disabled={!canDeleteFile(studioCodeFile)} onClick={() => openRename(studioCodeFile)}><Pencil aria-hidden /> {t('เปลี่ยนชื่อไฟล์…', 'Rename file…')}<kbd className="ml-auto">F2</kbd></DropdownMenuItem>
               <DropdownMenuItem disabled={!canDeleteFile(studioCodeFile)} onClick={() => setDeleteFile(studioCodeFile)}><Trash2 aria-hidden /> {t('ลบไฟล์ที่เปิดอยู่…', 'Delete current file…')}</DropdownMenuItem>
               <DropdownMenuItem disabled={!!busy || !!liveServoSession} onClick={chooseProjectFile}><FolderOpen aria-hidden /> {t('เปิดโปรเจกต์…', 'Open project…')}</DropdownMenuItem>
               <DropdownMenuItem title={desktopSettings.shortcuts.save} onClick={() => void saveProjectFile()}><Save aria-hidden /> {t('บันทึกโปรเจกต์', 'Save project')}</DropdownMenuItem>
@@ -1420,14 +1462,21 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       </Dialog>
       <Dialog open={newFileOpen} onOpenChange={setNewFileOpen}>
         <DialogContent data-studio-chrome={chrome}>
-          <DialogHeader><DialogTitle>{t("เพิ่มไฟล์โค้ด", "New code file")}</DialogTitle><DialogDescription>{t("ไฟล์จะอยู่ในโปรเจกต์นี้และไปด้วยตอนคอมไพล์และส่งออก", "This file will be compiled and exported with your project.")}</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{renameFrom ? t('เปลี่ยนชื่อไฟล์', 'Rename file') : t("เพิ่มไฟล์โค้ด", "New code file")}</DialogTitle><DialogDescription>{renameFrom ? t('ปรับ #include ที่อ้างถึงไฟล์นี้ในโปรเจกต์ให้ด้วย', 'Matching #include directives in this project will be updated.') : t("ไฟล์จะอยู่ในโปรเจกต์นี้และไปด้วยตอนคอมไพล์และส่งออก", "This file will be compiled and exported with your project.")}</DialogDescription></DialogHeader>
           <form className="grid gap-3" onSubmit={event => { event.preventDefault(); createCodeFile(); }}>
             <label className="grid gap-1 text-sm">{t("ชื่อไฟล์", "File name")}<input className={input} value={newFileName} maxLength={60} placeholder="ServoControl.ino"
+                onFocus={event => { if (renameFrom) event.currentTarget.setSelectionRange(0, renameFrom.lastIndexOf('.')); }}
                 onChange={event => { setNewFileName(event.target.value); setNewFileError(''); }} autoFocus required />
             </label>
+            {!!suggestedFiles.length && <div role="group" aria-label={t('ชื่อไฟล์แนะนำ', 'Suggested names')} className="flex flex-wrap gap-1.5">
+              {suggestedFiles.map(name => <Button type="button" key={name} variant="outline" size="sm" className="max-w-full"
+                onClick={() => { setNewFileName(name); setNewFileError(''); }}>
+                <CodeFileIcon name={name}/><span className="truncate">{name}</span>
+              </Button>)}
+            </div>}
             <p className="text-xs text-muted-foreground">{t("ใช้ .ino สำหรับโค้ดที่เรียกจากสเก็ตช์ได้เลย หรือเพิ่ม .cpp คู่กับ .hpp แล้ว include เฮดเดอร์ที่ประกาศฟังก์ชัน", "Use .ino for sketch code, or add a .cpp file and include its .hpp header from the sketch.")}</p>
             {newFileError && <p role="alert" className="text-sm text-destructive">{newFileError}</p>}
-            <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setNewFileOpen(false)}>{t("ยกเลิก", "Cancel")}</Button><Button type="submit">{t("สร้างไฟล์", "Create file")}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setNewFileOpen(false)}>{t("ยกเลิก", "Cancel")}</Button><Button type="submit">{renameFrom ? t('เปลี่ยนชื่อ', 'Rename') : t("สร้างไฟล์", "Create file")}</Button></div>
           </form>
         </DialogContent>
       </Dialog>
@@ -1645,6 +1694,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             autoSyncStorageKey={`${storage}:auto-cloud`}
             onLoadStudio={project => {
               setProjectName(project.name);
+              setFileOrder(project.workspace.fileOrder ?? []);
+              setStudioCodeFile('Main.ino');
               setSource(project.workspace.source);
               setBlockDraft(project.workspace.blockDraft);
               setConfig(project.workspace.config);

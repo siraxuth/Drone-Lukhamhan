@@ -31,6 +31,16 @@ if ($PreviousInstaller) {
   Install-StudioPackage $Installer
 }
 $app = Join-Path $root 'lukhamhan-drone-studio.exe'
+$classes = [Microsoft.Win32.Registry]::ClassesRoot
+foreach ($suffix in @('.drnx', '.droneproj')) {
+  $class = $classes.OpenSubKey($suffix).GetValue('')
+  if ($class -ne 'Lukhamhan.DroneStudio.Project') { throw "Missing Studio association for $suffix" }
+  $command = $classes.OpenSubKey("$class\shell\open\command").GetValue('')
+  if ($command -ne ('"{0}" "%1"' -f $app)) { throw "Invalid project open command: $command" }
+  $icon = $classes.OpenSubKey("$class\DefaultIcon").GetValue('')
+  if ($icon -ne ('"{0}",0' -f $app)) { throw "Invalid project icon: $icon" }
+}
+Write-Host 'Both project extensions point to the installed Studio app and its icon.'
 $node = Join-Path $root 'node/node.exe'
 $fc = Join-Path $root 'drone-studio-resources/fc'
 foreach ($asset in @('adb.exe','AdbWinApi.dll','AdbWinUsbApi.dll')) {

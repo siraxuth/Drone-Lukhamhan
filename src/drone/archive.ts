@@ -1,3 +1,4 @@
+import { studioProjectExtension, studioProjectMime } from '@/studio/project-format';
 import { zip, unzip, strToU8, strFromU8 } from 'fflate';
 import {
   blueprintSchema,
@@ -146,12 +147,12 @@ export async function unpackWorkspace(
 export function downloadArchive(name: string, bytes: Uint8Array) {
   const url = URL.createObjectURL(
     new Blob([bytes.slice().buffer], {
-      type: 'application/vnd.lukhamhan.drone-studio+zip',
+      type: studioProjectMime,
     }),
   );
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${name.replace(/[\\/:*?"<>|]/g, '-')}.droneproj`;
+  a.download = `${name.replace(/[\\/:*?"<>|]/g, '-')}${studioProjectExtension}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

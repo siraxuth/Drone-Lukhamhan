@@ -1,5 +1,6 @@
 'use client';
 
+import { headerSuggestions } from './code-files';
 import { useEffect, useRef, useState } from 'react';
 import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
@@ -139,8 +140,8 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
   const handleRef = useRef<EditorHandle | null>(null);
   const commandsRef = useRef(commands);
   const describeRef = useRef(describe);
-  const projectRef = useRef({ symbols: projectSymbols, filename: workspace?.filename });
-  projectRef.current = { symbols: projectSymbols, filename: workspace?.filename };
+  const projectRef = useRef({ symbols: projectSymbols, filename: workspace?.filename, files: workspace?.files });
+  projectRef.current = { symbols: projectSymbols, filename: workspace?.filename, files: workspace?.files };
   commandsRef.current = commands;
   describeRef.current = describe;
   const settingsRef = useRef(settings);
@@ -207,10 +208,23 @@ export function DesktopCodeEditor({ value, onChange, commands, settings, reveal,
     }));
     let completionCache: { version: number; candidates: Array<{ name: string; insert: string; detail: string; documentation: string }> } | null = null;
     registrations.current.push(monaco.languages.registerCompletionItemProvider(cppLanguage, {
-      triggerCharacters: ['.', '>', ':', '_'],
+      triggerCharacters: ['.', '>', ':', '_', '"', '<', '/'],
       provideCompletionItems(model, position) {
         if (model !== editor.getModel()) return { suggestions: [] };
-        const { symbols, filename } = projectRef.current;
+        const { symbols, filename, files } = projectRef.current;
+        if (files && filename) {
+          const line = model.getLineContent(position.lineNumber);
+          const caret = position.column - 1;
+          const headers = headerSuggestions(line.slice(0, caret), line.slice(caret), Object.keys(files), filename);
+          if (headers) {
+            const range = new monaco.Range(position.lineNumber, position.column - headers.prefix.length,
+              position.lineNumber, position.column + headers.tail.length);
+            return { suggestions: headers.names.map(name => ({
+              label: name, kind: monaco.languages.CompletionItemKind.File,
+              insertText: name + headers.closing, range, detail: '#include',
+            })) };
+          }
+        }
         if (filename) {
           const offset = model.getOffsetAt(position);
           const source = model.getValue();

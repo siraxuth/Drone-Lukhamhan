@@ -7,6 +7,7 @@ fn main() {
             "write_port",
             "set_port_signals",
             "close_port",
+            "take_launch_project",
             "read_project_file",
             "read_project_bytes",
             "save_project_bytes",

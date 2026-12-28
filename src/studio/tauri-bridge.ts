@@ -1,3 +1,4 @@
+import { projectDestination, studioProjectExtension, studioProjectExtensions } from './project-format';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
@@ -14,6 +15,7 @@ type UpdateState = NonNullable<Window['droneStudioDesktop']> extends { getUpdate
 const appWindow = typeof window === 'undefined' ? undefined : window as TauriWindow;
 
 if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
+  const extensions = studioProjectExtensions.map(ext => ext.slice(1));
   const { core, event } = appWindow.__TAURI__;
   const updateListeners = new Set<(state: UpdateState) => void>();
   const projectListeners = new Set<() => void>();
@@ -156,7 +158,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     chooseProject: async () => {
       const path = await open({
         multiple: false,
-        filters: [{ name: 'Drone Studio Project', extensions: ['droneproj', 'json'] }],
+        filters: [{ name: 'Drone Studio Project', extensions: [...extensions, 'json'] }],
       });
       if (!path || Array.isArray(path)) return;
       await openProjectPath(path);
@@ -167,16 +169,16 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       const project = pendingProject;
       pendingProject = null;
       await core.invoke('complete_project_open', { path: project.path, accepted });
-      if (accepted) currentProjectPath = project.path;
+      if (accepted) currentProjectPath = /\.json$/i.test(project.path) ? null : project.path;
     },
     saveProject: async (name, text) => {
       const safeName = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 60) || 'drone-studio-project';
       const selected = await save({
-        defaultPath: `${safeName}.droneproj`,
-        filters: [{ name: 'Drone Studio Project', extensions: ['droneproj'] }],
+        defaultPath: `${safeName}${studioProjectExtension}`,
+        filters: [{ name: 'Drone Studio Project', extensions: [extensions[0]] }],
       });
       if (!selected) return null;
-      const path = selected.toLowerCase().endsWith('.droneproj') ? selected : `${selected}.droneproj`;
+      const path = projectDestination(selected);
       await core.invoke('save_project_file', { path, text });
       return path.split(/[\\/]/).pop() ?? null;
     },
@@ -189,8 +191,8 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     },
     saveProjectBinary: async(name,bytes)=>{
       const safeName=name.replace(/[\\/:*?"<>|]+/g,'-').slice(0,60)||'Drone Studio';
-      const selected=await save({defaultPath:`${safeName}.droneproj`,filters:[{name:'Drone Studio',extensions:['droneproj']}]});if(!selected)return null;
-      const path=selected.toLowerCase().endsWith('.droneproj')?selected:selected+'.droneproj';const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);currentProjectPath=path;return path.split(/[\\/]/).at(-1)??null;
+      const selected=await save({defaultPath:`${safeName}${studioProjectExtension}`,filters:[{name:'Drone Studio',extensions:[extensions[0]]}]});if(!selected)return null;
+      const path=projectDestination(selected);const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);currentProjectPath=path;return path.split(/[\\/]/).at(-1)??null;
     },
     saveProjectBinaryCurrent: async(bytes)=>{
       if(!currentProjectPath)return null;const path=currentProjectPath;const nameBytes=new TextEncoder().encode(path);const body=new Uint8Array(4+nameBytes.length+bytes.length);new DataView(body.buffer).setUint32(0,nameBytes.length,true);body.set(nameBytes,4);body.set(bytes,4+nameBytes.length);await core.invoke('save_project_bytes',body);return path.split(/[\\/]/).at(-1)??null;
@@ -215,6 +217,17 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     onFcProgress: listener => subscribe<{ percent: number; step: string }>('studio:fc:progress', listener),
   };
 
+  // Subscribe before draining the path so a cold launch cannot lose its file.
+  async function receiveLaunchProject() {
+    try {
+      const path = await core.invoke<string | null>('take_launch_project');
+      if (path) await openProjectPath(path);
+    } catch (error) {
+      const { message } = await import('@tauri-apps/plugin-dialog');
+      await message(String(error), { title: 'Drone Studio', kind: 'error' });
+    }
+  }
+  void event.listen('studio:project:launch', receiveLaunchProject).then(receiveLaunchProject);
   void subscribe<string>('studio:project:open-recent', path => {
     void openProjectPath(path).catch(error => console.error('Could not open recent Drone Studio project', error));
   });

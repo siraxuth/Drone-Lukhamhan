@@ -5,6 +5,7 @@ mod fc_hashes;
 mod fc_profile;
 mod adb_tools;
 mod startup;
+mod project_launch;
 #[cfg(windows)]
 mod windows_job;
 
@@ -595,6 +596,17 @@ fn close_port(
 }
 
 #[tauri::command]
+fn take_launch_project(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    launch: State<'_, project_launch::LaunchProject>,
+) -> Result<Option<PathBuf>, String> {
+    assert_local_window(&window, &state)?;
+    let mut pending = launch.0.lock().map_err(|_| "Project state is unavailable")?;
+    Ok(pending.take())
+}
+
+#[tauri::command]
 fn read_project_file(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
@@ -606,8 +618,8 @@ fn read_project_file(
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if !path.is_absolute() || !["droneproj", "json"].contains(&extension.as_str()) {
-        return Err("เลือกไฟล์ .droneproj หรือ .json ก่อน".into());
+    if !path.is_absolute() || (!project_launch::is_project(&path) && extension != "json") {
+        return Err("เลือกไฟล์ .drnx, .droneproj หรือ .json ก่อน".into());
     }
     let metadata = std::fs::metadata(&path).map_err(|error| error.to_string())?;
     if !metadata.is_file() || metadata.len() > 100 * 1024 * 1024 {
@@ -679,10 +691,10 @@ fn save_project_bytes(
         return Err("Project path is invalid".into());
     }
     let path = PathBuf::from(std::str::from_utf8(&body[4..4 + length]).map_err(|e| e.to_string())?);
-    if !path.is_absolute() || path.extension().and_then(|v| v.to_str()) != Some("droneproj") {
-        return Err("Choose a .droneproj destination".into());
+    if !path.is_absolute() || !project_launch::is_project(&path) {
+        return Err("Choose a .drnx or .droneproj destination".into());
     }
-    let temporary = path.with_extension("droneproj.tmp");
+    let temporary = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
     std::fs::write(&temporary, &body[4 + length..]).map_err(|e| e.to_string())?;
     std::fs::rename(temporary, &path).map_err(|e| e.to_string())?;
     state.projects.remember(path)?;
@@ -725,14 +737,8 @@ fn save_project_file(
     text: String,
 ) -> Result<(), String> {
     assert_local_window(&window, &state)?;
-    if !path.is_absolute()
-        || path
-            .extension()
-            .and_then(|value| value.to_str())
-            .map(|value| value.eq_ignore_ascii_case("droneproj"))
-            != Some(true)
-    {
-        return Err("บันทึกเป็นไฟล์ .droneproj เท่านั้น".into());
+    if !path.is_absolute() || !project_launch::is_project(&path) {
+        return Err("บันทึกเป็นไฟล์ .drnx หรือ .droneproj เท่านั้น".into());
     }
     if text.len() > 6_000_000 {
         return Err("ไฟล์โปรเจกต์ต้องมีขนาดไม่เกิน 100 MB".into());
@@ -937,9 +943,21 @@ fn prepare_update(window: WebviewWindow, state: State<'_, DesktopState>) -> Resu
 }
 
 fn main() {
+    let launch_path = std::env::current_dir().ok().and_then(|cwd| {
+        std::env::args().skip(1).find_map(|arg| project_launch::from_argument(&arg, &cwd))
+    });
     #[cfg(all(target_os = "linux", not(debug_assertions)))]
-    let activation = startup::activation_listener();
-    tauri::Builder::default()
+    let activation = startup::activation_listener(launch_path.as_deref());
+    let builder = tauri::Builder::default()
+        .manage(project_launch::LaunchProject(Mutex::new(launch_path)));
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        let path = args.iter().skip(1).find_map(|arg| {
+            project_launch::from_argument(arg, std::path::Path::new(&cwd))
+        });
+        project_launch::activate(app, path);
+    }));
+    builder
         .register_uri_scheme_protocol("studio-loading", |_, _| {
             tauri::http::Response::builder()
                 .header("Content-Type", "text/html; charset=utf-8")
@@ -952,13 +970,11 @@ fn main() {
                 let handle = app.handle().clone();
                 thread::spawn(move || {
                     for connection in listener.incoming() {
-                        if connection.is_err() { break; }
-                        if let Some(window) = handle.get_webview_window("loading")
-                            .or_else(|| handle.get_webview_window("main"))
-                        {
-                            let _ = window.unminimize();
-                            let _ = window.show();
-                            let _ = window.set_focus();
+                        let Ok(stream) = connection else { break };
+                        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                        let mut path = String::new();
+                        if stream.take(8193).read_to_string(&mut path).is_ok() && path.len() <= 8192 {
+                            project_launch::activate(&handle, Some(PathBuf::from(path)));
                         }
                     }
                 });
@@ -1108,6 +1124,7 @@ fn main() {
             write_port,
             set_port_signals,
             close_port,
+            take_launch_project,
             read_project_file,
             read_project_bytes,
             save_project_bytes,
@@ -1133,6 +1150,12 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Failed to build Lukhamhan Drone Studio")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { ref urls } = event {
+                let path = urls.iter().filter_map(|url| url.to_file_path().ok())
+                    .find(|path| project_launch::is_project(path));
+                project_launch::activate(app, path);
+            }
             if let tauri::RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<DesktopState>() {
                     if let Ok(ports) = state.ports.lock() {

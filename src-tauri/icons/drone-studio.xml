@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.lukhamhan.drone-studio+zip">
+    <comment>Drone Studio Project</comment>
+    <comment xml:lang="th">โปรเจกต์ Drone Studio</comment>
+    <icon name="lukhamhan-drone-studio"/>
+    <glob pattern="*.drnx"/>
+    <glob pattern="*.droneproj"/>
+  </mime-type>
+</mime-info>

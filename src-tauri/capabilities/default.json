@@ -18,6 +18,7 @@
     "allow-write-port",
     "allow-set-port-signals",
     "allow-close-port",
+    "allow-take-launch-project",
     "allow-read-project-file",
     "allow-read-project-bytes",
     "allow-save-project-bytes",

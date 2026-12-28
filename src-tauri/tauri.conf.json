@@ -19,7 +19,27 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "windows": { "nsis": { "installerHooks": "windows-hooks.nsh" } },
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    },
+    "linux": {
+      "deb": { "files": { "/usr/share/mime/packages/drone-studio.xml": "icons/drone-studio.xml" } },
+      "rpm": { "files": { "/usr/share/mime/packages/drone-studio.xml": "icons/drone-studio.xml" } }
+    },
+    "fileAssociations": [{
+      "ext": ["drnx", "droneproj"],
+      "name": "Lukhamhan.DroneStudio.Project",
+      "description": "Drone Studio Project",
+      "role": "Editor",
+      "rank": "Owner",
+      "mimeType": "application/vnd.lukhamhan.drone-studio+zip",
+      "contentTypes": ["org.lukhamhan.drone-studio.project"],
+      "exportedType": { "identifier": "org.lukhamhan.drone-studio.project", "conformsTo": ["public.data"] }
+    }],
     "createUpdaterArtifacts": true,
     "icon": ["../src/app/icon.png", "icons/icon.ico"],
     "resources": {

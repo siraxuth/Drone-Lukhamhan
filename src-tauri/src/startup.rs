@@ -152,13 +152,16 @@ mod tests {
 /// Reuse the tray process without initializing GTK or another local server.
 /// The private XDG runtime directory is per login and cleaned up on logout.
 #[cfg(all(target_os = "linux", not(debug_assertions)))]
-pub fn activation_listener() -> Option<std::os::unix::net::UnixListener> {
+pub fn activation_listener(project: Option<&Path>) -> Option<std::os::unix::net::UnixListener> {
     use std::os::unix::net::{UnixListener, UnixStream};
     let dir = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
     let socket = dir.join("org.lukhamhan.drone-studio.rust.sock");
     let lock = std::fs::File::create(dir.join("org.lukhamhan.drone-studio.rust.lock")).ok()?;
     lock.lock().ok()?;
-    if UnixStream::connect(&socket).is_ok() {
+    if let Ok(mut stream) = UnixStream::connect(&socket) {
+        if let Some(path) = project.and_then(Path::to_str) {
+            stream.write_all(path.as_bytes()).ok()?;
+        }
         std::process::exit(0);
     }
     let _ = std::fs::remove_file(&socket);

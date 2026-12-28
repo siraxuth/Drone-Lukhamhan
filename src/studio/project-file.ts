@@ -1,12 +1,12 @@
 import { blueprintSchema, rcsaBlueprint, type DroneBlueprint } from '@/drone/blueprint';
 import { packWorkspace, unpackWorkspace, downloadArchive } from '@/drone/archive';
+import { orderedFiles } from './code-files';
 import { validProjectFilename, validateProjectFiles } from '@/language/files';
 import { commands, defaultConfig, setupDefaults, type ModelConfig, type StudioConfig } from './catalog';
 import { defaultServoTuneSettings, readServoTuneSettings, type ServoTuneSettings } from './servo-settings';
 import { maxSourceLength, readConfig, type Mission, type Step } from './program';
 
-export const studioProjectExtension = '.droneproj';
-export const studioProjectMime = 'application/vnd.lukhamhan.drone-studio+zip';
+export { studioProjectExtension, studioProjectMime, studioProjectExtensions } from './project-format';
 export const studioProjectFormat = 'lukhamhan-drone-studio-project';
 export const studioProjectVersion = 2;
 const maxProjectBytes = 6_000_000;
@@ -26,6 +26,7 @@ export type StudioProject = {
     servoTune: ServoTuneSettings;
     mode: 'blocks' | 'cpp' | 'servo';
     firmwareSource: Record<string, string>;
+    fileOrder?: string[];
   };
 };
 
@@ -105,6 +106,7 @@ export function createStudioProject(input: ProjectInput): StudioProject {
       servoTune: readServoTuneSettings(input.workspace.servoTune),
       mode: input.workspace.mode,
       firmwareSource: input.workspace.firmwareSource,
+      fileOrder: orderedFiles(input.workspace.firmwareSource, input.workspace.fileOrder),
     },
   };
   const serialized = JSON.stringify(project, null, 2);
@@ -116,7 +118,7 @@ export function parseStudioProject(text: string): StudioProject {
   if (new TextEncoder().encode(text).byteLength > maxProjectBytes) throw new Error('ไฟล์ใหญ่เกิน 6 MB');
   let value: unknown;
   try { value = JSON.parse(text); } catch { throw new Error('ไฟล์นี้ไม่ใช่ JSON โปรเจกต์ Drone Studio'); }
-  if (!record(value) || value.format !== studioProjectFormat) throw new Error('ไม่รู้จักรูปแบบไฟล์นี้ · เลือกไฟล์ .droneproj ของ Drone Studio');
+  if (!record(value) || value.format !== studioProjectFormat) throw new Error('ไม่รู้จักรูปแบบไฟล์นี้ · เลือกไฟล์ .drnx หรือ .droneproj ของ Drone Studio');
   if (value.version !== 1 && value.version !== studioProjectVersion) throw new Error(`โปรเจกต์ schema ${String(value.version)} ไม่รองรับ · เวอร์ชันนี้รองรับ ${studioProjectVersion}`);
   if (!record(value.workspace)) throw new Error('ไฟล์โปรเจกต์ไม่มีข้อมูล workspace');
   const workspace = value.workspace;
@@ -145,6 +147,7 @@ export function parseStudioProject(text: string): StudioProject {
       servoTune: readServoTuneSettings(workspace.servoTune ?? defaultServoTuneSettings),
       mode: workspace.mode as StudioProject['workspace']['mode'],
       firmwareSource,
+      fileOrder: orderedFiles(firmwareSource, workspace.fileOrder),
     },
   });
 }

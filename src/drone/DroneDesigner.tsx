@@ -268,7 +268,7 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
           }
         >
           <Download />
-          บันทึก .droneproj
+          บันทึก .drnx
         </Button>
         <Link
           href="/studio"
@@ -793,7 +793,7 @@ export function DroneDesigner({ onBack }: { onBack: () => void }) {
       <input
         ref={projectFile}
         type="file"
-        accept=".droneproj,.json"
+        accept=".drnx,.droneproj,.json"
         className="sr-only"
         onChange={async (e) => {
           const f = e.target.files?.[0];
