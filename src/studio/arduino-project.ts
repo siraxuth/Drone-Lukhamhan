@@ -19,12 +19,14 @@ export function applyArduinoConfig(input: Record<string, string>, config: Studio
     const value=key==='LAND_APPROACH_CM'&&!plan.approach||key==='LOW_HEIGHT_CM'&&config.LOW_BRAKE_ENABLED===0?0:
       key==='YAW_EXTRA_MS'?plan.yawExtra:key==='SERVO_PRE_MOVE_DELAY_MS'?plan.servoDelay:raw;
     const file = key.startsWith('SERVO_') ? 'Servo.ino' : 'config.hpp';
-    const declaration = new RegExp(`(\\b${key}\\s*=\\s*)[^;]+`);
+    const declaration = new RegExp(`^([ \\t]*(?:static\\s+)?(?:constexpr|const)\\s+[\\w ]+\\s+${key}\\s*=\\s*)([0-9]+(?:\\.[0-9]+)?[fFuUlL]*)(?=\\s*;)`,'gm');
+    const matches=Array.from((files[file]??'').matchAll(declaration));
+    if(matches.length>1 || (!matches.length && new RegExp(`\\b${key}\\s*=`).test(files[file]??'')))throw Error(file+' · '+key+' มีการแก้เอง กรุณาตรวจโค้ดก่อนปรับอัตโนมัติ');
     if (!declaration.test(files[file] ?? '')) {
       if (key.startsWith('SERVO_') || ['MIN_HEIGHT_CM', 'LOW_HEIGHT_CM', 'LOW_BRAKE_MS', 'LAND_APPROACH_CM', 'LAND_DESCEND_MS'].includes(key)) continue;
       throw new Error(`Missing config field: ${key}`);
     }
-    files[file] = files[file].replace(declaration, (_, prefix: string) => prefix + String(value));
+    if (parseFloat(matches[0][2]) !== value) files[file] = files[file].replace(declaration, (_, prefix: string) => prefix + String(value));
   }
   return files;
 }

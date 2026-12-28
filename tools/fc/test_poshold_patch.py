@@ -53,6 +53,25 @@ class PosholdPatchTests(unittest.TestCase):
         from poshold_patch import patch_pilot
         return patch_pilot(SOURCE)
 
+    def test_all_custom_pilot_combinations(self):
+        from build_custom import variant
+        for mask in range(8):
+            with self.subTest(mask=mask):
+                image = variant(self.patched(), mask)
+                cpu = machine(image)
+                before = xy(cpu)
+                height(cpu, 20)
+                self.assertEqual(xy(cpu), [(1, 2), (3, 4), (5, 6)] if mask & 4 else before)
+                for addr in (0x78F94, 0x78F78, 0x78FA0):
+                    floor = .25 if mask & 1 else .5
+                    self.assertAlmostEqual(struct.unpack('<f', cpu.mem_read(addr + 8, 4))[0], floor)
+                cpu = machine(image)
+                cpu.reg_write(UC_ARM_REG_R0, 0)
+                cpu.emu_start(0x1B87C, 0x1B880, count=10000)
+                self.assertEqual(cpu.reg_read(UC_ARM_REG_PC), 0x1B880)
+                self.assertEqual(xy(cpu), [(1, 2), (3, 4), (5, 6)] if mask & 2 else before)
+                self.assertEqual(cpu.reg_read(UC_ARM_REG_SP), 0x70F000)
+
     def test_original_height_handler_reproduces_stale_xy(self):
         cpu = machine(SOURCE)
         before = xy(cpu)

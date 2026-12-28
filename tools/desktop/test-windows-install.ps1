@@ -1,13 +1,44 @@
-param([Parameter(Mandatory=$true)][string]$Installer, [string]$ExpectedVersion = "")
+param([Parameter(Mandatory=$true)][string]$Installer, [string]$ExpectedVersion = "", [string]$PreviousInstaller = "")
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'Drone Studio Install Test'
 $logs = Join-Path $env:RUNNER_TEMP 'drone-studio-windows-logs'
 New-Item -ItemType Directory -Force $root, $logs | Out-Null
-$installation = Start-Process -FilePath (Resolve-Path $Installer) -ArgumentList @('/S', "/D=$root") -PassThru
-if (-not $installation.WaitForExit(180000)) { $installation.Kill(); throw 'Windows installer timed out' }
-if ($installation.ExitCode -ne 0) { throw "Windows installer failed: $($installation.ExitCode)" }
+function Install-StudioPackage([string]$Path) {
+  $installation = Start-Process -FilePath (Resolve-Path $Path) -ArgumentList @('/S', "/D=$root") -PassThru
+  if (-not $installation.WaitForExit(180000)) { $installation.Kill(); throw 'Windows installer timed out' }
+  if ($installation.ExitCode -ne 0) { throw "Windows installer failed: $($installation.ExitCode)" }
+}
+
+if ($PreviousInstaller) {
+  Install-StudioPackage $PreviousInstaller
+  $locked = $null
+  $unrelated = $null
+  try {
+    $loop = @('-e', '"setInterval(()=>{},1000)"')
+    $locked = Start-Process -FilePath (Join-Path $root 'node/node.exe') -ArgumentList $loop -PassThru
+    $unrelated = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList $loop -PassThru
+    Start-Sleep -Seconds 1
+    if ($locked.HasExited -or $unrelated.HasExited) { throw 'Cannot reproduce a locked runtime' }
+    Install-StudioPackage $Installer
+    if (-not $locked.WaitForExit(10000)) { throw 'Old Studio runtime survived the upgrade' }
+    if ($unrelated.HasExited) { throw 'Installer affected an unrelated process' }
+  } finally {
+    foreach ($process in @($locked, $unrelated)) {
+      if ($process -and -not $process.HasExited) { $process.Kill() }
+    }
+  }
+} else {
+  Install-StudioPackage $Installer
+}
 $app = Join-Path $root 'lukhamhan-drone-studio.exe'
 $node = Join-Path $root 'node/node.exe'
+$fc = Join-Path $root 'drone-studio-resources/fc'
+foreach ($asset in @('adb.exe','AdbWinApi.dll','AdbWinUsbApi.dll')) {
+  if ((Get-FileHash (Join-Path $fc $asset)).Hash -ne (Get-FileHash (Join-Path $fc "$asset.repair")).Hash) { throw "ADB repair copy mismatch: $asset" }
+  if (!(Test-Path (Join-Path $fc $asset))) { throw "Missing Windows FC component: $asset" }
+}
+$adbVersion = & (Join-Path $fc 'adb.exe') version
+if ($LASTEXITCODE -ne 0 -or ($adbVersion -join ' ') -notmatch '37\.0\.3') { throw 'Bundled ADB did not start' }
 $entry = Join-Path $root 'webapp/server.js'
 foreach ($file in @($app,$node,$entry)) { if (-not (Test-Path $file)) { throw "Installed resource missing: $file" } }
 $runtime = & $node -p 'JSON.stringify({node:process.versions.node,bun:process.versions.bun})'
@@ -17,6 +48,7 @@ $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopba
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 $origin = "http://127.0.0.1:$port"
 $env:DRONE_STUDIO_LOCAL = '1'
+$env:DRONE_STUDIO_TICKET = [guid]::NewGuid().ToString('N')
 $env:DRONE_STUDIO_LOCAL_KEY = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 $env:BETTER_AUTH_SECRET = $env:DRONE_STUDIO_LOCAL_KEY
 $env:BETTER_AUTH_URL = $origin
@@ -39,7 +71,7 @@ try {
     } catch { Start-Sleep -Milliseconds 250 }
   }
   if (-not $ready) { throw 'Installed server did not become ready' }
-  $session = Invoke-WebRequest "$origin/api/studio/local-session" -Method Post -ContentType 'application/json' -Body '{"email":"windows-smoke@lukhamhan.ac.th"}' -SessionVariable studioSession
+  $session = Invoke-WebRequest "$origin/api/studio/local-session?ticket=$env:DRONE_STUDIO_TICKET" -SessionVariable studioSession
   $studio = Invoke-WebRequest "$origin/studio" -WebSession $studioSession
   if ($studio.StatusCode -ne 200 -or -not $studio.Content.Contains('data-studio-shell')) { throw 'Installed Studio failed to render' }
   foreach ($path in @('/simulator', '/docs', '/docs/code/first-flight')) {

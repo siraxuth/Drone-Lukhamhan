@@ -8,6 +8,6 @@ export const metadata: Metadata = { title: 'Drone Studio', robots: { index: fals
 
 export default async function StudioPage() {
   const session = await getSession();
-  if (!session || !isAllowedEmail(session.user.email)) redirect('/login?next=%2Fstudio');
+  if (!session || (process.env.DRONE_STUDIO_LOCAL !== '1' && !isAllowedEmail(session.user.email))) redirect('/login?next=%2Fstudio');
   return <Studio key={session.user.id} user={session.user.id} desktop={process.env.DRONE_STUDIO_LOCAL === '1'} />;
 }

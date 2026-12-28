@@ -63,7 +63,8 @@ export function landingSource(source: string, c: StudioConfig) {
   body = body.replaceAll(wait, () => {
     const first = n++ === 0,
       enabled = first ? rule.first : rule.last;
-    const ms = first ? 'AUTO_LAND_HOLD_MS' : '/* studio-final */ ' + rule.finalMs;
+    const ms = first || (rule.last && rule.finalMs === c.AUTO_LAND_HOLD_MS)
+      ? 'AUTO_LAND_HOLD_MS' : '/* studio-final */ ' + rule.finalMs;
     return 'if (' + (enabled ? '' : '/* studio-hold off */ false && ') + '!wait(' + ms + ')) return;';
   });
   return source.slice(0, start) + body + source.slice(end);

@@ -25,6 +25,8 @@ jobs:
         run: bun test ./tools/drone/domain.test.js ./tools/language/tests/compile-client.test.js ./tools/language/tests/client-state.test.js ./tools/desktop/updater.test.js ./tools/desktop/local-toolchain.test.js ./tools/desktop/arduino-project.test.js ./tools/desktop/servo-stream.test.js ./tools/desktop/servo-source-upgrade.test.js ./tools/desktop/servo-serial.test.js ./tests/studio.test.ts ./tests/desktop-installer-config.test.ts
       - name: Simulator missions, flight conditions and placement
         run: bun test ./tests/auth-devices.test.ts ./tests/studio-rules.test.ts ./tests/student-missions.test.ts ./tools/desktop/runtime-files.test.js ./tests/practice-field.test.ts ./tests/flight-environment.test.ts ./tests/placement.test.ts ./tests/radio-flight.test.ts
+      - name: Firmware profiles, signatures and USB simulation
+        run: bun test --timeout 90000 ./tests/studio-firmware-profiles.test.ts
       - name: Typecheck
         run: bun run typecheck
       - name: Build

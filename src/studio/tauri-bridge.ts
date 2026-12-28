@@ -23,6 +23,11 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
   let currentProjectPath: string | null = null;
   let storageReady: Promise<void> | null = null;
   let storagePatched = false;
+  let writes = Promise.resolve();
+  let writeError: unknown;
+  function persist(command:string,args:Record<string,string>){
+    writes=writes.then(()=>core.invoke<void>(command,args)).catch(error=>{writeError=error;console.error(error)});
+  }
   const restoreStorage = () => {
     if (!storageReady) storageReady = core.invoke<Record<string, string>>('load_studio_storage').then(entries => {
       const storage = window.localStorage;
@@ -34,13 +39,13 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
         prototype.setItem = function(key: string, value: string) {
           originalSet.call(this, key, value);
           if (this === storage && key.startsWith('drone-studio:')) {
-            void core.invoke('save_studio_storage_entry', { key, value }).catch(error => console.error('Could not save Studio app data', error));
+            persist('save_studio_storage_entry', {key,value});
           }
         };
         prototype.removeItem = function(key: string) {
           originalRemove.call(this, key);
           if (this === storage && key.startsWith('drone-studio:')) {
-            void core.invoke('remove_studio_storage_entry', { key }).catch(error => console.error('Could not remove Studio app data', error));
+            persist('remove_studio_storage_entry',{key});
           }
         };
         storagePatched = true;
@@ -71,6 +76,7 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
   };
 
   const checkForUpdates = async () => {
+    if(['checking','downloading','downloaded','installing'].includes(updateState.status))return updateState;
     try {
       publishUpdate({ status: 'checking' });
       update = await check();
@@ -132,6 +138,9 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
       const version = update.version;
       publishUpdate({ status: 'installing', version });
       try {
+        await writes;
+        if(writeError){const error=writeError;writeError=null;throw error}
+        await core.invoke('prepare_update');
         await update.install();
         await update.close();
         await relaunch();
@@ -193,8 +202,16 @@ if (appWindow?.__TAURI__ && !appWindow.droneStudioDesktop) {
     getRecentProjects: () => core.invoke<string[]>('recent_projects'),
     openRecentProject: path => openProjectPath(path),
     fcStatus: () => core.invoke('fc_status'),
-    fcLowAlt: action => core.invoke('fc_low_alt', { action }),
-    fcFlash: action => core.invoke('fc_flash', { action }),
+    fcLowAlt: (action,serial) => core.invoke('fc_low_alt', { action,serial }),
+    fcFlash: plan => core.invoke('fc_flash', { plan }),
+    fcTools: repair => core.invoke('fc_tools',{repair}),
+    fcLog: serial => core.invoke('fc_log',{serial}),
+    fcImportStock: (serial,bytes) => {
+      const prefix=new TextEncoder().encode(serial);
+      const body=new Uint8Array(prefix.length+bytes.length);
+      body.set(prefix);body.set(bytes,prefix.length);
+      return core.invoke('fc_import_stock',body);
+    },
     onFcProgress: listener => subscribe<{ percent: number; step: string }>('studio:fc:progress', listener),
   };
 

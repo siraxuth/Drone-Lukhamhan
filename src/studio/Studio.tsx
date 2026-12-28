@@ -11,7 +11,7 @@ import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
+import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, CodeXml, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
@@ -34,7 +34,8 @@ import { buildScenarioConfig } from '@/flight/config';
 import { maxScore } from '@/lib/scenarios';
 import { amberMat, practiceCourses } from '@/field/practice';
 import type { SceneSpec } from '@/field/SceneObjects';
-import { FirmwarePanel } from './FirmwarePanel';
+import { readEditedConfig, readExtra, tuneFiles } from './firmware-profiles';
+const FirmwareStudio = dynamic(()=>import('./FirmwareStudio').then(m=>m.FirmwareStudio),{ssr:false});
 import { useBlueprint } from '@/drone/useBlueprint';
 import { ProjectSync } from '@/drone/ProjectSync';
 import { validateProjectFiles, validProjectFilename } from '@/language/files';
@@ -182,7 +183,9 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = previous; };
   }, []);
-  const catalogKey = `${storageNamespace(user)}:profiles`;
+  const [oldUsers,setOldUsers]=useState<string[]>([]);
+  const [deviceUser,selectUser]=useState(user);
+  const catalogKey = `${storageNamespace(deviceUser)}:profiles`;
   const [profileId, setProfileId] = useState('default');
   const [profiles, setProfiles] = useState(initialProfiles);
   const [loaded, setLoaded] = useState(false);
@@ -195,6 +198,16 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
       if (desktop) await window.droneStudioDesktop?.restoreStorage().catch(() => {});
       if (!active) return;
       try {
+        if(desktop){
+          const legacy=[...new Set(Object.keys(localStorage).map(k=>k.match(/^drone-studio:(local-[a-f0-9]{24})(?::|$)/)?.[1]).filter((k): k is string=>!!k))];
+          setOldUsers(legacy);
+          document.cookie = 'drone-studio-workspace=' + deviceUser + '; Path=/; SameSite=Strict';
+          if(!loaded){
+            const last=localStorage.getItem('drone-studio:active-user')??(legacy.length===1?legacy[0]:user);
+            if(last!==deviceUser && (last===user||legacy.includes(last))){selectUser(last);return}
+          }
+        }
+        setProfiles(initialProfiles);setProfileId('default');
         const saved = JSON.parse(localStorage.getItem(catalogKey) ?? 'null');
         const entries = Array.isArray(saved?.profiles) && saved.profiles.filter((entry: unknown): entry is Profile => {
           if (!entry || typeof entry !== 'object') return false;
@@ -223,6 +236,10 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
 
   const profileControls = (t: StudioTranslate) => <>
     <div className="flex min-w-0 items-center gap-1.5">
+      {desktop&&oldUsers.length>0&&<StudioSelect aria-label={t('พื้นที่เดิม','Legacy workspace')} value={deviceUser} className="max-w-36" onChange={e=>{localStorage.setItem('drone-studio:active-user',e.target.value);setLoaded(false);selectUser(e.target.value)}}>
+        <StudioOption value={user}>{t('เครื่องนี้','Device')}</StudioOption>
+        {oldUsers.map((u,i)=><StudioOption key={u} value={u}>{t('งานเดิม','Legacy')} {i+1} · {u.slice(-4)}</StudioOption>)}
+      </StudioSelect>}
       <StudioSelect id="studio-profile" aria-label={t('ชุดภารกิจ', 'Mission set')} className="h-8 min-w-0 max-w-40 truncate squircle-xl border border-line bg-surface px-2 text-xs" value={profileId}
         onChange={event => { setProfileId(event.target.value); }}>
         {profiles.map(profile => <StudioOption key={profile.id} value={profile.id}>{profile.id === 'default' && profile.title === 'ภารกิจหลัก' ? t(profile.title, 'Main mission') : profile.title}</StudioOption>)}
@@ -258,7 +275,7 @@ export function Studio({ user, desktop = false }: { user: string; desktop?: bool
   </>;
 
   const activeProfileTitle = profiles.find(profile => profile.id === profileId)?.title ?? 'Drone Studio Project';
-  return <StudioWorkspace key={profileId} user={user} profileId={profileId} projectTitle={activeProfileTitle} profileControls={profileControls} desktop={desktop} />;
+  return <StudioWorkspace key={deviceUser+profileId} user={deviceUser} profileId={profileId} projectTitle={activeProfileTitle} profileControls={profileControls} desktop={desktop} />;
 }
 
 function StudioWorkspace({ user, profileId, projectTitle, profileControls, desktop: desktopMode }: { user: string; profileId: string; projectTitle: string; profileControls: (t: StudioTranslate) => React.ReactNode; desktop: boolean }) {
@@ -330,6 +347,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const operationActive = useRef(false);
   const [busy, setBusy] = useState<'' | 'compile' | 'flash'>('');
   const [firmwareOpen, setFirmwareOpen] = useState(false);
+  const [firmwareQuick, setFirmwareQuick] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [remoteSim, setRemoteSim] = useState(false);
   // The remote view stays as the user left it, so a plugged-in remote connects without choosing again.
@@ -389,19 +407,39 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     return () => { active = false; unsubscribe(); };
   }, []);
 
+  const updateRunning = useRef(false);
+  const saveBeforeRestart = useRef(() => {});
+  saveBeforeRestart.current = () => {
+    localStorage.setItem(storage, JSON.stringify({ source, blockDraft, projectName, config, model, mode, cppBlocks, servoTune }));
+    localStorage.setItem(storage + ':blocks', JSON.stringify(blockDraft));
+    if (firmwareSource) localStorage.setItem(storage + ':firmware-source', JSON.stringify(firmwareSource));
+  };
+  const canRestart = useRef(false);
+  canRestart.current = !busy && !firmwareOpen && !liveServoSession;
+  useEffect(() => () => { canRestart.current = false; }, []);
   const updateDesktopApp = async () => {
+    if(updateRunning.current||busy||liveServoSession||operationActive.current)return;
     const bridge = window.droneStudioDesktop;
     if (!bridge) {
       window.location.assign('/api/studio/desktop-installer');
       return;
     }
+    updateRunning.current = true;
     try {
-      if (updateState.status === 'available') setUpdateState(await bridge.downloadUpdate());
-      else if (updateState.status === 'downloaded') setUpdateState(await bridge.installUpdate());
-      else setUpdateState(await bridge.checkForUpdates());
+      let current = updateState;
+      if (current.status !== 'available' && current.status !== 'downloaded') {
+        current = await bridge.checkForUpdates();
+      } else {
+        if (current.status === 'available') current = await bridge.downloadUpdate();
+        if (current.status === 'downloaded' && canRestart.current && !operationActive.current && latestJob.current === job) {
+          saveBeforeRestart.current();
+          current = await bridge.installUpdate();
+        }
+      }
+      setUpdateState(current);
     } catch (error) {
       setUpdateState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
-    }
+    } finally {updateRunning.current=false;}
   };
 
   useEffect(() => {
@@ -642,8 +680,35 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     }
     setFirmwareSource(updated);
     try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(updated)); } catch { setNotice('บันทึก source ในเครื่องไม่สำเร็จ · ตรวจพื้นที่จัดเก็บของเบราว์เซอร์'); }
-    return true;
+    setConfig(previous=>readEditedConfig(updated,previous));
     setArtifact(null);
+    localStorage.removeItem(storage+':hex');
+    return true;
+  }
+
+  function applyTuning(next:StudioConfig, updated:Record<string,string>){
+    if(Object.values(updated).some(text=>text.length>256000)||Object.values(updated).reduce((n,text)=>n+text.length,0)>500000) throw Error('Source exceeds 500 KB');
+    localStorage.setItem(storage+':firmware-source',JSON.stringify(updated));
+    localStorage.removeItem(storage+':hex');
+    setArtifact(null); setFirmwareSource(updated); setConfig(next);
+  }
+  function changeConfig(next:StudioConfig){
+    if(!firmwareSource){setConfig(next);return}
+    try{applyTuning(next,tuneFiles(firmwareSource,next,readExtra(firmwareSource)))}catch(e){setNotice(String(e))}
+  }
+  async function showFirmware(quick = false){
+    if(busy||liveServoSession||updateRunning.current)return;
+    const loaded=await loadCodeSource();
+    setFirmwareQuick(quick);
+    setFirmwareOpen(true);
+    if(!loaded['config.hpp'])setNotice(t('โหลดซอร์ส Nano ไม่สำเร็จ','Unable to load Nano source'));
+  }
+  async function addSequence(statement:string){
+    const before=source;
+    const routine=mission.name&&/^[A-Za-z_]\w*$/.test(mission.name)?mission.name:`key${mission.key}${mission.doubleTap?'Double':''}`;
+    const result=await insertCppStatement(before,routine,statement);
+    if(latestSource.current!==before)throw Error('Source changed');
+    edit(result.source);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);
   }
 
   function resetFirmwareFile() {
@@ -663,6 +728,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       return;
     }
     setFirmwareSource(updated);
+    setConfig(previous=>readEditedConfig(updated,previous));
     try { localStorage.setItem(`${storage}:firmware-source`, JSON.stringify(updated)); } catch { setNotice('บันทึก source ในเครื่องไม่สำเร็จ · ตรวจพื้นที่จัดเก็บของเบราว์เซอร์'); }
     setArtifact(null);
   }
@@ -1250,7 +1316,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               <DropdownMenuItem title={desktopSettings.shortcuts.save} onClick={() => void saveProjectFile()}><Save aria-hidden /> {t('บันทึกโปรเจกต์', 'Save project')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => void saveProjectFile(true)}><FilePlus2 aria-hidden /> {t('บันทึกเป็น…', 'Save as…')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSyncOpen(true)}><Cloud aria-hidden /> {t('ซิงก์และประวัติโปรเจกต์…', 'Sync and project history…')}</DropdownMenuItem>
-              <DropdownMenuItem disabled={!!busy || !!liveServoSession} onClick={() => void signOutHere(desktopMode ? user : undefined)}><LogOut aria-hidden /> {t('ออกจากระบบในเครื่องนี้', 'Sign out on this device')}</DropdownMenuItem>
+              {!desktopMode&&<DropdownMenuItem disabled={!!busy || !!liveServoSession} onClick={() => void signOutHere()}><LogOut aria-hidden /> {t('ออกจากระบบในเครื่องนี้', 'Sign out on this device')}</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuLabel>{t('ส่งออกโปรเจกต์', 'Export project')}</DropdownMenuLabel>
@@ -1292,7 +1358,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               }}><BookOpen aria-hidden /> {t('เปิดโค้ดตัวอย่าง', 'Load example sketch')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => { setUseCustomDrone(value => !value); setSimShown(true); setMobileTab('simulator'); }}><Gamepad2 aria-hidden />
                 {useCustomDrone ? t('จำลองด้วยโดรนมาตรฐาน', 'Simulate the standard drone') : t('จำลองด้วยโดรนที่แต่ง', 'Simulate my custom drone')}</DropdownMenuItem>
-              <DropdownMenuItem disabled={!usbSupported || !!busy || !!liveServoSession} onClick={() => setFirmwareOpen(true)}><Cable aria-hidden /> {t('รีโมตและเฟิร์มแวร์…', 'Remote and firmware…')}</DropdownMenuItem>
+              <DropdownMenuItem disabled={!!busy || !!liveServoSession} onClick={() => void showFirmware(true)}><Cable aria-hidden /> {t('รีโมตและเฟิร์มแวร์…', 'Remote and firmware…')}</DropdownMenuItem>
+              <DropdownMenuItem disabled={!!busy || !!liveServoSession || sourceLoading} onClick={() => void showFirmware()}><CircuitBoard aria-hidden /> Firmware Studio…</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => { setSettingsSection('appearance'); setSettingsOpen(true); }}><Settings2 aria-hidden /> {t('การตั้งค่า…', 'Settings…')}</DropdownMenuItem>
               {desktopMode
@@ -1334,7 +1401,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       </div>
       {desktopMode && ['available', 'downloading', 'downloaded', 'installing'].includes(updateState.status) && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-emerald-400/25 bg-emerald-500/10 px-4 py-2 text-sm">
         <span className="inline-flex items-center gap-2"><RefreshCw className={`size-4 ${updateState.status === 'downloading' ? 'animate-spin' : ''}`} aria-hidden />{updateState.status === 'available' ? t(`มี Drone Studio เวอร์ชัน ${updateState.version ?? 'ใหม่'} พร้อมอัปเดต`, `Drone Studio ${updateState.version ?? 'update'} is available`) : updateState.status === 'downloading' ? t(`กำลังดาวน์โหลดอัปเดต ${updateState.percentage ?? 0}%`, `Downloading update ${updateState.percentage ?? 0}%`) : updateState.status === 'downloaded' ? t("ดาวน์โหลดอัปเดตแล้ว พร้อมติดตั้ง", "Update downloaded and ready to install") : t("กำลังติดตั้งอัปเดต…", "Installing update…")}</span>
-        <div className="flex items-center gap-2">{['available', 'downloaded'].includes(updateState.status) && <Button size="sm" onClick={() => void updateDesktopApp()}>{updateState.status === 'available' ? t("อัปเดตตอนนี้", "Update now") : t("ติดตั้งและเปิดใหม่", "Install and restart")}</Button>}{updateState.status === 'available' && <Button size="icon-sm" variant="ghost" aria-label={t("ซ่อนการแจ้งเตือนอัปเดต", "Dismiss update notification")} onClick={() => { localStorage.setItem('drone-studio:update-dismissed', updateState.version ?? ''); setUpdateState({ status: 'current', version: updateState.version }); }}><X aria-hidden /></Button>}</div>
+        <div className="flex items-center gap-2">{['available', 'downloaded'].includes(updateState.status) && <Button size="sm" disabled={!!busy||!!liveServoSession} onClick={() => void updateDesktopApp()}>{updateState.status === 'available' ? t("อัปเดตตอนนี้", "Update now") : t("ติดตั้งและเปิดใหม่", "Install and restart")}</Button>}{updateState.status === 'available' && <Button size="icon-sm" variant="ghost" aria-label={t("ซ่อนการแจ้งเตือนอัปเดต", "Dismiss update notification")} onClick={() => { localStorage.setItem('drone-studio:update-dismissed', updateState.version ?? ''); setUpdateState({ status: 'current', version: updateState.version }); }}><X aria-hidden /></Button>}</div>
       </div>}
       {desktopMode && updateState.status === 'error' && <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm"><span>{t('ตรวจอัปเดตไม่ได้', 'Could not check for updates')} · {updateState.message ?? t('ลองใหม่เมื่อต่ออินเทอร์เน็ต', 'Try again when connected.')}</span><Button size="sm" variant="outline" onClick={() => void updateDesktopApp()}>{t("ลองอีกครั้ง", "Try again")}</Button></div>}
       <DesktopSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={desktopSettings} onChange={setDesktopSettings} chrome={chrome}
@@ -1413,14 +1480,15 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </div>
           ) : tab === 'config' ? (
             <div className="grid min-h-0 flex-1 gap-5 overflow-auto p-5">
+              <Button variant="outline" className="justify-start" disabled={!!busy||!!liveServoSession} onClick={()=>void showFirmware()}><CircuitBoard/>Firmware Studio</Button>
               <div><h2 className="text-lg font-bold">{t("ตัวคูณจากโค้ดบนบอร์ด", "Board configuration")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("ค่าตั้งต้นอ่านจาก config.hpp ในโค้ดโค้ดบนบอร์ด; คำอธิบายบอกความหมายและวิธีหาค่าจากการวัดโดรนจริง", "Default values come from config.hpp. See below for how to measure them on a real drone.")}</p></div>
-              <RuleSettings config={config} language={locale} change={(key,value)=>setConfig(prev=>({...prev,[key]:value}))}/>
+              <RuleSettings config={config} language={locale} change={(key,value)=>changeConfig({...config,[key]:value})}/>
               {Object.entries(motionConfig).filter(([key])=>!['AUTO_LAND_HOLD_MS','LAND_APPROACH_CM','LAND_DESCEND_MS'].includes(key)).map(([name, value]) => <label key={name} className="grid gap-1.5 rounded-xl border border-line p-4">
                 <span className="break-all font-mono text-sm font-semibold">{name}</span>
                 <input className={input} type="number" step={name.startsWith('MS_PER_CM') ? 0.01 : 1} value={config[name as keyof StudioConfig]}
                   onChange={event => {
                     const value = event.target.valueAsNumber;
-                    if (Number.isFinite(value)) setConfig({ ...config, [name]: value });
+                    if (Number.isFinite(value)) changeConfig({ ...config, [name]: value });
                   }} />
                 <span className="text-sm leading-relaxed text-muted-foreground">{motionHelp[name as keyof typeof motionConfig]}</span>
                 <span className="text-xs text-muted-foreground">ค่าเริ่มต้น {value.toFixed(name.startsWith('MS_PER_CM') ? 2 : 0)} {configUnit(name)} · ที่มา: config.hpp</span>
@@ -1434,7 +1502,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 }} />
                 <span className="text-sm leading-relaxed text-muted-foreground">{modelFields[name].help}</span>
               </label>)}
-              <Button className="min-h-12 text-base" variant="outline" onClick={() => { setConfig(defaultConfig); setModel(setupDefaults); }}><RotateCcw aria-hidden />{t("คืนค่าเดิม", "Restore defaults")}</Button>
+              <Button className="min-h-12 text-base" variant="outline" onClick={() => { changeConfig(defaultConfig); setModel(setupDefaults); }}><RotateCcw aria-hidden />{t("คืนค่าเดิม", "Restore defaults")}</Button>
             </div>
           ) : null}
         </div>
@@ -1463,7 +1531,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 }} />
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor onOpenCpp={() => openBlocks(source, true)} config={config} onConfigChange={(name, value) => setConfig(current => ({ ...current, [name]: value }))} missions={blockDraft} language={locale} onLanguageChange={interfaceLanguage => setDesktopSettings(settings => ({ ...settings, interfaceLanguage }))} onChange={next => {
+            <div className="min-h-0 flex-1 overflow-hidden"><StudioBlockEditor onOpenCpp={() => openBlocks(source, true)} config={config} onConfigChange={(name, value) => changeConfig({ ...config, [name]: value })} missions={blockDraft} language={locale} onLanguageChange={interfaceLanguage => setDesktopSettings(settings => ({ ...settings, interfaceLanguage }))} onChange={next => {
               setBlockDraft(next);
               try { localStorage.setItem(`${storage}:blocks`, JSON.stringify(next)); } catch { /* React state keeps the current workspace until storage is available. */ }
               const nextSource = printProgram(next);
@@ -1546,8 +1614,11 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       </section>}
 
       <Dialog open={firmwareOpen} onOpenChange={open => { if (!busy) setFirmwareOpen(open); }}>
-        <DialogContent data-studio-chrome={chrome} className="max-h-[85dvh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{t("รีโมตและเฟิร์มแวร์", "Remote and firmware")}</DialogTitle><DialogDescription>{t("รีโมตกับ Nano ใช้ชิป USB เดียวกัน ตรวจว่าเลือกพอร์ตถูกอุปกรณ์", "The remote and Nano use the same USB chip. Select the port for the device you want.")}</DialogDescription></DialogHeader>
+        <DialogContent data-studio-chrome={chrome} className="block h-[96dvh] w-[97vw] max-w-none overflow-hidden squircle-3xl p-0 sm:max-w-[1520px]" showCloseButton={!busy}>
+          <FirmwareStudio chrome={chrome} quick={firmwareQuick} setQuick={setFirmwareQuick} config={config} files={firmwareSource??{}} apply={applyTuning} insert={addSequence}
+            view={(file,line)=>{if(!firmwareSource)return;setFirmwareOpen(false);setMode('cpp');setMobileTab('code');const at=Math.max(0,firmwareSource[file].indexOf(line));showMatch(file,at,at+line.length,true)}}
+            storage={storage} kit={kit} port={selectedPort} busy={!!busy} notice={notice} progress={progress} upload={()=>upload()}
+            setBusy={value=>{setProgress(0);setBusy(value?'flash':'')}} ports={
           <div className="flex min-w-0 flex-wrap gap-2">
             <StudioSelect aria-label={t("เลือกพอร์ตสำหรับเฟิร์มแวร์", "Select a firmware port")} className={`${input} min-w-0 flex-1`} value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
               {!ports.length && <StudioOption value="">{t("ไม่พบพอร์ต USB Serial", "No USB serial port found")}</StudioOption>}
@@ -1555,7 +1626,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </StudioSelect>
             <Button type="button" variant="outline" onClick={choosePort} disabled={!!busy}><RefreshCw aria-hidden />{t("ค้นหาพอร์ต", "Find port")}</Button>
           </div>
-          <FirmwarePanel port={selectedPort} busy={!!busy} onBusy={value => { setProgress(0); setBusy(value ? 'flash' : ''); }} />
+            }/>
         </DialogContent>
       </Dialog>
       <div hidden={!syncOpen} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3" onMouseDown={event => { if (event.target === event.currentTarget) setSyncOpen(false); }}>
@@ -1570,7 +1641,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             onLoad={updateBlueprint}
             studio={syncProject}
             projectId={`${blueprint.id}:studio:${profileId}`}
-            autoSyncByDefault
+            autoSyncByDefault={!desktopMode}
             autoSyncStorageKey={`${storage}:auto-cloud`}
             onLoadStudio={project => {
               setProjectName(project.name);

@@ -175,6 +175,18 @@ static void mem_path(char path[32], int pid)
     for (unsigned i = 0; i < sizeof(suffix); ++i) path[at++] = suffix[i];
 }
 
+static int option(const char *s, int min, int max)
+{
+    int n = 0;
+    if (!*s) return -1;
+    while (*s) {
+        if (*s < '0' || *s > '9') return -1;
+        n = n * 10 + *s++ - '0';
+        if (n > max) return -1;
+    }
+    return n < min ? -1 : n;
+}
+
 static void report(const char *text)
 {
     unsigned length = 0;
@@ -184,7 +196,7 @@ static void report(const char *text)
 
 __attribute__((used)) int run(long argc, char **argv)
 {
-    if (argc != 2 && !(argc == 3 && string_is(argv[2], "check"))) return 1;
+    if (argc != 2 && argc != 5 && !(argc == 3 && string_is(argv[2], "check"))) return 1;
     const int pid = parse_pid(argv[1]);
     if (!pid) return 1;
     char path[32];
@@ -199,6 +211,10 @@ __attribute__((used)) int run(long argc, char **argv)
         return safe ? 0 : 5;
     }
 
+    const int flags = argc == 5 ? option(argv[2], 0, 31) : 31;
+    const int stable = argc == 5 ? option(argv[3], STABLE_MS, 5000) : STABLE_MS;
+    const int timeout = argc == 5 ? option(argv[4], 10000, EVENT_TIMEOUT_MS) : EVENT_TIMEOUT_MS;
+    if (flags < 0 || stable < 0 || timeout < 0) return 6;
     Byte last_state = 0;
     unsigned pending = 0, elapsed_ms = 0, stable_ms = 0;
     unsigned inverted_ms = 0, flip_stable_ms = 0;
@@ -206,17 +222,17 @@ __attribute__((used)) int run(long argc, char **argv)
     for (;;) {
         Byte state;
         if (!read_byte(fd, CALIBRATION_STATE, &state)) return 3;
-        if (state != last_state) {
+        if ((flags & 1) && state != last_state) {
             if (state == 2) {
                 pending = 1;
                 elapsed_ms = 0;
                 stable_ms = 0;
-                report("POSRESET: FC calibration started\n");
+                if (flags & 16) report("POSRESET: FC calibration started\n");
             } else if (pending == 1 && state == 1) {
                 pending = 2;
                 elapsed_ms = 0;
                 stable_ms = 0;
-                report("POSRESET: calibration succeeded; waiting for disarmed/stable FC\n");
+                if (flags & 16) report("POSRESET: calibration succeeded; waiting for disarmed/stable FC\n");
             } else if (state == 3 || state == 0) {
                 pending = 0;
                 elapsed_ms = 0;
@@ -225,12 +241,12 @@ __attribute__((used)) int run(long argc, char **argv)
             last_state = state;
         }
 
-        if (inverted_pose(fd)) {
+        if ((flags & 2) && inverted_pose(fd)) {
             if (inverted_ms < INVERTED_HOLD_MS) inverted_ms += SAMPLE_MS;
             if (inverted_ms >= INVERTED_HOLD_MS && !flip_pending) {
                 flip_pending = 1;
                 flip_stable_ms = 0;
-                report("POSRESET: inverted pose detected; waiting for upright/disarmed FC\n");
+                if (flags & 16) report("POSRESET: inverted pose detected; waiting for upright/disarmed FC\n");
             }
         } else {
             inverted_ms = 0;
@@ -239,9 +255,9 @@ __attribute__((used)) int run(long argc, char **argv)
         if (flip_pending) {
             if (safe_to_reset(fd)) flip_stable_ms += SAMPLE_MS;
             else flip_stable_ms = 0;
-            if (flip_stable_ms >= STABLE_MS) {
+            if (flip_stable_ms >= (unsigned)stable) {
                 if (!clear_poshold(fd)) return 4;
-                report("POSRESET: POSHOLD controller state cleared after upright recovery\n");
+                if (flags & 8) report("POSRESET: POSHOLD controller state cleared after upright recovery\n");
                 flip_pending = 0;
                 flip_stable_ms = 0;
                 pending = 0;
@@ -253,14 +269,14 @@ __attribute__((used)) int run(long argc, char **argv)
         if (pending == 2) {
             if (safe_to_reset(fd)) stable_ms += SAMPLE_MS;
             else stable_ms = 0;
-            if (stable_ms >= STABLE_MS) {
+            if (stable_ms >= (unsigned)stable) {
                 if (!clear_poshold(fd)) return 4;
-                report("POSRESET: POSHOLD controller state cleared after calibration\n");
+                if (flags & 8) report("POSRESET: POSHOLD controller state cleared after calibration\n");
                 pending = 0;
             } else {
                 elapsed_ms += SAMPLE_MS;
-                if (elapsed_ms > EVENT_TIMEOUT_MS) {
-                    report("POSRESET: skipped; FC did not remain safely disarmed and stable\n");
+                if (elapsed_ms > (unsigned)timeout) {
+                    if (flags & 16) report("POSRESET: skipped; FC did not remain safely disarmed and stable\n");
                     pending = 0;
                 }
             }

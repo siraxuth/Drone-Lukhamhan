@@ -1,3 +1,4 @@
+import { desktopWorkspaceId } from '@/lib/local-studio-session';
 import { getSession } from '@/lib/session';
 import { mkdir, readFile, writeFile, rename, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -29,8 +30,14 @@ async function location(request: Request) {
   }
   const session = await getSession();
   if (!session) return null;
-  const user = createHash('sha256').update(session.user.email).digest('hex');
-  return join(process.env.DRONE_STUDIO_USER_DATA, 'workspaces', user);
+  const id = await desktopWorkspaceId();
+  const root = join(process.env.DRONE_STUDIO_USER_DATA, 'workspaces');
+  if (id.startsWith('local-')) {
+    const names = await readdir(/* turbopackIgnore: true */ root).catch(() => [] as string[]);
+    const previous = names.filter(name => /^[a-f0-9]{64}$/.test(name) && name.startsWith(id.slice(6)));
+    if (previous.length === 1) return join(root, previous[0]);
+  }
+  return join(root, createHash('sha256').update(id).digest('hex'));
 }
 async function atomic(path: string, bytes: Uint8Array | string) {
   const temporary = path + '.' + randomUUID() + '.tmp';

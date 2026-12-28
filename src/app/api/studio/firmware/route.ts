@@ -18,7 +18,7 @@ function compileClientKey(request: Request) {
 
 export async function POST(request: Request) {
   const session = await getSession();
-  if (!session || !isAllowedEmail(session.user.email)) return Response.json({ error: 'กรุณาเข้าสู่ระบบด้วยอีเมลโรงเรียน' }, { status: 401 });
+  if (!session || (process.env.DRONE_STUDIO_LOCAL !== '1' && !isAllowedEmail(session.user.email))) return Response.json({ error: 'กรุณาเข้าสู่ระบบด้วยอีเมลโรงเรียน' }, { status: 401 });
   const now = Date.now();
   const preview = process.env.DRONE_STUDIO_LOCAL === '1' && request.headers.get('x-studio-preview') === 'avr';
   const key = preview ? 'desktop:preview' : compileClientKey(request);

@@ -1,5 +1,16 @@
-import addon from './e01-addon.json';
 import { claimSerial, type Port } from './serial';
+import { verifyFirmware } from './firmware-integrity';
+import type addon from './e01-addon.json';
+import sealed from './e01-sealed.json';
+
+export async function openRemoteAddon():Promise<typeof addon>{
+  const bytes=Uint8Array.from(atob(sealed),c=>c.charCodeAt(0));
+  await verifyFirmware('e01', bytes);
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Studio E01 USB v1'));
+  const key=await crypto.subtle.importKey('raw',hash,'AES-GCM',false,['decrypt']);
+  const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
+  return JSON.parse(new TextDecoder().decode(data));
+}
 
 /**
  * Writes the Drone Studio add-on to an RCSA E01-RC-V2.0 remote (APM32F103) through its ROM bootloader.
@@ -20,7 +31,8 @@ const xor = (bytes: ArrayLike<number>) => Array.from(bytes).reduce((sum, value) 
 export type E01State = 'stock' | 'studio' | 'older';
 
 /** Verify that a flash image is this remote model and build the image to write. Throws when anything is unknown. */
-export async function planE01(current: Uint8Array, action: 'install' | 'restore', patch: typeof addon = addon) {
+export async function planE01(current: Uint8Array, action: 'install' | 'restore', patch?: typeof addon) {
+  patch ??= await openRemoteAddon();
   if (current.length !== FLASH) throw new Error('อ่านหน่วยความจำรีโมตได้ไม่ครบ');
   const stockCode = current.slice(0, CODE_END);
   let hooked = 0;
@@ -52,13 +64,13 @@ export async function planE01(current: Uint8Array, action: 'install' | 'restore'
   return { state, target };
 }
 
-export async function flashE01(port: Port, action: 'install' | 'restore', progress: (percent: number, step: string) => void) {
+export async function flashE01(port: Port, action: 'install' | 'restore', progress: (percent: number, step: string) => void, saveBackup?: (data: Uint8Array)=>void) {
   const done = await claimSerial();
-  try { return await writeE01(port, action, progress); }
+  try { return await writeE01(port, action, progress, saveBackup); }
   finally { done(); }
 }
 
-async function writeE01(port: Port, action: 'install' | 'restore', progress: (percent: number, step: string) => void) {
+async function writeE01(port: Port, action: 'install' | 'restore', progress: (percent: number, step: string) => void, saveBackup?: (data: Uint8Array)=>void) {
   await port.open({ baudRate: 115200, parity: 'even' });
   const reader = port.readable?.getReader();
   const writer = port.writable?.getWriter();
@@ -134,6 +146,7 @@ async function writeE01(port: Port, action: 'install' | 'restore', progress: (pe
 
     const before = await dump('อ่านและสำรองเฟิร์มแวร์เดิม');
     const { state, target } = await planE01(before, action);
+    saveBackup?.(before.slice());
     const outside = (a: Uint8Array, b: Uint8Array) => Array.from({ length: FLASH / KIB }, (_, page) => page)
       .every(page => same(a.subarray(page * KIB, (page + 1) * KIB), b.subarray(page * KIB, (page + 1) * KIB)));
     if (!outside(before, target)) {
@@ -146,7 +159,10 @@ async function writeE01(port: Port, action: 'install' | 'restore', progress: (pe
         if (!same(after.subarray(settings, settings + KIB), before.subarray(settings, settings + KIB))) throw new Error('หน้าค่าตั้งของรีโมตเปลี่ยน');
       } catch (error) {
         progress(0, 'กำลังคืนของเดิม');
-        try { await writePages(before); }
+        try {
+          await writePages(before);
+          if(!outside(await dump('ตรวจสำเนาที่คืน'),before))throw Error('Restore verification failed');
+        }
         catch { throw new Error('เขียนไม่สำเร็จและคืนของเดิมไม่ได้ · อย่าเปิดรีโมต ให้ปิดสวิตช์ เสียบสายใหม่ แล้วกดอีกครั้ง'); }
         throw new Error(`เขียนไม่สำเร็จ คืนของเดิมแล้ว · ${(error as Error).message}`);
       }

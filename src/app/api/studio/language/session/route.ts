@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   const session = await getSession();
-  if (!session || !isAllowedEmail(session.user.email))
+  if (!session || (process.env.DRONE_STUDIO_LOCAL !== '1' && !isAllowedEmail(session.user.email)))
     return Response.json(
       { error: 'เข้าสู่ระบบด้วยอีเมลโรงเรียนเพื่อวิเคราะห์โปรเจกต์' },
       { status: 401 },

@@ -57,7 +57,7 @@ rmSync(`${standalone}/node_modules/@img`, { recursive: true, force: true });
 mkdirSync('.desktop-resources/firmware', { recursive: true });
 cpSync('firmware/studio.avr.aes', '.desktop-resources/firmware/studio.avr.aes', { force: true });
 mkdirSync('.desktop-resources/fc', { recursive: true });
-for (const file of ['studio.enc', 'fcflash', 'lowalt']) {
+for (const file of ['studio.enc', 'custom.enc', 'fc-check', 'fcflash', 'lowalt']) {
   cpSync(join('desktop/fc', file), join('.desktop-resources/fc', file), { force: true });
 }
 cpSync('src/app/icon.png', '.desktop-resources/icon.png', { force: true });

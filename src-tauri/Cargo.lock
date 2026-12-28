@@ -2060,10 +2060,11 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lukhamhan-drone-studio"
-version = "1.24.1"
+version = "1.25.0"
 dependencies = [
  "aes-gcm",
  "dunce",
+ "ring",
  "serde",
  "serde_json",
  "serialport",
@@ -2075,6 +2076,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

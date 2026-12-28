@@ -1,7 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod fc;
+mod fc_hashes;
+mod fc_profile;
+mod adb_tools;
 mod startup;
+#[cfg(windows)]
+mod windows_job;
 
 use serde::Serialize;
 use serialport::{DataBits, Parity, SerialPort, StopBits, UsbPortInfo};
@@ -99,6 +104,7 @@ impl ProjectState {
 }
 
 struct PortConnection {
+    reader: Option<thread::JoinHandle<()>>,
     port: Arc<Mutex<Box<dyn SerialPort>>>,
     closed: Arc<AtomicBool>,
 }
@@ -113,7 +119,7 @@ struct PortInfo {
     friendly_name: Option<String>,
 }
 
-fn server_origin(app: &tauri::AppHandle) -> Result<(String, Option<Child>), Box<dyn std::error::Error>> {
+fn server_origin(app: &tauri::AppHandle, ticket: &str) -> Result<(String, Option<Child>), Box<dyn std::error::Error>> {
     if cfg!(debug_assertions) {
         let origin = std::env::var("DRONE_STUDIO_RUST_DEV_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:3100".to_string());
@@ -161,6 +167,7 @@ fn server_origin(app: &tauri::AppHandle) -> Result<(String, Option<Child>), Box<
         .env("NEXT_PUBLIC_SITE_URL", &origin)
         .env("BETTER_AUTH_SECRET", &local_key)
         .env("DRONE_STUDIO_LOCAL", "1")
+        .env("DRONE_STUDIO_TICKET", ticket)
         .env("DRONE_STUDIO_LOCAL_KEY", &local_key)
         .env(
             "DRONE_STUDIO_RESOURCES",
@@ -184,6 +191,12 @@ fn server_origin(app: &tauri::AppHandle) -> Result<(String, Option<Child>), Box<
         command.process_group(0);
     }
     let mut child = command.spawn()?;
+    #[cfg(windows)]
+    if let Err(error) = windows_job::attach(&child) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error.into());
+    }
     if let Err(error) = startup::wait_for_server(&origin, Some(&mut child), Duration::from_secs(45))
     {
         let _ = child.kill();
@@ -466,22 +479,12 @@ fn open_port(
     let id = Uuid::new_v4().to_string();
     let port = Arc::new(Mutex::new(port));
     let closed = Arc::new(AtomicBool::new(false));
-    state
-        .ports
-        .lock()
-        .map_err(|_| "Serial port registry is unavailable")?
-        .insert(
-            id.clone(),
-            PortConnection {
-                port: Arc::clone(&port),
-                closed: Arc::clone(&closed),
-            },
-        );
     let reader_id = id.clone();
     let reader_app = app.clone();
-    thread::spawn(move || {
+    let reader_closed = Arc::clone(&closed);
+    let worker = thread::spawn(move || {
         let mut buffer = [0_u8; 1024];
-        while !closed.load(Ordering::Relaxed) {
+        while !reader_closed.load(Ordering::Relaxed) {
             let result = reader.read(&mut buffer);
             match result {
                 Ok(size) if size > 0 => {
@@ -506,6 +509,18 @@ fn open_port(
             }
         }
     });
+    state
+        .ports
+        .lock()
+        .map_err(|_| "Serial port registry is unavailable")?
+        .insert(
+            id.clone(),
+            PortConnection {
+                reader: Some(worker),
+                port: Arc::clone(&port),
+                closed: Arc::clone(&closed),
+            },
+        );
     Ok(id)
 }
 
@@ -565,13 +580,16 @@ fn close_port(
     id: String,
 ) -> Result<(), String> {
     assert_local_window(&window, &state)?;
-    if let Some(connection) = state
+    if let Some(mut connection) = state
         .ports
         .lock()
         .map_err(|_| "Serial port registry is unavailable")?
         .remove(&id)
     {
         connection.closed.store(true, Ordering::Relaxed);
+        if let Some(worker) = connection.reader.take() {
+            worker.join().map_err(|_| "Serial reader failed to stop")?;
+        }
     }
     Ok(())
 }
@@ -855,6 +873,24 @@ fn remove_studio_storage_entry(
 }
 
 #[tauri::command]
+async fn fc_tools(window:WebviewWindow,state:State<'_,DesktopState>,repair:bool)->Result<String,String>{
+    assert_local_window(&window,&state)?;
+    state.fc.tools(repair).await
+}
+#[tauri::command]
+async fn fc_log(window:WebviewWindow,state:State<'_,DesktopState>,serial:String)->Result<tauri::ipc::Response,String>{
+    assert_local_window(&window,&state)?;
+    Ok(tauri::ipc::Response::new(state.fc.log(&serial).await?))
+}
+#[tauri::command]
+async fn fc_import_stock(window:WebviewWindow,state:State<'_,DesktopState>,request:tauri::ipc::Request<'_>)->Result<(),String>{
+    assert_local_window(&window,&state)?;
+    let tauri::ipc::InvokeBody::Raw(raw)=request.body() else{return Err("Invalid backup".into())};
+    let len=raw.len().checked_sub(fc_profile::ROOT_SIZE).filter(|&n|n>0 && n<=128).ok_or("Invalid size")?;
+    let serial=std::str::from_utf8(&raw[..len]).map_err(|e|e.to_string())?;
+    state.fc.import_stock(serial,&raw[len..]).await
+}
+#[tauri::command]
 async fn fc_status(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
@@ -868,10 +904,10 @@ async fn fc_flash(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, DesktopState>,
-    action: String,
+    plan: fc_profile::FcFlashPlan,
 ) -> Result<fc::FcFlashResult, String> {
     assert_local_window(&window, &state)?;
-    state.fc.flash(app, &action).await
+    state.fc.flash(app, plan).await
 }
 
 #[tauri::command]
@@ -879,9 +915,25 @@ async fn fc_low_alt(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     action: String,
+    serial: String,
 ) -> Result<fc::FcLowAltResult, String> {
     assert_local_window(&window, &state)?;
-    state.fc.low_alt(&action).await
+    state.fc.low_alt(&action,&serial).await
+}
+
+#[tauri::command]
+fn prepare_update(window: WebviewWindow, state: State<'_, DesktopState>) -> Result<(), String> {
+    assert_local_window(&window, &state)?;
+    let _guard = state.fc.reserve()?;
+    let ports = state.ports.lock().map_err(|_| "Serial registry unavailable")?;
+    if !ports.is_empty() { return Err("ปิดการเชื่อมต่อ USB ก่อนติดตั้งอัปเดต".into()); }
+    #[cfg(windows)]
+    {
+        let mut server = state.server.lock().map_err(|_| "Server busy")?;
+        windows_job::terminate().map_err(|e|e.to_string())?;
+        if let Some(mut node) = server.take() { node.wait().map_err(|e| e.to_string())?; }
+    }
+    Ok(())
 }
 
 fn main() {
@@ -924,7 +976,8 @@ fn main() {
             thread::spawn(move || {
                 let app = &handle;
                 let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-                    let (origin, server) = server_origin(app).map_err(|error| error.to_string())?;
+                    let ticket = Uuid::new_v4().simple().to_string();
+                    let (origin, server) = server_origin(app, &ticket).map_err(|error| error.to_string())?;
                     let app_data = app.path().app_data_dir()?;
                     std::fs::create_dir_all(&app_data)?;
                     let web_storage = std::fs::read(app_data.join("studio-storage.json"))
@@ -995,7 +1048,8 @@ fn main() {
                     let window = WebviewWindowBuilder::new(
                         app,
                         "main",
-                        WebviewUrl::External(format!("{origin}/studio").parse()?),
+                        WebviewUrl::External(if cfg!(debug_assertions) { format!("{origin}/studio") }
+                            else { format!("{origin}/api/studio/local-session?ticket={ticket}") }.parse()?),
                     )
                     .title("Lukhamhan Drone Studio")
                     .visible(false)
@@ -1065,6 +1119,10 @@ fn main() {
             load_studio_storage,
             save_studio_storage_entry,
             remove_studio_storage_entry,
+            prepare_update,
+            fc_log,
+            fc_tools,
+            fc_import_stock,
             fc_status,
             fc_flash,
             fc_low_alt

@@ -10,5 +10,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const q = await searchParams;
   const next = process.env.DRONE_STUDIO_LOCAL === '1' ? '/studio' : safeNext(q.next);
   if (await getSession()) redirect(next);
-  return <LoginForm next={next} error={q.error} domain={ALLOWED_DOMAIN} googleReady={googleConfigured()} devPassword={devPasswordLogin()} localDesktop={process.env.DRONE_STUDIO_LOCAL === '1'} />;
+  if (process.env.DRONE_STUDIO_LOCAL === '1') return <main className="p-8">เปิด Drone Studio จากไอคอนแอปเพื่อเริ่มเซสชันใหม่</main>;
+  return <LoginForm next={next} error={q.error} domain={ALLOWED_DOMAIN} googleReady={googleConfigured()} devPassword={devPasswordLogin()} />;
 }

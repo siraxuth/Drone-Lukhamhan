@@ -26,7 +26,7 @@ function explain(code: string | undefined, domain: string) {
   return 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง ถ้ายังไม่ได้แจ้งครูผู้ดูแลชมรม';
 }
 
-export function LoginForm({ next, error, domain, googleReady, devPassword, localDesktop = false }: { next: string; error?: string; domain: string; googleReady: boolean; devPassword: boolean; localDesktop?: boolean }) {
+export function LoginForm({ next, error, domain, googleReady, devPassword }: { next: string; error?: string; domain: string; googleReady: boolean; devPassword: boolean }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(explain(error, domain) ?? '');
 
@@ -51,21 +51,6 @@ export function LoginForm({ next, error, domain, googleReady, devPassword, local
     window.location.replace(next);
   }
 
-  async function localSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault(); setBusy(true); setMsg('');
-    const form = new FormData(e.currentTarget);
-    try {
-      const response = await fetch('/api/studio/local-session', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: String(form.get('email') ?? '') }),
-      });
-      const result = await response.json();
-      if (!response.ok) { setMsg(result.error ?? 'เข้าสู่ระบบในเครื่องไม่สำเร็จ'); return; }
-      window.location.replace(next);
-    } catch { setMsg('เปิดเซิร์ฟเวอร์ในเครื่องไม่สำเร็จ ลองเปิดแอปอีกครั้ง'); }
-    finally { setBusy(false); }
-  }
-
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-24">
       <div className="absolute inset-x-0 top-0 mx-auto max-w-6xl px-4 pt-4 sm:px-6"><Breadcrumbs items={[{ label: 'เข้าสู่ระบบ' }]} wrap={false} /></div>
@@ -73,18 +58,12 @@ export function LoginForm({ next, error, domain, googleReady, devPassword, local
         <div className="grid gap-3">
           <Logo />
           <h1 id="login-title" className="font-display text-3xl font-extrabold leading-tight tracking-tight">เข้าสู่ระบบ</h1>
-          <p className="text-base leading-7 text-muted-foreground">{localDesktop ? <>กรอกอีเมลโรงเรียน <b className="text-foreground">@{domain}</b> เพื่อเปิด Studio ในเครื่องนี้ได้แม้ไม่มีอินเทอร์เน็ต</> : <>ใช้บัญชี Google ของโรงเรียน <b className="text-foreground">@{domain}</b> เพื่อ{next === '/studio' ? 'เปิด Drone Studio เขียนโปรแกรมและอัปโหลดลงโดรน' : 'เรียนแบบทีละขั้น ทำภารกิจรายวัน และดูอันดับ'}</>}</p>
+          <p className="text-base leading-7 text-muted-foreground"><>ใช้บัญชี Google ของโรงเรียน <b className="text-foreground">@{domain}</b> เพื่อ{next === '/studio' ? 'เปิด Drone Studio เขียนโปรแกรมและอัปโหลดลงโดรน' : 'เรียนแบบทีละขั้น ทำภารกิจรายวัน และดูอันดับ'}</></p>
         </div>
 
         {msg && <p role="alert" className="flex items-start gap-2 squircle-xl border border-brand-red/40 bg-brand-red/10 px-3 py-2 text-sm text-brand-red"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{msg}</p>}
 
-        {localDesktop ? (
-          <form onSubmit={localSubmit} className="grid gap-3">
-            <div className="grid gap-2"><Label htmlFor="local-school-email">อีเมลโรงเรียน</Label><Input id="local-school-email" name="email" type="email" required autoComplete="email" placeholder={`name@${domain}`} /></div>
-            <p className="text-xs leading-relaxed text-muted-foreground">อีเมลนี้ใช้สร้างโปรไฟล์ในเครื่องและไม่ส่งไปยังฐานข้อมูลหรือบริการออนไลน์</p>
-            <Button type="submit" size="lg" disabled={busy}>{busy ? 'กำลังเปิด Studio…' : 'เข้าสู่ระบบในเครื่อง'}</Button>
-          </form>
-        ) : googleReady ? (
+        {googleReady ? (
           <Button size="lg" variant="outline" className="h-12 gap-3 text-base" onClick={google} disabled={busy}>
             <GoogleMark /> {busy ? 'กำลังไป Google…' : `เข้าสู่ระบบด้วย Google @${domain}`}
           </Button>
@@ -92,7 +71,7 @@ export function LoginForm({ next, error, domain, googleReady, devPassword, local
           <p className="squircle-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted-foreground">ยังไม่ได้ตั้งค่า Google OAuth (ต้องมี <code className="font-mono">GOOGLE_CLIENT_ID</code> และ <code className="font-mono">GOOGLE_CLIENT_SECRET</code> ดูขั้นตอนใน DEPLOY.md)</p>
         )}
 
-        {!localDesktop && devPassword && (
+        {devPassword && (
           <form onSubmit={devSubmit} className="grid gap-3 border-t border-line pt-4">
             <p className="text-sm font-semibold">ทางเข้าสำหรับพัฒนา (เห็นเฉพาะในเครื่อง)</p>
             <div className="grid gap-2"><Label htmlFor="email">อีเมล</Label><Input id="email" name="email" type="email" required autoComplete="email" /></div>

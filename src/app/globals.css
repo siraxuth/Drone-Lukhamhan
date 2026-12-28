@@ -614,6 +614,8 @@ html[data-model-seen] .model-loader { display: none; }
 }
 [data-studio-chrome="dark"] {
 	color-scheme: dark;
+	--surface-2: #29383c;
+	--destructive: #ff9a94;
 	--canvas: #1d2528;
 	--surface: #191f22;
 	--line: #384348;
@@ -625,6 +627,8 @@ html[data-model-seen] .model-loader { display: none; }
 }
 [data-studio-chrome="light"] {
 	color-scheme: light;
+	--surface-2: #e3edef;
+	--destructive: #aa2732;
 	--canvas: #ffffff;
 	--surface: #f3f6f6;
 	--line: #cbd8da;
@@ -633,6 +637,19 @@ html[data-model-seen] .model-loader { display: none; }
 	--primary: #007c82;
 	--primary-foreground: #ffffff;
 	--accent: #dcebed;
+}
+/* The Studio theme is independent of the site's .dark class. */
+[data-studio-chrome] [data-slot="switch"][data-unchecked] {
+	background-color: var(--muted-foreground);
+}
+[data-studio-chrome] [data-slot="switch-thumb"][data-unchecked] {
+	background-color: var(--canvas);
+}
+[data-studio-chrome] [data-slot="switch-thumb"][data-checked] {
+	background-color: var(--primary-foreground);
+}
+[data-studio-chrome] [data-slot="input"]:focus-visible {
+	outline-color: var(--ring);
 }
 [data-studio-file-tabs] [role="tab"][aria-selected="true"] {
 	background: var(--canvas);

@@ -5,13 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published release to test
-        default: v1.16.1
+        description: Published version to upgrade from
+        default: v1.24.1
         required: true
 permissions:
   contents: read
 jobs:
-  windows-baseline:
+  windows-upgrade:
+    needs: windows-build
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 15
@@ -21,11 +22,19 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag || 'v1.16.1' }}
+          RELEASE_TAG: ${{ inputs.tag || 'v1.24.1' }}
         run: gh release download "$env:RELEASE_TAG" --pattern Lukhamhan-Drone-Studio-Windows-x64.exe --dir installer
-      - name: Install, start and compile with the packaged Windows app
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-upgrade-candidate
+          path: candidate
+      - name: Upgrade a locked Studio installation and test the new compiler
         shell: pwsh
-        run: tools/desktop/test-windows-install.ps1 -Installer installer/Lukhamhan-Drone-Studio-Windows-x64.exe
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installer = @(Get-ChildItem candidate/*.exe)
+          if ($installer.Count -ne 1) { throw 'Missing upgrade candidate' }
+          tools/desktop/test-windows-install.ps1 -PreviousInstaller installer/Lukhamhan-Drone-Studio-Windows-x64.exe -Installer $installer[0].FullName -ExpectedVersion $version
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,6 +65,12 @@ jobs:
       - name: Build Windows installer for startup test
         shell: pwsh
         run: bunx tauri build --bundles nsis --config src-tauri/tauri.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: windows-upgrade-candidate
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          retention-days: 1
       - name: Test actual installed app
         shell: pwsh
         run: |

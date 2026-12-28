@@ -53,6 +53,7 @@ async function start() {
       PORT: String(port),
       DRONE_STUDIO_LOCAL: '1',
       DRONE_STUDIO_LOCAL_KEY: key,
+      DRONE_STUDIO_TICKET: key.slice(0,32),
       DRONE_STUDIO_RESOURCES: resolve(process.env.DRONE_TEST_RESOURCES || '.desktop-resources'),
       DRONE_STUDIO_USER_DATA: data,
       BETTER_AUTH_URL: origin,
@@ -80,12 +81,12 @@ async function start() {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
-  const login = await fetch(origin + '/api/studio/local-session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify({ email: 'workspace-probe@lukhamhan.ac.th' }),
-  });
-  if (!login.ok) throw new Error('Local session failed');
+  const unauthorized = await fetch(origin + '/api/studio/firmware/source');
+  if (unauthorized.status !== 401) throw new Error('Missing desktop session accepted');
+  const invalid = await fetch(origin + '/api/studio/local-session?ticket=invalid', {redirect:'manual'});
+  if (invalid.status !== 404) throw new Error('Invalid launch ticket accepted');
+  const login = await fetch(origin + '/api/studio/local-session?ticket=' + key.slice(0,32), {redirect:'manual'});
+  if (login.status !== 303 || login.headers.get('location') !== '/studio') throw new Error('Local launch failed');
   cookie = login.headers.get('set-cookie').split(';')[0];
 }
 async function request(path, init = {}) {

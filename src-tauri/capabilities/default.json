@@ -29,6 +29,10 @@
     "allow-load-studio-storage",
     "allow-save-studio-storage-entry",
     "allow-remove-studio-storage-entry",
+    "allow-prepare-update",
+    "allow-fc-log",
+    "allow-fc-tools",
+    "allow-fc-import-stock",
     "allow-fc-status",
     "allow-fc-flash",
     "allow-fc-low-alt"

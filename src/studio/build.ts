@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { strToU8, zipSync } from 'fflate';
 import { isCallStep, isIfStep, isRepeatStep, keyName, printStep, remoteBindings, type Mission, type Step } from './program';
 import { type StudioConfig } from './catalog';
+import { verifyFirmware } from './firmware-integrity';
 import { firmwareFiles, openFirmware } from './firmware-bundle';
 import { prepareLocalToolchain } from './local-toolchain';
 import { applyArduinoConfig, arduinoSketchSource, sketchDefaults } from './arduino-project';
@@ -124,7 +125,9 @@ export async function readStudioFirmwareFiles() {
   const bundlePath = process.env.STUDIO_FIRMWARE_BUNDLE
     || (process.env.DRONE_STUDIO_RESOURCES && join(process.env.DRONE_STUDIO_RESOURCES, 'firmware', 'studio.avr.aes'))
     || join(process.cwd(), 'firmware', 'studio.avr.aes');
-  return upgradeLegacyServoSources(openFirmware(await readFile(/* turbopackIgnore: true */ bundlePath)));
+  const data = await readFile(/* turbopackIgnore: true */ bundlePath);
+  await verifyFirmware('nano', data);
+  return upgradeLegacyServoSources(openFirmware(data));
 }
 
 function applyFirmwareOverrides(base: Record<string, string>, overrides?: Record<string, string>) {

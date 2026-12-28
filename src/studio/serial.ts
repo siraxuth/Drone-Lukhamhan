@@ -1,3 +1,4 @@
+import type { FcFlashPlan, FcStatus } from './firmware-profiles';
 import type { ServoPortNumber } from './servo-ports';
 
 const flashLimit = 30_720;
@@ -59,9 +60,12 @@ type NativeSerialBridge = {
   onData(id: string, listener: (data: number[]) => void): () => void;
   onError(id: string, listener: (message: string) => void): () => void;
   getUpdateState(): Promise<DesktopUpdateState>;
-  fcStatus?(): Promise<{ serial: string; state: 'stock' | 'studio' | null }>;
-  fcLowAlt?(action: 'check' | 'patch' | 'restore'): Promise<{ state: 'low' | 'stock' | 'partial'; persistent: boolean }>;
-  fcFlash?(action: 'install' | 'restore'): Promise<{ state: 'stock' | 'studio'; changed: boolean; backup?: string }>;
+  fcStatus?(): Promise<FcStatus>;
+  fcTools?(repair:boolean):Promise<string>;
+  fcLog?(serial:string):Promise<ArrayBuffer>;
+  fcImportStock?(serial:string,bytes:Uint8Array):Promise<void>;
+  fcLowAlt?(action: 'check' | 'patch' | 'restore',serial:string): Promise<{ state: 'low' | 'stock' | 'partial'; persistent: boolean }>;
+  fcFlash?(plan: FcFlashPlan): Promise<{ state: 'stock' | 'studio' | 'custom'; changed: boolean; backup?: string }>;
   onFcProgress?(listener: (state: { percent: number; step: string }) => void): () => void;
   checkForUpdates(): Promise<DesktopUpdateState>;
   downloadUpdate(): Promise<DesktopUpdateState>;
@@ -83,6 +87,7 @@ type NativeSerialBridge = {
 function isDroneUsbSerialInfo(port: NativePortInfo) {
   const vendorId = port.vendorId && /^[\da-f]+$/i.test(port.vendorId) ? Number.parseInt(port.vendorId, 16) : undefined;
   if (vendorId && supportedUsbSerialVendors.has(vendorId)) return true;
+  if (/^COM[1-9]\d*$/i.test(port.path)) return true;
   return /^\/dev\/(?:ttyUSB\d+|ttyACM\d+|cu\.usb(?:serial|modem)[\w.-]*|tty\.usb(?:serial|modem)[\w.-]*)$/i.test(port.path);
 }
 
@@ -357,10 +362,16 @@ export async function flashNano(port: Port, firmware: Uint8Array, baudRate: 5760
       await writer.write(commands);
       await readReply();
       await readReply();
-      progress(Math.round((offset + pageSize) / firmware.length * 95));
+      progress(Math.round((offset + pageSize) / firmware.length * 65));
     }
-    progress(100);
+    for (let offset = 0; offset < firmware.length; offset += pageSize) {
+      await exchange([0x55, (offset >> 1) & 255, offset >> 9]);
+      const actual=await exchange([0x74, 0, pageSize, 0x46],pageSize);
+      if(actual.some((v,i)=>v!==firmware[offset+i]))throw Error('อ่านกลับไม่ตรงที่ไบต์ '+offset+' · ไม่เขียนซ้ำอัตโนมัติ');
+      progress(65+Math.floor((offset+pageSize)/firmware.length*34));
+    }
   });
+  progress(100);
 }
 
 /** Try the classic Nano bootloader first, then retry a fresh reset at the newer baud rate. */
@@ -371,6 +382,7 @@ export async function flashNanoAuto(
   onRetry?: () => void,
 ) {
   const canRetry = (error: unknown) => {
+    if(error instanceof NanoTransferError)return false;
     const message = error instanceof Error ? error.message : String(error);
     return message.includes('บอร์ดไม่ตอบสนอง')
       || message.includes('Bootloader ส่งข้อมูลผิดรูปแบบ')
@@ -388,6 +400,14 @@ export async function flashNanoAuto(
       if (!canRetry(secondError)) throw secondError;
       throw new Error('Nano ไม่ตอบที่ 57600 หรือ 115200 · ตรวจว่าเลือกพอร์ตของ Nano, ปิด Serial Monitor และกด RESET ตอนเริ่มอัปโหลด');
     }
+  }
+}
+
+export async function readNanoAuto(port:Port,progress:(n:number)=>void){
+  try{return await readNano(port,57600,progress)}
+  catch(e){
+    if(e instanceof NanoTransferError || !/บอร์ดไม่ตอบสนอง|Bootloader ส่งข้อมูลผิดรูปแบบ|ไม่ตอบด้วยลายเซ็น/.test(String(e))) throw e;
+    return readNano(port,115200,progress);
   }
 }
 
@@ -426,7 +446,7 @@ export function holdSerial(release: SerialHolder) {
 }
 export async function claimSerial() {
   serialClaims++;
-  await Promise.all([...serialHolders].map(release => release()));
+  try { await Promise.all([...serialHolders].map(release => release())); } catch(error) { serialClaims--; throw error; }
   return () => { serialClaims--; };
 }
 
@@ -435,6 +455,8 @@ async function withNano(port: Port, baudRate: 57600 | 115200, action: (session: 
   try { await talkNano(port, baudRate, action); }
   finally { done(); }
 }
+
+class NanoTransferError extends Error {}
 
 async function talkNano(port: Port, baudRate: 57600 | 115200, action: (session: NanoSession) => Promise<void>) {
   await port.open({ baudRate });
@@ -504,8 +526,10 @@ async function talkNano(port: Port, baudRate: 57600 | 115200, action: (session: 
     if (signature.join() !== '30,149,15') throw new Error('พอร์ตนี้ไม่ตอบด้วยลายเซ็น ATmega328P');
     await exchange([0x50]);
 
-    await action({ writer, frame, readReply, exchange });
-    await exchange([0x51]);
+    try {
+      await action({ writer, frame, readReply, exchange });
+      await exchange([0x51]);
+    } catch(error) { throw new NanoTransferError(String(error)); }
   } finally {
     try { await reader?.cancel(); } catch { /* Device may have disconnected. */ }
     reader?.releaseLock();

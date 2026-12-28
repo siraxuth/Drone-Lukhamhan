@@ -26,6 +26,29 @@ The app stores Studio profiles, code drafts, blocks, servo values, theme choices
 
 The native tray can reopen Studio, Simulator, Docs, or one of the ten most recently opened project files. Closing the window hides it in the tray; choose **Quit Drone Studio** to exit.
 
+Desktop starts directly in the OS account's workspace. A single legacy email workspace opens automatically. With multiple previous workspaces, use **Legacy workspace** in Studio. The original folders remain separate. School sign-in on the website and optional cloud linking are unchanged.
+
+## Firmware Studio 1.25
+
+Open **Tools → Remote and firmware** for the original ready-made workflow, or **Tools → Firmware Studio** for customization. Switching views keeps the current draft. Installing Studio Stable or Factory from Ready-made sends only the chosen FC image. Nano uploads continue to use the current project. Remove all propellers before connecting a board. A combined JSON profile describes the three devices. Select each device, confirm its port or serial number, then apply separately. The applied list reports results for this session. A preset changes the draft immediately. Review the differences and use Undo before saving a project if necessary.
+
+- **FC** — Connect one supported RCSA EDU or Ghost II by USB, then select **Check FC**. **Check ADB and USB** reports the bundled tool version and Windows device errors. **Repair ADB** uses the checksum-verified installer copies. Code 28 in Device Manager requires a suitable driver. A COM port alone cannot substitute for the FC ADB interface.
+- **Factory** needs a matching factory image. Studio saves it on first reading a factory image for backup or installation. For an already modified drone, import a previously saved matching factory image under Backups. A verified legacy stock.bin is also accepted. The signed **Studio Stable** payload is unchanged. **Custom** selects one of eight known images by altitude, takeoff X/Y capture and height-command X/Y capture. The on-board helper reads the other settings from `/netPrivate/studio-v1`. Temporary altitude changes expire at reboot.
+- The per-serial folder under `fc-backups` holds image backups and Custom settings sidecars. Preserve the folder together. Unknown images cannot be overwritten. If verification fails, keep the FC powered and reconnect the same unit before attempting recovery. Flow indicates process presence. The separate safe-state check reads the disarm flag, attitude validity, roll, pitch and optical-flow velocities. No direct PID, motor-frequency or IMU writes are available.
+- **Nano** — Changes update the project source. Compare shows changed lines and opens the file in the editor. Save the project to preserve it outside the local draft. If a hand-edited expression conflicts with a controlled literal, resolve it in the editor first. Per-port angles and pulse limits affect degree commands when per-port calibration is enabled. Grab, release and lift values generate commands when inserted into a mission. Remote button mappings use existing handlers. Bootloader speed selection stops retrying once transfer starts.
+- **E01** — With the switch off and USB connected, select install or restore. The application backs up the remote before erasing changed code pages. It preserves settings page 47 and compares the result against the expected full image.
+- Use **Update now** to save the local draft, download the signed update and restart. If code changes or a hardware operation starts during download, finish editing or close the connection, then choose **Install and restart**. This does not overwrite an existing project file.
+
+### Release checks
+
+1. Run the Desktop installed smoke test workflow with baseline `v1.24.1`. Repeat on clean Windows 10 and 11 machines. Verify offline startup, a legacy project, ADB and DLL repair, wrong/missing drivers, occupied ports, old bundled Node shutdown, unrelated Node survival and automatic restart.
+2. Run `bun test --timeout 90000 ./tests/studio*.test.ts ./tools/desktop/*.test.js`. Use the provisioned AVR toolchain for emulator tests. With a private factory backup, run `DRONE_FC_STOCK=/private/stock.bin cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored`.
+3. On a bench with propellers removed, verify all eight FC images, disarmed/upright gating, calibration, flip recovery and return to Stable. Check readback with both Nano bootloaders and E01 calibration preservation. Simulate corrupt images and disconnections without disconnecting live hardware during an erase. Require controlled flight tests before certifying any preset, including Competition.
+
+### Firmware maintenance
+
+Build the variants from the unmodified private Stable rootfs with `python tools/fc/build_custom.py STABLE OUTPUT --squashfs-tools DIRECTORY`. Package with `node tools/fc/pack-custom.cjs OUTPUT FACTORY UNSQUASHFS`. Keep all raw images private. After changing reviewed encrypted payloads, run `node tools/studio/sign-firmware.mjs` once and review the resulting manifest alongside the files. The signing tool creates a fresh P-256 key for that set and never stores the private key. The public key and signatures are pinned in the application, whose updater has its own release signature. AES-GCM protects packaged data at rest. An offline client can still expose code at runtime, and supported Nano source remains editable and exportable.
+
 ## Editor and settings
 
 Studio uses the same Monaco code editor on desktop and the website. Monaco, its worker and Blockly media are packaged locally, so C++ syntax highlighting, command suggestions, Ctrl+D, Alt-click multi-cursor, and configurable shortcuts work offline. `drone.` and `pArduino->` suggestions are filtered by their receiver, and bare `delay` suggestions do not match unrelated identifiers such as `digitaldelay`.
@@ -44,7 +67,7 @@ The Servo tab supports PORT1–PORT6 and live serial tuning. The values can be i
 
 ## Startup diagnostics
 
-The local Node server starts without a console window on Windows. The app waits for the local login page before opening its webview, and displays a native error message when setup fails. `local-server.log`, `local-server.previous.log`, `startup.json`, and `startup-error.log` are kept in the app data directory listed above. Logs contain local diagnostics; the application does not upload them automatically. The Windows release gate installs the actual NSIS package into a path containing spaces, starts it from another working directory, checks the local server, and compiles an Arduino sketch without opening a USB port.
+The local Node server starts without a console window on Windows. The app waits for the local Studio server and opens its webview with a fresh launch ticket. A native error appears if setup fails. `local-server.log`, `local-server.previous.log`, `startup.json`, and `startup-error.log` are kept in the app data directory listed above. Logs contain local diagnostics; the application does not upload them automatically. The Windows release gate installs the actual NSIS package into a path containing spaces, starts it from another working directory, checks the local server, and compiles an Arduino sketch without opening a USB port.
 
 Linux portable archives from 1.16.0 and earlier contained a Debian-marked binary. On distributions without `dpkg`, replace that old portable installation once with the 1.16.1 AppImage or its portable archive. Subsequent in-app updates use the signed AppImage payload.
 
