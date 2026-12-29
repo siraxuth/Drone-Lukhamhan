@@ -1,12 +1,12 @@
 name: Release
 
-# กดรันเองที่แท็บ Actions: รวม main เข้า release (ทำให้เว็บจริงอัปเดต) + ติดแท็กเวอร์ชันจาก package.json
+# desktop ออกโปรแกรมอย่างเดียว ส่วน release อัปเดตสาขาเว็บด้วย
 # ทำได้เมื่อ CI ของ main ผ่านแล้ว และ CHANGELOG.md มีหัวข้อของเวอร์ชันนั้น
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'พิมพ์ release เพื่อยืนยันว่าจะอัปเดตเว็บจริง'
+        description: 'พิมพ์ desktop เพื่อออกโปรแกรมอย่างเดียว หรือ release เพื่ออัปเดตสาขาเว็บด้วย'
         required: true
 
 permissions:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   release:
-    if: ${{ inputs.confirm == 'release' }}
+    if: ${{ inputs.confirm == 'desktop' || inputs.confirm == 'release' }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -50,6 +50,7 @@ jobs:
         run: |
           awk '/^## \[${{ steps.v.outputs.version }}\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > release-notes.md
       - name: รวม main เข้า release (fast-forward)
+        if: inputs.confirm == 'release'
         run: |
           git fetch origin release || true
           git checkout -B release origin/release 2>/dev/null || git checkout -b release

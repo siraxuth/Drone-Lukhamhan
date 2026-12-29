@@ -8,11 +8,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Push และ deploy
+## Push, Release โปรแกรม และ deploy เว็บ
 
 เมื่อผู้ใช้สั่งให้ push ให้ commit และ push ขึ้นสาขาที่กำลังทำงานหรือสาขาที่ผู้ใช้ระบุ ตรวจว่า commit ถึง remote แล้วรายงานสาขาและ commit ให้ผู้ใช้ทราบ
 
-ผู้ใช้จะกด deploy เอง ห้ามเริ่ม Release workflow, อัปเดตสาขา `release`, สร้างแท็กเผยแพร่ หรือกด deploy ใน Komodo หรือระบบอื่นจากคำสั่ง push ไม่ต้องขอ URL หรือข้อมูลเข้าระบบ deploy เพื่อทำงาน push
+เมื่อผู้ใช้สั่ง push ให้ปล่อย Release ของโปรแกรม Drone Studio Desktop ด้วย เว้นแต่ผู้ใช้ระบุให้ push อย่างเดียว ตรวจเลขเวอร์ชันและ CHANGELOG ให้ตรงกัน รอให้ CI ของ commit ที่จะเผยแพร่บน `main` ผ่าน แล้วรัน `gh workflow run release.yml --ref main -f confirm=desktop` ติดตามจนเผยแพร่สำเร็จ ตรวจตัวติดตั้งและไฟล์อัปเดต แล้วส่งลิงก์ GitHub Release ให้ผู้ใช้ หาก commit ยังไม่อยู่บน `main` ให้แจ้งผู้ใช้และอย่าปล่อยโปรแกรมจากโค้ดคนละรุ่น
+
+ผู้ใช้จะกด deploy เว็บเอง ห้ามอัปเดตสาขา `release` ใช้ `confirm=release` หรือกด deploy เว็บใน Komodo หรือระบบอื่นจากคำสั่ง push ไม่ต้องขอ URL หรือข้อมูลเข้าระบบ deploy เว็บ
 
 ## Skills ของ repo นี้
 
