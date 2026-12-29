@@ -20,4 +20,14 @@ docs-images.md
 .env.*
 !.env.example
 
+.deklw.generated.*
 /firmware/studio/
+
+# Local desktop bundles and caches are never needed by the web runtime.
+/.desktop-resources/
+/.desktop-cache/
+/.tauri-resources/
+/src-tauri/target/
+/release/
+/public/desktop-docs/
+/logs/

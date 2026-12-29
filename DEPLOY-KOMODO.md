@@ -37,7 +37,7 @@ DEPLOY.md เดิมยังใช้ได้ทุกอย่างที�
 
 - Docker กับ Docker Compose v2 (`docker compose version`)
 - RAM ว่างอย่างน้อย **2 GB** ตอน build (Next.js build กินเยอะ ถ้าเครื่องเล็กให้เพิ่ม swap ไม่งั้น build ถูกฆ่ากลางทาง)
-- ที่ว่างดิสก์ประมาณ 3 GB สำหรับ image และ cache
+- ตรวจพื้นที่ว่างบนพาร์ติชันที่เก็บ Docker และ containerd ก่อน build โดยเผื่อพื้นที่สำหรับ dependency, cache และ image รุ่นเดิมที่ยังรันอยู่ด้วย
 - ออกอินเทอร์เน็ตได้ (เว็บต่อ Neon, R2, Google ผ่านเน็ต และ cloudflared ต่อออกไปหา Cloudflare)
 
 สร้างเครือข่าย (ทำครั้งเดียว ถ้ามีอยู่แล้วจะขึ้น error ว่ามีแล้ว ข้ามได้):
@@ -159,6 +159,21 @@ curl -sSI https://drone.dekgp.com/api/studio/desktop-installer | head
 - ชื่อโปรเจกต์ compose `drone-lukhamhan` แยก volume / เครือข่ายอัตโนมัติจาก stack อื่น (stack นี้ไม่มี volume เพราะเก็บข้อมูลที่ Neon กับ R2)
 - cloudflared ของเว็บนี้เป็นอุโมงค์แยก (token แยก) ถ้าเซิร์ฟเวอร์มี cloudflared ตัวอื่นอยู่แล้ว ไม่ชนกัน ตราบใดที่ไม่ใช้ token เดียวกัน
 - ถ้าอยากใช้ cloudflared ตัวเดียวร่วมกับเว็บอื่น: ลบ service `drone-lukhamhan-tunnel` และ `TUNNEL_TOKEN` ออก ให้ cloudflared ตัวนั้นอยู่บนเครือข่าย `46554454` แล้วเพิ่ม Public Hostname `drone.dekgp.com` → `http://drone-lukhamhan-web:3000` ในอุโมงค์เดิม
+
+## ตรวจพื้นที่ก่อน Deploy
+
+```sh
+df -h / /var/lib/docker /var/lib/containerd
+df -ih /
+sudo docker system df -v
+sudo docker ps -as
+```
+
+ดูคอลัมน์ `UNIQUE SIZE` เพื่อแยกพื้นที่ของแต่ละ image ออกจาก layer ที่ใช้ร่วมกัน ส่วน `SIZE` ของ container คือข้อมูลที่เขียนเพิ่ม ไม่รวม volume และ log อย่านำยอดของ containerd มาบวกซ้ำกับยอด image และ build cache
+
+ถ้า build ล้มด้วย `no space left on device` ให้ตรวจว่าไม่มีงาน build อื่นกำลังรัน แล้วพิจารณาล้างเฉพาะ cache ที่ไม่ได้ใช้เกิน 24 ชั่วโมงด้วย `sudo docker builder prune -a --filter "until=24h"` คำสั่งนี้มีผลกับทุกโปรเจกต์บน builder เดียวกัน และอาจทำให้ build ถัดไปช้าลง ตรวจพื้นที่อีกครั้งก่อน Deploy ห้ามลบไฟล์ภายใน containerd โดยตรง
+
+Compose จำกัด log ของแต่ละบริการไว้ 3 ไฟล์ ไฟล์ละ 10 MB เมื่อสร้าง container ใหม่ ส่วนแคชรูปของ Next.js ในเว็บแบบ standalone จำกัดไว้ 128 MiB
 
 ## แก้ปัญหา
 

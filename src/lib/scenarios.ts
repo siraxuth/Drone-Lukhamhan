@@ -14,10 +14,14 @@ export const PATTERNS: Array<{ id: ScenarioPattern; label: string; text: string 
 ];
 
 type Base = { id: string; x: number; y: number };
+export const PAD_ROLES = ['takeoff', 'checkpoint', 'reload'] as const;
+export type PadRole = typeof PAD_ROLES[number];
+export const padLabels = { takeoff: 'Takeoff', checkpoint: 'Checkpoint', reload: 'Reload' } as const;
 export type SceneObject =
+  | (Base & { type: 'pad'; role: PadRole; height?: number; points?: number })
   | (Base & { type: 'waypoint'; r?: number; zMin?: number; zMax?: number; points?: number; order?: number })
   | (Base & { type: 'hoop'; size?: number; yaw?: number; zMin?: number; zMax?: number; points?: number })
-  | (Base & { type: 'platform'; r?: number; requiredBalls?: number })
+  | (Base & { type: 'platform'; height?: number; reload?: boolean; skin?: 'orbit' | 'pulse' | 'sector'; r?: number; requiredBalls?: number })
   | (Base & { type: 'balloon'; z?: number })
   | (Base & { type: 'target'; cz?: number; r?: number });
 
@@ -54,15 +58,16 @@ export function baseAt(c: StartBase): { x: number; y: number } | null {
 export const startOf = (c: StartBase): StartPoint => c.start ?? DEFAULT_START;
 
 export const OBJECT_LABEL: Record<SceneObject['type'], string> = {
-  waypoint: 'จุดผ่าน', hoop: 'ห่วง', platform: 'แท่นทิ้งบอล', balloon: 'ลูกโป่ง', target: 'เป้ายิง',
+  pad: 'ฐานสี่เหลี่ยม', waypoint: 'จุดผ่าน', hoop: 'ห่วง', platform: 'แท่นทิ้งบอล', balloon: 'ลูกโป่ง', target: 'เป้ายิง',
 };
 
 const num = (min: number, max: number) => z.number().min(min).max(max);
 const base = { id: z.string().min(1).max(40), x: num(-5, 5), y: num(-5, 5) };
 const objectSchema = z.discriminatedUnion('type', [
+  z.object({ ...base, type: z.literal('pad'), role: z.enum(PAD_ROLES), height: num(5, 150).optional(), points: num(0, 100).optional() }),
   z.object({ ...base, type: z.literal('waypoint'), r: num(10, 200).optional(), zMin: num(0, 300).optional(), zMax: num(0, 300).optional(), points: num(0, 100).optional(), order: num(1, 99).optional() }),
   z.object({ ...base, type: z.literal('hoop'), size: num(0.3, 3).optional(), yaw: num(-360, 360).optional(), zMin: num(0, 300).optional(), zMax: num(0, 300).optional(), points: num(0, 100).optional() }),
-  z.object({ ...base, type: z.literal('platform'), r: num(0.2, 2).optional(), requiredBalls: z.number().int().min(1).max(40).optional() }),
+  z.object({ ...base, type: z.literal('platform'), height: num(5, 150).optional(), reload: z.boolean().optional(), skin: z.enum(['orbit', 'pulse', 'sector']).optional(), r: num(0.2, 2).optional(), requiredBalls: z.number().int().min(1).max(40).optional() }),
   z.object({ ...base, type: z.literal('balloon'), z: num(30, 250).optional() }),
   z.object({ ...base, type: z.literal('target'), cz: num(30, 250).optional(), r: num(10, 100).optional() }),
 ]);
@@ -128,9 +133,9 @@ export function maxScore(c: ScenarioConfig): number | null {
   if (c.pattern === 'standard') return null;
   let s = 10; // ลงจอด (บนฐาน หรือที่ไหนก็ได้ถ้าไม่มีฐาน)
   for (const o of c.objects) {
-    if (o.type === 'waypoint') s += o.points ?? 10;
+    if (o.type === 'waypoint' || (o.type === 'pad' && o.role === 'checkpoint')) s += o.points ?? 10;
     else if (o.type === 'hoop') s += o.points ?? 15;
-    else if (o.type === 'platform') s += o.requiredBalls ?? 20;
+    else if (o.type === 'platform' && !o.reload) s += o.requiredBalls ?? 20;
     else if (o.type === 'balloon') s += 5;
     else if (o.type === 'target') s += 20;
   }

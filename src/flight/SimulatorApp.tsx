@@ -27,6 +27,7 @@ import { ScenePreview } from '@/field/ScenePlan';
 import { currentSeason as season } from '@/rules';
 import { LEVELS, maxScore, PATTERNS, type ScenarioView, type SceneObject } from '@/lib/scenarios';
 import { commandsFor } from './commands';
+import { relayLoad, relayMat, relayTag } from '@/field/relay';
 import { amberMat } from '@/field/practice';
 import { buildScenarioConfig } from './config';
 import { FlightRunner } from './FlightRunner';
@@ -379,14 +380,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     ...commandsFor('parduino').filter(command => command.insert.startsWith('pArduino->')).map(command => ({ ...command, owner: 'pArduino' })),
     ...keyCommands,
   ] : practiceCommands, [remoteOnly]);
-  const payload = payloads[sc.slug] ?? EMPTY_PAYLOAD;
+  const payload = payloads[sc.slug] ?? (sc.config.tags?.includes(relayTag) ? relayLoad : EMPTY_PAYLOAD);
   const payloadChannels = countsFor(payload);
   const requestedChannels = countsFor(loadCount);
   const requestedLoadReady = PAYLOAD_CHANNELS.every(channel =>
     payloadChannels[channel] === requestedChannels[channel]
     && (payload.installed ?? payloadChannels)[channel] === requestedChannels[channel]);
   const config = useMemo(() => ({ ...buildScenarioConfig(sc.config), style, initialPayload: payload, ...(customDrone?{blueprint}: {}) }), [sc, style, payload, customDrone, blueprint]);
-  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { mat: sc.slug.startsWith('amber-') ? amberMat : undefined, pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
+  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { mat: sc.config.tags?.includes(relayTag) ? relayMat : sc.slug.startsWith('amber-') ? amberMat : undefined, pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
   const max = maxScore(sc.config);
   const pat = PATTERNS.find((p) => p.id === sc.config.pattern);
 
@@ -670,7 +671,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <section data-simulator-stage data-tour="sim-stage" aria-label={t("สนามจำลอง", "Simulator")} className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
           <div className="min-w-0 squircle-2xl border border-line bg-surface">
             <div className="flex min-w-0 items-center gap-2 px-3 py-2">
-            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{localLevel(sc.level)} · {pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
+            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{localLevel(sc.level)} · {sc.config.tags?.includes(relayTag) ? relayTag : pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
               <Button size="sm" variant="outline" className="min-h-9" data-tour="sim-brief-toggle" aria-expanded={briefOpen} aria-controls="sim-mission-brief" onClick={() => setBriefOpen(!briefOpen)}>
                 <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${briefOpen ? 'rotate-180' : ''}`} />
                 {briefOpen ? t("ซ่อนโจทย์", "Hide brief") : t("อ่านโจทย์", "Read brief")}
@@ -784,9 +785,15 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <DialogContent className="max-h-[90svh] w-[96vw] gap-4 overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
           <DialogHeader><DialogTitle className="font-display text-2xl font-extrabold">{t("เลือกภารกิจ", "Choose mission")}</DialogTitle><DialogDescription>เพิ่งเริ่มเขียนโค้ด ให้เริ่มจาก 6 ด่านแรกด้านล่าง หรือค้นหาและกรองจากทั้งหมด กดการ์ดหนึ่งครั้งเพื่อเลือก</DialogDescription></DialogHeader>
           <section className="flex flex-wrap items-center gap-2 squircle-2xl border border-line bg-surface-2 px-3 py-2" aria-label={t("ภารกิจที่เลือกอยู่", "Selected mission")}>
-            <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
+            <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{sc.config.tags?.includes(relayTag) ? relayTag : pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
             <Button size="sm" className="min-h-9" onClick={() => setPanel(null)}>{t("ใช้ด่านนี้ต่อ", "Continue this mission")}</Button>
           </section>
+          {categories.includes(relayTag) && <Button size="sm" className="justify-self-start" variant={missionType === relayTag ? 'default' : 'outline'}
+            aria-pressed={missionType === relayTag} onClick={() => {
+              setMissionLevel('ทุกระดับ');
+              setMissionSearch('');
+              setMissionType(missionType === relayTag ? 'ทุกประเภท' : relayTag);
+            }}>สนามผลัดส่งบอล · 8 ภารกิจ</Button>}
           {categories.includes('สนามสีส้ม') && <Button className="justify-self-start" size="sm" variant={missionType === 'สนามสีส้ม' ? 'default' : 'outline'}
             aria-pressed={missionType === 'สนามสีส้ม'} onClick={() => {
               setMissionLevel('ทุกระดับ');

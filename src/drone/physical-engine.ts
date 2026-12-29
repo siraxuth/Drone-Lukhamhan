@@ -75,9 +75,11 @@ export async function createPhysicalSession(
       );
     for (const platform of config.platforms)
       world.createCollider(
-        RAPIER.ColliderDesc.cylinder(0.1, platform.r / 100).setTranslation(
+        (platform.padRole
+          ? RAPIER.ColliderDesc.cuboid(platform.r / 100, (platform.height ?? 20) / 200, platform.r / 100)
+          : RAPIER.ColliderDesc.cylinder((platform.height ?? 20) / 200, platform.r / 100)).setTranslation(
           platform.x / 100,
-          0.1,
+          (platform.height ?? 20) / 200,
           platform.y / 100,
         ),
       );
@@ -99,12 +101,12 @@ export async function createPhysicalSession(
         world.createCollider(
           RAPIER.ColliderDesc.cuboid(
             0.012,
-            (hoop.zMax - hoop.zMin) / 200,
+            (hoop.zMin <= 12 ? hoop.zMax + 12 : hoop.zMax - hoop.zMin) / 200,
             0.012,
           )
             .setTranslation(
               hoop.x / 100 + offset.x,
-              (hoop.zMax + hoop.zMin) / 200,
+              (hoop.zMin <= 12 ? hoop.zMax + 12 : hoop.zMax + hoop.zMin) / 200,
               hoop.y / 100 + offset.z,
             )
             .setRotation(q),
@@ -117,7 +119,7 @@ export async function createPhysicalSession(
       const q = new Quaternion().setFromEuler(
         new Euler(0, (-hoop.yaw * Math.PI) / 180, 0),
       );
-      for (const height of [hoop.zMin, hoop.zMax])
+      for (const height of hoop.zMin <= 12 ? [hoop.zMax + 12] : [hoop.zMin, hoop.zMax])
         world.createCollider(
           RAPIER.ColliderDesc.cuboid(half, 0.012, 0.012)
             .setTranslation(hoop.x / 100, height / 100, hoop.y / 100)

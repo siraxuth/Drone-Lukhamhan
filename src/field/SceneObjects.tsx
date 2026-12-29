@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { matRect, type MatSpec } from './practice';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { cellName, type BaseSpec, type SceneObject, type ScenarioPattern, type StartPoint } from '@/lib/scenarios';
+import { padLabels, cellName, type BaseSpec, type SceneObject, type ScenarioPattern, type StartPoint } from '@/lib/scenarios';
 
 /** ข้อมูลที่ส่งเข้า 3D/2D: ลายสนาม + วัตถุ + เวลาที่แต่ละจุด/ห่วงถูกทำสำเร็จ (มิลลิวินาที จากผลจำลอง) */
 export type SceneSpec = { takeoffHoop?:boolean; mat?: MatSpec; pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
@@ -146,7 +146,7 @@ function Hoop({ o, spec, playheadRef }: { o: Extract<SceneObject, { type: 'hoop'
           </mesh>
         </group>
       ))}
-      {[bottom - t / 2, top + t / 2].map((y, i) => (
+      {(bottom ? [bottom - t / 2, top + t / 2] : [top + t / 2]).map((y, i) => (
         <mesh key={i} position={[0, y, 0]}>
           <boxGeometry args={[w + t * 2, t, t]} />
           <meshBasicMaterial ref={(m) => reg(m, ORANGE)} color={ORANGE} />
@@ -156,12 +156,114 @@ function Hoop({ o, spec, playheadRef }: { o: Extract<SceneObject, { type: 'hoop'
   );
 }
 
-function Platform({ o }: { o: Extract<SceneObject, { type: 'platform' }> }) {
-  const r = o.r ?? 0.5;
+function SquarePad({ o, spec, playheadRef }: { o: Extract<SceneObject, { type: 'pad' }>; spec: SceneSpec; playheadRef?: React.RefObject<number> }) {
+  const register = useVisited(o.id, spec, playheadRef);
+  const h = (o.height ?? 20) / 100;
+  const accent = o.role === 'takeoff' ? '#49ff9b' : o.role === 'reload' ? '#31edff' : '#ffcb45';
+  const map = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#0b1b2c';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 7;
+    ctx.strokeRect(10, 10, 492, 492);
+    ctx.setLineDash([52, 12]);
+    ctx.strokeRect(26, 26, 460, 460);
+    ctx.beginPath();
+    ctx.arc(256, 256, 198, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 190px sans-serif';
+    ctx.fillText(o.role === 'reload' ? '+' : o.role === 'takeoff' ? '↑' : '◎', 256, 260);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 49px sans-serif';
+    ctx.fillText(padLabels[o.role].toUpperCase(), 256, 343);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  }, [accent, o.role]);
+  useEffect(() => () => map.dispose(), [map]);
+  return <group position={p3(o.x, o.y)}>
+    <mesh position={[0, h / 2, 0]}><boxGeometry args={[1.5, h, 1.5]} /><meshStandardMaterial color="#26394c" /></mesh>
+    <mesh position={[0, h - 0.02, 0]}><boxGeometry args={[1.504, 0.024, 1.504]} /><meshBasicMaterial ref={m => register(m, accent)} color={accent} /></mesh>
+    <mesh position={[0, h + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[1.5, 1.5]} /><meshBasicMaterial map={map} />
+    </mesh>
+  </group>;
+}
+
+type Pad = Extract<SceneObject, { type: 'platform' }>;
+
+function padTexture(skin: Pad['skin'], reload: boolean) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const accent = reload ? '#31edff' : '#ff873e';
+  ctx.translate(256, 256);
+  ctx.fillStyle = '#0c182a';
+  ctx.fillRect(-256, -256, 512, 512);
+  ctx.strokeStyle = accent;
+  const ring = (radius: number, width: number) => {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  ring(244, 8);
+  ring(146, 3);
+  const count = skin === 'pulse' ? 48 : skin === 'sector' ? 6 : 4;
+  for (let i = 0; i < count; i++) {
+    const step = 2 * Math.PI / count;
+    ctx.rotate(step);
+    ctx.beginPath();
+    ctx.arc(0, 0, 203, 0.012, step * 0.83);
+    ctx.lineWidth = skin === 'sector' ? 43 : skin === 'pulse' ? 28 : 12;
+    ctx.stroke();
+    ctx.fillStyle = '#e1f6ff';
+    ctx.fillRect(162, -3, 17, 6);
+  }
+  ctx.fillStyle = accent;
+  if (reload) {
+    ctx.fillRect(-72, -43, 144, 32);
+    ctx.fillRect(-16, -99, 32, 144);
+  } else {
+    ctx.translate(0, -27);
+    ring(64, 10);
+    ring(18, 26);
+    ctx.translate(0, 27);
+  }
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(reload ? 'RELOAD' : 'DROP', 0, 94);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+function Platform({ o }: { o: Pad }) {
+  const r = o.r ?? 0.5, h = (o.height ?? 20) / 100;
+  const map = useMemo(() => o.skin || o.reload ? padTexture(o.skin, !!o.reload) : null, [o.skin, o.reload]);
+  useEffect(() => () => map?.dispose(), [map]);
   return (
     <group position={p3(o.x, o.y)}>
-      <mesh position={[0, 0.1, 0]}><cylinderGeometry args={[r, r, 0.2, 48]} /><meshStandardMaterial color="#1d3fae" roughness={0.55} /></mesh>
-      <mesh position={[0, 0.202, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[r * 0.92, r * 0.96, 64]} /><meshBasicMaterial color="#ffffff" /></mesh>
+      <mesh position={[0, h / 2, 0]}>
+        <cylinderGeometry args={[r, r, h, 64]} />
+        <meshStandardMaterial color={map ? '#21324a' : '#1d3fae'} roughness={0.55} />
+      </mesh>
+      {map && <mesh position={[0, h + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[r, 64]} /><meshBasicMaterial map={map} />
+      </mesh>}
+      <mesh position={[0, h - 0.022, 0]}>
+        <cylinderGeometry args={[r + 0.001, r + 0.001, 0.024, 64, 1, true]} />
+        <meshBasicMaterial color={o.reload ? '#31edff' : map ? '#ff873e' : '#ffffff'} />
+      </mesh>
+      {!map && <mesh position={[0, h + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[r * 0.92, r * 0.96, 64]} /><meshBasicMaterial color="#ffffff" /></mesh>}
     </group>
   );
 }
@@ -209,6 +311,7 @@ export function SceneLayer3D({ spec, popped, playheadRef }: { spec: SceneSpec; p
         if (o.type === 'waypoint') return <Waypoint key={o.id} o={o} spec={spec} playheadRef={playheadRef} />;
         if (o.type === 'hoop') return <Hoop key={o.id} o={o} spec={spec} playheadRef={playheadRef} />;
         if (!custom) return null;
+        if (o.type === 'pad') return <SquarePad key={o.id} o={o} spec={spec} playheadRef={playheadRef} />;
         if (o.type === 'platform') return <Platform key={o.id} o={o} />;
         if (o.type === 'balloon') return <Balloon key={o.id} o={o} popped={popped.includes(o.id)} />;
         return <Target key={o.id} o={o} />;

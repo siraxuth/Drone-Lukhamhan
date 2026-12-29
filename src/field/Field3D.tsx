@@ -25,7 +25,7 @@ import type { Measurement } from '@/flight/measurements';
 import type { CeilingLights, FieldLights } from '@/flight/environment';
 import { FieldDimensions3D, FieldMeasurements3D } from './FieldMeasurements3D';
 
-export type ViewPreset = 'top' | 'chase' | 'walk';
+export type ViewPreset = 'arena' | 'top' | 'chase' | 'walk';
 export type WalkPose = { x: number; y: number; yaw: number; pitch: number };
 export type WalkInput = { forward: number; right: number; lookX: number; lookY: number };
 export type Shot = { from: [number, number, number]; to: [number, number, number]; ok: boolean; mount?: 'front' | 'back'; id?: number; t?: number; terminal?: boolean; speed?: number } | null;
@@ -34,7 +34,7 @@ export type ShotHighlight = { id: number; from: [number, number, number]; to: [n
 /** ท่าโดรนขณะเล่นการบินจำลอง (เมตร/องศา) — เขียนจากนอก Canvas ทุกเฟรมโดยไม่ผ่าน React state */
 export type LivePose = { x: number; y: number; alt: number; yaw: number; pitch: number; roll: number; spin: number };
 /** สิ่งที่เปลี่ยนบนสนามระหว่างบิน (เปลี่ยนเฉพาะตอนเกิดเหตุการณ์) */
-export type Marks = { popped: string[]; balls: Array<{ x: number; y: number }>; darts: Array<NonNullable<Shot>> };
+export type Marks = { popped: string[]; balls: Array<{ x: number; y: number; height?: number }>; darts: Array<NonNullable<Shot>> };
 export const NO_MARKS: Marks = { popped: [], balls: [], darts: [] };
 
 type Props = {
@@ -225,6 +225,7 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
           const sideX = Math.cos(angle) * half, sideY = -Math.sin(angle) * half;
           return [[o.x - sideX, o.y - sideY, 0.24], [o.x + sideX, o.y + sideY, 0.24]];
         }
+        if (o.type === 'pad') return [[o.x, o.y, 0.85]];
         return ['platform', 'balloon', 'target'].includes(o.type) ? [[o.x, o.y, o.type === 'platform' ? 0.58 : 0.28]] : [];
       })
     : [...FIELD.platform.positions.map(([x, y]) => [x, y, 0.58]), ...[-0.5, 0.5].flatMap(x => [-0.5, 0.5].map(y => [x, y, 0.18]))], [scene]);
@@ -350,19 +351,27 @@ function WalkerMarker({ poseRef, visible }: { poseRef: React.RefObject<WalkPose>
   </group>;
 }
 
-export function Takeoff({ color, hoop = true }: { color: 'green' | 'red'; hoop?: boolean }) {
+export function Takeoff({ color, hoop = true, relay = false }: { relay?: boolean; color: 'green' | 'red'; hoop?: boolean }) {
   const s = FIELD.takeoff.size, h = FIELD.takeoff.height;
   const col = color === 'green' ? C.green : C.red;
   return (
     <group>
       <mesh position={[0, h / 2, 0]}>
         <boxGeometry args={[s, h, s]} />
-        <meshStandardMaterial color={col} roughness={0.7} />
+        <meshStandardMaterial color={relay ? '#102d32' : col} roughness={0.7} />
       </mesh>
       <mesh position={[0, h + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[s * 0.62, s * 0.62]} />
         <meshStandardMaterial color="#ffffff" transparent opacity={0.18} />
       </mesh>
+      {relay && <group position={[0, h + 0.004, 0]}>
+        {[0.48, 0.6, 0.66].map(r => <mesh key={r} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[r - 0.02, r, 80]} /><meshBasicMaterial color="#49ff9b" />
+        </mesh>)}
+        {[-1, 1].map(sign => <mesh key={sign} position={[sign * 0.1, 0, -0.27]} rotation={[0, -sign * Math.PI / 4, 0]}>
+          <boxGeometry args={[0.31, 0.004, 0.065]} /><meshBasicMaterial color="#49ff9b" />
+        </mesh>)}
+      </group>}
       {hoop && launchFrameBars().map(({position: pos, size}, i) => (
         <mesh key={i} position={pos}>
           <boxGeometry args={size} />
@@ -1001,7 +1010,7 @@ function MarksLayer({ marks, playheadRef }: { marks: Marks; playheadRef?: React.
   return (
     <>
       {marks.balls.map((b, i) => (
-        <mesh key={`b${i}`} position={p3(b.x, b.y, FIELD.platform.height + 0.011 + (i % 3) * 0.002)}>
+        <mesh key={`b${i}`} position={p3(b.x, b.y, (b.height ?? FIELD.platform.height) + 0.011 + (i % 3) * 0.002)}>
           <sphereGeometry args={[0.01, 10, 8]} />
           <meshBasicMaterial color="#ffe66d" />
         </mesh>
@@ -1125,6 +1134,11 @@ function CameraRig({ view, topH, drone, dragging, live, poseRef, highlight, plac
       const height = Math.max(3.3, 2.5 / (2 * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect));
       cam.position.set(placementCenter.x, height, -placementCenter.y + 0.001);
       c.target.set(placementCenter.x, 0, -placementCenter.y);
+    }
+    else if (view === 'arena') {
+      const distance = Math.max(13.6, 16.9 / cam.aspect);
+      cam.position.set(0, distance * 0.68, distance * 0.74);
+      c.target.set(0, 0, 0.9);
     }
     else if (view === 'top') { cam.position.set(0, topDistance, 0.01); c.target.set(0, 0, 0); }
     c.update();
@@ -1269,7 +1283,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       <Surroundings />
       {lights && <CornerLeds lights={lights} ceilingLights={ceilingLights ?? [false, false, false, false]} low={low} />}
       {scene && !placement && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
-      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
+      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff relay={scene?.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
       {!placement && !custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}

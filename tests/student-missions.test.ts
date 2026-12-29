@@ -5,7 +5,7 @@ import { simulate } from "../src/flight/engine";
 import { buildScenarioConfig } from "../src/flight/config";
 import { emptyKit, kitPayload } from "../src/flight/practice-kit";
 test("student templates survive sharing without source code", () => {
-  assert.equal(templates.length, 7);
+  assert.equal(templates.length, 15);
   for (const m of templates) {
     const parsed = readMission(
       JSON.parse(JSON.stringify({ ...m, code: "private" })),
@@ -97,7 +97,7 @@ test('map editor creates valid objects, copies settings and moves the start and 
   mission.config = moveObject(mission.config, '__base', { x: 2, y: 1 });
   mission.config = moveObject(mission.config, mission.config.objects[0].id, { x: 7, y: 2.215 });
   const { config } = readMission(JSON.parse(JSON.stringify(mission)));
-  assert.equal(config.objects.length, 10);
+  assert.equal(config.objects.length, items.length * 2);
   assert.equal(config.objects[0].x, 4.8);
   assert.equal(config.start?.x, 1);
   assert.equal(config.base?.x, 2);

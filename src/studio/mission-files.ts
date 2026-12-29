@@ -1,16 +1,19 @@
 import { z } from 'zod';
 import { parseConfigStrict, baseAt, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
 import { emptyKit, kitSchema } from '@/flight/practice-kit';
+import { relayCourses, relayMat } from '@/field/relay';
 import { amberMat } from '@/field/practice';
 
 export const surfaces = {
   amber: 'กริดสีส้ม',
+  relay: 'สนามผลัดส่งบอล',
   ocean: 'ฐานใต้ทะเล',
   jungle: 'สถานีป่าเขียว',
   moon: 'สถานีดวงจันทร์',
   plain: 'พื้นเดิม',
 };
 export function surfaceMat(id: keyof typeof surfaces) {
+  if (id === 'relay') return relayMat;
   return id === 'plain'
     ? undefined
     : id === 'amber'
@@ -21,7 +24,7 @@ const schema = z.object({
   format: z.literal('studio-mission-v1'),
   slug: z.string().regex(/^local-[a-z0-9-]{1,50}$/),
   title: z.string().trim().min(1).max(80),
-  surface: z.enum(['plain', 'amber', 'moon', 'jungle', 'ocean']),
+  surface: z.enum(['plain', 'relay', 'amber', 'moon', 'jungle', 'ocean']),
   kit: kitSchema,
   config: z.unknown(),
 });
@@ -75,3 +78,8 @@ export const templates: StudentMission[] = [
     needle: i === 3 || i === 5,
   },
 }));
+
+for (const { slug, title, config } of relayCourses) {
+  templates.push({ format: 'studio-mission-v1', slug: 'local-template-' + slug, title, config, surface: 'relay',
+    kit: { ...emptyKit, frame: 'C', bays: 1 } });
+}

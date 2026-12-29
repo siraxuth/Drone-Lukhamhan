@@ -1,3 +1,4 @@
+import { relayCourses } from '@/field/relay';
 import { practiceCourses } from '@/field/practice';
 import type { ScenarioConfig, SceneObject } from './scenarios';
 
@@ -174,5 +175,21 @@ for (const [i, course] of practiceCourses.entries()) {
     brief: `<p>เริ่มที่ฐานกลางสนามสีส้ม ช่องละ 1 เมตร บินผ่านจุดตรวจ ${route.length} จุด${gates ? ' และลอดประตู ' + gates + ' บาน' : ''} แล้วกลับมาลงฐาน</p><p>ความสูงตามหมายเลขจุด (ซม.) ${heights.join(' → ')} วัดจากพื้นสนาม ปรับความสูงก่อนออกจากจุดก่อนหน้า</p>`,
     starter: scaffold(title),
     solution: routeProgram(route, heights.map((z, j) => z - (j === 0 || (route[j-1].x === 0 && route[j-1].y === 0) ? 27 : 7))),
+  });
+}
+
+for (const [i, { title, slug, config, route }] of relayCourses.entries()) {
+  const lines = ['calibration();', 'delay(3000);', 'take_off();', 'delay(3000);', 'set_height(53);'];
+  let current = { x: 0, y: -3 };
+  for (const p of route) {
+    lines.push(...move(p.x - current.x, 0), ...move(0, p.y - current.y), 'poshold();');
+    if (p.drop) lines.push('drop_all();');
+    current = p;
+  }
+  lines.push(...move(-current.x, -3 - current.y), 'auto_land();');
+  expandedMissions.push({
+    slug, title, config, level: TIERS[Math.floor(i / 2)], order: 350 + i,
+    brief: `<p>ส่งบอลฐานละ 20 ลูกให้ครบ ${route.filter(p => p.drop).length} ฐาน ลอดห่วงและผ่านจุดตรวจให้ครบ แล้วกลับลงฐานสีเขียว</p><p>เริ่มที่ฐานสีส้มด้าน${route[0].x < 0 ? 'ซ้าย' : 'ขวา'} บินสูง 80 ซม. จากพื้นสนาม บินเหนือเครื่องหมาย + ไม่เกิน 100 ซม. จากผิวฐานเพื่อเติมบอลอัตโนมัติ</p>`,
+    starter: scaffold(title), solution: 'void setup() {\n  ' + lines.join('\n  ') + '\n}\nvoid loop() {}',
   });
 }

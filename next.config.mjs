@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createMDX } from 'fumadocs-mdx/next';
 
 const withMDX = createMDX();
+const containerBuild = Boolean(process.env.BUILD_STANDALONE && !process.env.DRONE_STUDIO_DESKTOP_BUILD);
 
 /** @type {import('next').NextConfig} */
 const config = {
@@ -19,9 +20,9 @@ const config = {
     cacheMaxMemorySize: 0,
     cacheHandler: fileURLToPath(new URL('./desktop/cache-handler.cjs', import.meta.url)),
   } : {}),
-  // ใส่ CSS ลงใน HTML เลย ไม่ต้องรอโหลดไฟล์ .css ก่อนวาดหน้า (ตัด render-blocking 60 KB)
   experimental: {
-    inlineCss: true,
+    // Share stylesheets across prerendered lessons in the web container.
+    inlineCss: !containerBuild,
     // The desktop app starts one local server: load pages when they are opened, not all at launch.
     ...(process.env.DRONE_STUDIO_DESKTOP_BUILD ? { preloadEntriesOnStart: false } : {}),
   },
@@ -76,6 +77,7 @@ const config = {
   },
   images: {
     formats: ['image/avif', 'image/webp'],
+    ...(containerBuild ? { maximumDiskCacheSize: 128 * 1024 * 1024 } : {}),
     // The app serves its own files over loopback; resizing them there only needs a large native library.
     unoptimized: Boolean(process.env.DRONE_STUDIO_DESKTOP_BUILD),
     // รูปทั้งหมดอยู่บน Cloudflare R2

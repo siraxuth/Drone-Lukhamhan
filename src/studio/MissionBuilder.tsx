@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { Input } from '@/components/ui/input';
 import { GLBoundary, useWebGL } from '@/parts/webgl';
 import { SCENE_OBJECT_DRAG } from '@/app/admin/challenges/scene-drag';
-import { BaseStartLayer, ScenePlanLayer } from '@/field/ScenePlan';
+import { BaseStartLayer, ScenePlanLayer, ScenePreview } from '@/field/ScenePlan';
 import { matRect } from '@/field/practice';
 import { type SceneObject, type ScenarioConfig, baseAt, startOf } from '@/lib/scenarios';
 import { readMission, surfaces, surfaceMat, templates, type StudentMission } from './mission-files';
@@ -70,7 +70,7 @@ export function MissionBuilder({
           setOpen(true);
         }}
       >
-        สร้าง / แชร์ภารกิจ
+        {current ? 'ปรับแต่ง / แชร์ภารกิจ' : 'สร้าง / แชร์ภารกิจ'}
       </Button>
       {open && (
         <DialogContent
@@ -288,7 +288,7 @@ function Editor({
                   <img
                     draggable={false}
                     alt=""
-                    src={'/field/item' + i + '.webp'}
+                    src={key === 'pad' ? '/field/pad.svg' : '/field/item' + i + '.webp'}
                     className="h-18 w-full object-contain bg-[#172132] transition-transform group-hover:scale-105"
                   />
                   <span className="block p-2 text-center font-medium">{label}</span>
@@ -310,7 +310,8 @@ function Editor({
                 aria-pressed={draft.slug === m.slug}
                 onClick={() => load(m)}
               >
-                <img src={'/field/course' + i + '.webp'} alt="" className="w-full" />
+                {m.surface === 'relay' ? <ScenePreview config={m.config} className="w-full" /> :
+                  <img src={'/field/course' + i + '.webp'} alt="" className="w-full" />}
                 <span className="block p-2">{m.title}</span>
               </button>
             ))}

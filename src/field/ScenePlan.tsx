@@ -1,5 +1,6 @@
+import { relayMat, relayTag } from './relay';
 import { amberMat, matRect } from './practice';
-import { baseAt, cellName, startOf, type ScenarioConfig, type SceneObject, type StartBase } from '@/lib/scenarios';
+import { padLabels, baseAt, cellName, startOf, type ScenarioConfig, type SceneObject, type StartBase } from '@/lib/scenarios';
 
 /** วาดลายสนามและวัตถุของโจทย์ฝึกเป็น SVG (พิกัดเมตร y ชี้ขึ้น ต้องวางในกลุ่มที่ scale(1,-1) แล้ว) */
 const COLOR = { waypoint: '#3b82f6', hoop: '#f59e0b', platform: '#1d3fae', balloon: '#ef4466', target: '#f28c00' } as const;
@@ -45,6 +46,16 @@ export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels
         const done = visits[o.id] !== undefined;
         const sel = selected === o.id;
         const ring = sel ? <circle cx={o.x} cy={o.y} r={0.62} fill="none" stroke="#fff" strokeWidth={0.05} strokeDasharray="0.1 0.08" /> : null;
+        if (o.type === 'pad') {
+          const color = done || o.role === 'takeoff' ? '#49ff9b' : o.role === 'reload' ? '#31edff' : '#ffcb45';
+          return <g key={o.id} transform={flip(o.x, o.y)}>
+            <rect x={-0.75} y={-0.75} width={1.5} height={1.5} fill="#0c182a" stroke={sel ? '#fff' : color} strokeWidth={0.06} />
+            <circle r={0.57} fill="none" stroke={color} strokeWidth={0.025} strokeDasharray="0.16 0.04" />
+            <text y={-0.04} textAnchor="middle" fill={color} fontSize={0.55}>{done ? '✓' : o.role === 'reload' ? '+' : o.role === 'takeoff' ? '↑' : '◎'}</text>
+            <text y={0.25} textAnchor="middle" fill="#fff" fontSize={0.2} fontWeight="bold">{padLabels[o.role]}</text>
+            {labels && <text y={0.98} textAnchor="middle" fill="#fff" fontSize={0.22}>{o.id} · {o.height ?? 20} ซม.</text>}
+          </g>;
+        }
         if (o.type === 'waypoint') {
           const r = (o.r ?? 45) / 100;
           return (
@@ -68,7 +79,16 @@ export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels
             </g>
           );
         }
-        if (o.type === 'platform') return <g key={o.id}>{ring}<circle cx={o.x} cy={o.y} r={o.r ?? 0.5} fill={COLOR.platform} stroke="#fff" strokeWidth={0.04} /></g>;
+        if (o.type === 'platform') {
+          const color = o.reload ? '#32edff' : o.skin ? '#ff833e' : COLOR.platform;
+          return <g key={o.id}>{ring}<g transform={flip(o.x, o.y) + ' scale(' + (o.r ?? 0.5) + ')'}>
+            <circle r={0.96} fill="#101e32" stroke={color} strokeWidth={0.08} />
+            <circle r={0.76} fill="none" stroke={color} strokeWidth={0.07} strokeDasharray={o.skin === 'sector' ? '0.48 0.12' : o.skin === 'pulse' ? '0.06 0.09' : undefined} />
+            {o.reload ? <path d="M-.45 0H.45M0 -.45V.45" stroke={color} strokeWidth={0.19} /> :
+              <circle r={0.29} fill={color} />}
+            {labels && <text y={1.39} fontSize={0.4} fill="#fff" textAnchor="middle">{o.reload ? 'เติม' : o.id} · {o.height ?? 20} ซม.</text>}
+          </g></g>;
+        }
         if (o.type === 'balloon') return <g key={o.id}>{ring}<rect x={o.x - 0.12} y={o.y - 0.12} width={0.24} height={0.24} fill="#c2641a" /><circle cx={o.x} cy={o.y} r={0.14} fill={COLOR.balloon} /></g>;
         return <g key={o.id}>{ring}<rect x={o.x - (o.r ?? 50) / 100} y={o.y - 0.05} width={((o.r ?? 50) / 100) * 2} height={0.1} fill={COLOR.target} /></g>;
       })}
@@ -79,12 +99,13 @@ export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels
 /** ภาพย่อสนาม (การ์ดเลือกโจทย์ / รายการหลังบ้าน) */
 export function ScenePreview({ config, className }: { config: ScenarioConfig; className?: string }) {
   const standard = config.pattern === 'standard';
-  const image = config.tags?.includes('สนามสีส้ม') && matRect(amberMat);
+  const mat = config.tags?.includes(relayTag) ? relayMat : config.tags?.includes('สนามสีส้ม') ? amberMat : null;
+  const image = mat && matRect(mat);
   return (
     <svg viewBox="-6.2 -6.2 12.4 12.4" className={className} role="img" aria-label="ภาพย่อสนามของโจทย์">
       <g transform="scale(1,-1)">
         <rect x={-5} y={-5} width={10} height={10} rx={0.3} fill="#171b26" stroke="#ffffff" strokeOpacity={0.15} strokeWidth={0.08} />
-        {image && <image href={amberMat.url} transform="scale(1,-1)" x={image.x} y={image.y} width={image.width} height={image.length} preserveAspectRatio="none" />}
+        {image && <image href={mat.url} transform="scale(1,-1)" x={image.x} y={image.y} width={image.width} height={image.length} preserveAspectRatio="none" />}
         {standard && [[-2.5, 2.5], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={0.5} fill="#1d3fae" opacity={0.55} />)}
         <ScenePlanLayer pattern={config.pattern} objects={config.objects} labels={false} />
         <BaseStartLayer cfg={config} />

@@ -1,5 +1,6 @@
 import { Euler, Vector3 } from 'three';
 import type { DroneBlueprint } from './blueprint';
+import { insideFootprint } from '@/flight/engine';
 import type { FlightConfig, Frame, Result, SimEvent } from '@/flight/engine';
 import type { PhysicalRun } from './simulation';
 function distanceSegment(point: Vector3, a: Vector3, b: Vector3) {
@@ -70,7 +71,7 @@ export function evaluatePhysical(
     for (const point of config.waypoints ?? []) {
       if (
         !visited.has(point.id) &&
-        Math.hypot(frame.x - point.x, frame.y - point.y) <= point.r &&
+        insideFootprint(point, frame.x, frame.y) &&
         frame.z >= point.zMin &&
         frame.z <= point.zMax
       ) {
@@ -120,10 +121,11 @@ export function evaluatePhysical(
       const [x, y, z] = particle.position;
       if (particle.kind === 'ball' && !delivered.has(particle.id))
         for (const platform of config.platforms) {
+          if (platform.padRole || platform.reload) continue;
           if (
             Math.hypot(x * 100 - platform.x, z * 100 - platform.y) <=
               platform.r &&
-            Math.abs(y - (0.2 + particle.radius)) < 0.015
+            Math.abs(y - ((platform.height ?? 20) / 100 + particle.radius)) < 0.015
           ) {
             delivered.add(particle.id);
             const count = (platformCounts.get(platform.id) ?? 0) + 1;
@@ -182,11 +184,11 @@ export function evaluatePhysical(
   const hasFlown = frames.some(
     (frame) => frame.z > frames[0].z + 10 && (frame.rpm ?? 0) > 0,
   );
+  const extraPad = config.platforms.find(p => p.padRole === 'takeoff' && insideFootprint(p, last.x, last.y));
   const landed =
     hasFlown &&
-    !!pad &&
-    Math.hypot(last.x - pad.x, last.y - pad.y) <= config.pad.half &&
-    last.z < 45 &&
+    (!!extraPad || (!!pad && Math.max(Math.abs(last.x - pad.x), Math.abs(last.y - pad.y)) <= config.pad.half)) &&
+    last.z < (extraPad?.height ?? 20) + 25 &&
     Math.abs(last.pitch ?? 0) < 15 &&
     Math.abs(last.roll ?? 0) < 15 &&
     (last.rpm ?? 0) === 0;

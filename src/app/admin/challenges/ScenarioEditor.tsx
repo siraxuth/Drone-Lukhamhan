@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { BaseStartLayer, ScenePlanLayer } from '@/field/ScenePlan';
-import { baseAt, cellName, OBJECT_LABEL, PATTERNS, startOf, type BaseSpec, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
+import { PAD_ROLES, padLabels, baseAt, cellName, OBJECT_LABEL, PATTERNS, startOf, type BaseSpec, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
 import { currentSeason } from '@/rules';
 
 import { SCENE_OBJECT_DRAG } from './scene-drag';
@@ -21,7 +21,7 @@ const ScenarioViewport = dynamic(() => import('./ScenarioViewport'), {
 });
 
 const ADD: Array<{ type: SceneObject['type']; Icon: typeof Flag }> = [
-  { type: 'waypoint', Icon: Flag }, { type: 'hoop', Icon: RectangleVertical }, { type: 'platform', Icon: Disc3 }, { type: 'balloon', Icon: Circle }, { type: 'target', Icon: TargetIcon },
+  { type: 'pad', Icon: RectangleVertical }, { type: 'waypoint', Icon: Flag }, { type: 'hoop', Icon: RectangleVertical }, { type: 'platform', Icon: Disc3 }, { type: 'balloon', Icon: Circle }, { type: 'target', Icon: TargetIcon },
 ];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const HEADINGS = [{ yaw: 0, label: 'เหนือ', arrow: '↑' }, { yaw: 90, label: 'ตะวันออก', arrow: '→' }, { yaw: 180, label: 'ใต้', arrow: '↓' }, { yaw: 270, label: 'ตะวันตก', arrow: '←' }];
@@ -90,6 +90,7 @@ export function ScenarioEditor({ initial,mat,onEdit }: { initial: ScenarioConfig
     const o: SceneObject =
       type === 'waypoint' ? { ...base, type, order: orderNext, points: 10 }
       : type === 'hoop' ? { ...base, type, yaw: 0, size: 1, points: 15 }
+      : type === 'pad' ? { ...base, type, role: 'takeoff', height: 20 }
       : type === 'platform' ? { ...base, type, r: 0.5, requiredBalls: 20 }
       : type === 'balloon' ? { ...base, type, z: 145 }
       : { ...base, type, cz: 140, r: 50 };
@@ -262,13 +263,29 @@ export function ScenarioEditor({ initial,mat,onEdit }: { initial: ScenarioConfig
                     <Num label="ขอบบนของช่องสูงจากพื้น" unit="ซม." value={selected.zMax ?? 150} min={0} onChange={(v) => patch(selected.id, { zMax: v })} />
                     <Num label="คะแนนที่ลอดผ่าน" value={selected.points ?? 15} min={0} onChange={(v) => patch(selected.id, { points: v ?? 0 })} />
                   </div>
-                  <p className="squircle-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">ห่วงมีเสา คานบน-ล่าง และฐานตั้งพื้นจริง โดรนต้องผ่านกลางช่องตามความสูงที่ตั้ง ถ้าเฉี่ยวเสาหรือคานโดรนจะตกและจบภารกิจ</p>
+                  <p className="squircle-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">ตั้งขอบล่างที่ 12 ซม. เพื่อใช้ห่วงติดพื้นแบบไม่มีคานล่าง โดรนต้องผ่านกลางช่องตามความสูงที่ตั้ง ถ้าเฉี่ยวเสาหรือคานโดรนจะตกและจบภารกิจ</p>
                 </div>
               )}
+              {selected.type === 'pad' && <div className="grid gap-3">
+                <label>หน้าที่ของฐาน
+                  <select className="ml-2 squircle-xl border border-line bg-surface p-2" value={selected.role} onChange={e => patch(selected.id, { role: e.target.value as typeof selected.role })}>
+                    {PAD_ROLES.map(role => <option key={role} value={role}>{padLabels[role]}</option>)}
+                  </select>
+                </label>
+                <Num label="ความสูงฐาน" unit="ซม." min={5} max={150} value={selected.height ?? 20} onChange={height => patch(selected.id, { height })} />
+                {selected.role === 'checkpoint' && <Num label="คะแนนเมื่อผ่าน" min={0} max={100} value={selected.points ?? 10} onChange={points => patch(selected.id, { points })} />}
+              </div>}
               {selected.type === 'platform' && <div className="grid gap-3">
                 <Num label="รัศมีแท่น" unit="ม." min={0.2} max={2} value={selected.r ?? 0.5} onChange={(v) => patch(selected.id, { r: v })} />
-                <Num label="จำนวนบอลที่ต้องใส่แท่นนี้" unit="ลูก" min={1} max={40} value={selected.requiredBalls ?? 20} onChange={(v) => patch(selected.id, { requiredBalls: v })} />
-                <p className="text-sm text-muted-foreground">1–40 ลูก · ได้ลูกละ 1 คะแนน ใส่เกินจำนวนนี้หักลูกละ 1 คะแนน ผู้เรียนเลือกจำนวนที่บรรทุกก่อนบินได้</p>
+                <Num label="ความสูงฐาน" unit="ซม." min={5} max={150} value={selected.height ?? 20} onChange={height => patch(selected.id, { height })} />
+                <label className="flex items-center gap-2"><input type="checkbox" checked={!!selected.reload} onChange={e => patch(selected.id, { reload: e.target.checked })} />จุดเติมบอลอัตโนมัติ</label>
+                <label>ลายฐาน
+                  <select className="ml-2 squircle-xl border border-line bg-surface p-2" value={selected.skin ?? 'orbit'} onChange={e => patch(selected.id, { skin: e.target.value as typeof selected.skin })}>
+                    <option value="orbit">วงแหวน</option><option value="pulse">เส้นรัศมี</option><option value="sector">วงแบ่งส่วน</option>
+                  </select>
+                </label>
+                {!selected.reload && <><Num label="จำนวนบอลที่ต้องใส่แท่นนี้" unit="ลูก" min={1} max={40} value={selected.requiredBalls ?? 20} onChange={(v) => patch(selected.id, { requiredBalls: v })} />
+                <p className="text-sm text-muted-foreground">1–40 ลูก · ได้ลูกละ 1 คะแนน ใส่เกินจำนวนนี้หักลูกละ 1 คะแนน ผู้เรียนเลือกจำนวนที่บรรทุกก่อนบินได้</p></>}
               </div>}
               {selected.type === 'balloon' && <Num label="ความสูงลูกโป่ง" unit="ซม." value={selected.z ?? 145} onChange={(v) => patch(selected.id, { z: v })} />}
               {selected.type === 'target' && (

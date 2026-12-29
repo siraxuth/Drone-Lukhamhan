@@ -121,7 +121,7 @@ export default function ScenarioViewport({ studio,mat,cfg, selected, snap, onSel
   function drop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     const type = event.dataTransfer.getData(SCENE_OBJECT_DRAG);
-    if (!['waypoint', 'hoop', 'platform', 'balloon', 'target'].includes(type) || !state.current) return;
+    if (!['waypoint', 'hoop', 'pad', 'platform', 'balloon', 'target'].includes(type) || !state.current) return;
     const point=project(event.clientX,event.clientY);
     if(point)onAdd(type as SceneObject['type'],point);
   }
@@ -171,9 +171,9 @@ export default function ScenarioViewport({ studio,mat,cfg, selected, snap, onSel
           {mat ? <ImageMat mat={mat}/> : standard ? <Mat low /> : <PlainMat pattern={cfg.pattern} low />}
           {base && (!standard && cfg.base?.mode === 'custom' ? (
             <SceneItem id="__base" position={base} selected={selected === '__base'} snap={snap} onSelect={onSelect} onMove={onMove}>
-              <Takeoff color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} />
+              <Takeoff relay={cfg.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} />
             </SceneItem>
-          ) : <group position={[base.x, 0, -base.y]}><Takeoff color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} /></group>)}
+          ) : <group position={[base.x, 0, -base.y]}><Takeoff relay={cfg.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} /></group>)}
           {standard && event?.field.platforms && <Platforms />}
           {standard && event?.field.balloons && <Balloons popped={[]} />}
           {standard && event?.field.targets && <Targets />}

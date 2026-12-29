@@ -35,7 +35,7 @@ export function MatControls({
         (Math.abs(base.x) + 0.75 <= draft.width / 2 && Math.abs(base.y) + 0.75 <= draft.length / 2)) &&
       !scene?.objects.some((o) => {
         const radius =
-          o.type === 'platform'
+          o.type === 'pad' ? 0.75 : o.type === 'platform'
             ? (o.r ?? 0.5)
             : o.type === 'waypoint' || o.type === 'target'
               ? (o.r ?? 50) / 100

@@ -51,6 +51,7 @@ export function buildScenarioConfig(sc: ScenarioConfig): FlightConfig {
   const st = startOf(sc);
   cfg.start = { x: sx(st.x), y: sy(st.y) };
   cfg.startYaw = st.yaw;
+  cfg.waypoints = sc.objects.flatMap((o) => (o.type === 'waypoint' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), r: o.r ?? 45, zMin: o.zMin ?? 45, zMax: o.zMax ?? 250, points: o.points ?? 10, order: o.order }] : []));
   if (!free) cfg.padAt = { x: 500, y: 500 };
   if (free) {
     cfg.free = true;
@@ -59,11 +60,20 @@ export function buildScenarioConfig(sc: ScenarioConfig): FlightConfig {
     cfg.requireExit = sc.takeoffHoop;
     if(!sc.takeoffHoop) cfg.hoop = { half: 75, zMin: 0, zMax: 1000 };
     cfg.points = { ...base.points, padThroughHoop: 10, padNoHoop: sc.takeoffHoop ? 0 : 10 };
-    cfg.platforms = sc.objects.flatMap((o) => (o.type === 'platform' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), r: (o.r ?? 0.5) * 100, requiredBalls: o.requiredBalls, gates: 'any' as const }] : []));
+    cfg.platforms = sc.objects.flatMap((o) => (o.type === 'platform' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), r: (o.r ?? 0.5) * 100, height: o.height, reload: o.reload, requiredBalls: o.requiredBalls, gates: 'any' as const }] : []));
+    for (const o of sc.objects) {
+      if (o.type !== 'pad') continue;
+      const height = o.height ?? 20;
+      if (o.role === 'checkpoint') {
+        cfg.waypoints.push({ id: o.id, x: sx(o.x), y: sy(o.y), r: cfg.pad.half, square: true,
+          zMin: height + 10, zMax: height + 100, points: o.points ?? 10 });
+      }
+      cfg.platforms.push({ id: o.id, x: sx(o.x), y: sy(o.y), r: cfg.pad.half,
+        height, padRole: o.role, reload: o.role === 'reload', gates: 'any' });
+    }
     cfg.balloons = sc.objects.flatMap((o) => (o.type === 'balloon' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), z: o.z ?? 145 }] : []));
     cfg.boards = sc.objects.flatMap((o) => (o.type === 'target' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), cz: o.cz ?? 140, r: o.r ?? 50 }] : []));
   }
-  cfg.waypoints = sc.objects.flatMap((o) => (o.type === 'waypoint' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), r: o.r ?? 45, zMin: o.zMin ?? 45, zMax: o.zMax ?? 250, points: o.points ?? 10, order: o.order }] : []));
   cfg.hoops = sc.objects.flatMap((o) => (o.type === 'hoop' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), size: (o.size ?? 1) * 100, yaw: o.yaw ?? 0, zMin: o.zMin ?? 55, zMax: o.zMax ?? 150, points: o.points ?? 15 }] : []));
   return cfg;
 }

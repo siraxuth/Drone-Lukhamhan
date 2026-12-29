@@ -7,6 +7,7 @@ export const items = [
   ['hoop', 'ห่วงลอด'],
   ['balloon', 'ลูกโป่ง'],
   ['waypoint', 'จุดเช็กพอยต์'],
+  ['pad', 'ฐานสี่เหลี่ยม'],
 ] as const;
 export type Kind = SceneObject['type'];
 export type Point = { x: number; y: number };
@@ -33,11 +34,13 @@ export function newItem(cfg: ScenarioConfig, type: Kind, point?: Point, copy?: S
     (a, b) => Math.hypot(a.x, a.y - 2) - Math.hypot(b.x, b.y - 2),
   );
   const free = slots.find((p) =>
-    [...cfg.objects, startOf(cfg)].every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= 1),
+    [...cfg.objects, startOf(cfg)].every((o) => type === 'pad' ? Math.max(Math.abs(o.x - p.x), Math.abs(o.y - p.y)) >= 1.5 : Math.hypot(o.x - p.x, o.y - p.y) >= 1),
   );
   const base = { id, ...place(point ?? free ?? slots[0]) };
   if (copy) return { ...copy, ...base, ...(copy.type === 'waypoint' ? { order: next } : {}) };
   switch (type) {
+    case 'pad':
+      return { ...base, type, role: 'takeoff', height: 20 };
     case 'waypoint':
       return { ...base, type, order: next, points: 10 };
     case 'hoop':
@@ -53,11 +56,12 @@ export function newItem(cfg: ScenarioConfig, type: Kind, point?: Point, copy?: S
 
 export function missingEquipment(cfg: ScenarioConfig, kit: PracticeKit) {
   const fixed = cfg.pattern === 'standard';
+  const refill = !fixed && cfg.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload);
   const balls = fixed
     ? cfg.event === 'innovation'
       ? 0
       : 80
-    : cfg.objects.reduce((n, o) => n + (o.type === 'platform' ? (o.requiredBalls ?? 20) : 0), 0);
+    : cfg.objects.reduce((n, o) => n + (o.type === 'platform' && !o.reload ? (o.requiredBalls ?? 20) : 0), 0);
   const targets = fixed
     ? cfg.event === 'innovation'
       ? 8
@@ -67,7 +71,8 @@ export function missingEquipment(cfg: ScenarioConfig, kit: PracticeKit) {
   const total = kit.loads.slice(0, kit.bays).reduce((a, b) => a + b, 0);
   const loads: PracticeKit['loads'] = [...kit.loads];
   let bays = kit.bays;
-  let left = Math.min(80, balls) - total;
+  const needed = refill ? Math.min(20, balls) : balls;
+  let left = Math.min(80, needed) - total;
   for (let i = 0; left > 0 && i < 4; i++) {
     const used = i < kit.bays ? loads[i] : 0;
     const add = Math.min(20 - used, left);
@@ -77,7 +82,7 @@ export function missingEquipment(cfg: ScenarioConfig, kit: PracticeKit) {
   }
   const darts = Math.max(kit.darts, Math.min(targets, 8));
   const names = [
-    balls > total && total < 80 && 'บอล',
+    needed > total && total < 80 && 'บอล',
     darts > kit.darts && 'ลูกดอก',
     needle && !kit.needle && 'เข็มเจาะลูกโป่ง',
   ].filter(Boolean);
@@ -90,5 +95,5 @@ export function missingEquipment(cfg: ScenarioConfig, kit: PracticeKit) {
     servos: darts > 4 ? 2 : kit.servos,
     needle: needle || kit.needle,
   };
-  return { names, next, limit: balls > 80 || targets > 8 };
+  return { names, next, limit: needed > 80 || targets > 8 };
 }

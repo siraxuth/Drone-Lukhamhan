@@ -50,13 +50,18 @@ export const LEG_CM = 7.02;
 export const REST_CM = PAD_TOP_CM + LEG_CM;
 
 export type Gate = "ch1_ch4" | "ch2_ch3" | "any";
-export type Platform = { id: string; x: number; y: number; r: number; gates: Gate; requiredBalls?: number };
+export function insideFootprint(p: { x: number; y: number; r: number; padRole?: string; square?: boolean }, x: number, y: number) {
+    const dx = Math.abs(p.x - x), dy = Math.abs(p.y - y);
+    return (p.padRole || p.square ? Math.max(dx, dy) : Math.hypot(dx, dy)) <= p.r;
+}
+
+export type Platform = { padRole?: import('../lib/scenarios').PadRole; id: string; x: number; y: number; r: number; gates: Gate; height?: number; reload?: boolean; requiredBalls?: number };
 export type Balloon = { id: string; x: number; y: number; z: number };
 export type Board = { id: string; x: number; y: number; cz: number; r: number };
 /** ห่วงอิสระ: ระนาบตั้งฉากกับทิศ yaw (0° = หันไปเหนือ) โดรนต้องผ่านช่องกว้าง size ซม. ที่ความสูงกึ่งกลางโดรน zMin–zMax */
 export type FreeHoop = { id: string; x: number; y: number; size: number; yaw: number; zMin: number; zMax: number; points: number };
 /** จุดผ่าน: โดรนต้องบินผ่านวงรัศมี r ซม. ที่ความสูง zMin–zMax · order ใช้แสดงหมายเลขเท่านั้น */
-export type Waypoint = { id: string; x: number; y: number; r: number; zMin: number; zMax: number; points: number; order?: number };
+export type Waypoint = { square?: boolean; id: string; x: number; y: number; r: number; zMin: number; zMax: number; points: number; order?: number };
 
 export type FieldSize = { width: number; length: number };
 export function edgeDistance(x: number, y: number, size?: FieldSize) {
@@ -219,7 +224,7 @@ function evalExtras(frames: Frame[], cfg: FlightConfig, completed: string[] = []
             const px = a.x + (b.x - a.x) * u, py = a.y + (b.y - a.y) * u, pz = a.z + (b.z - a.z) * u, pt = a.t + (b.t - a.t) * u;
             for (const w of wps) {
                 if (done.has(w.id)) continue;
-                if (Math.hypot(px - w.x, py - w.y) <= w.r && pz >= w.zMin && pz <= w.zMax) {
+                if (insideFootprint(w, px, py) && pz >= w.zMin && pz <= w.zMax) {
                     done.add(w.id);
                     visits.push({ id: w.id, kind: "waypoint", t: pt, points: w.points });
                 }
@@ -281,7 +286,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const difficulty = environment?.difficulty ?? 'medium';
     const timeLimit = Math.min(TIME_LIMIT_MS, Math.max(0, environment?.timeLimitMs ?? TIME_LIMIT_MS));
     const radio = !!environment?.radio;
-    const dynamic = radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
+    // Sample the entire route so a long move across a station also refills the bays.
+    const stations = cfg.platforms.filter(p => p.reload);
+    const dynamic = stations.length > 0 || radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
     const actions = [...(environment?.actions ?? [])].sort((a, b) => a.t - b.t);
     let actionIndex = 0;
     let player: PlayerPosition = { x: 0, y: -4.5 };
@@ -306,12 +313,14 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const padC = cfg.padAt === undefined ? cfg.start : cfg.padAt; // null = ไม่มีฐาน
     const hoopCenter = padC ?? cfg.start;
     const onPadAt = (px: number, py: number) => padC !== null && Math.abs(px - padC.x) <= cfg.pad.half && Math.abs(py - padC.y) <= cfg.pad.half;
-    const floorAt = (px: number, py: number) => (onPadAt(px, py) || cfg.platforms.some(platform => Math.hypot(platform.x - px, platform.y - py) <= platform.r) ? PAD_TOP_CM : 0) + LEG_CM;
+    const platformAt = (px: number, py: number) => cfg.platforms.find(p => insideFootprint(p, px, py));
+    const floorAt = (px: number, py: number) => {
+        const platform = platformAt(px, py);
+        return LEG_CM + Math.max(onPadAt(px, py) ? PAD_TOP_CM : 0, platform ? platform.height ?? PAD_TOP_CM : 0);
+    };
     let x = environment?.launch?.x ?? cfg.start.x,
         y = environment?.launch?.y ?? cfg.start.y,
-        z = onPadAt(environment?.launch?.x ?? cfg.start.x, environment?.launch?.y ?? cfg.start.y)
-            || cfg.platforms.some(platform => Math.hypot(platform.x - (environment?.launch?.x ?? cfg.start.x), platform.y - (environment?.launch?.y ?? cfg.start.y)) <= platform.r)
-            ? REST_CM : LEG_CM, // เริ่มบนแท่น (สูง 20 ซม.) หรือบนพื้น
+        z = floorAt(x, y),
         yaw = environment?.launch?.yaw ?? cfg.startYaw ?? 0,
         t = 0;
     const mag = countsFor(cfg.initialPayload ?? EMPTY_PAYLOAD);
@@ -354,11 +363,22 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     /** ตั้งศูนย์/สตาร์ทมอเตอร์ในโค้ดจริงเป็นแค่ "ส่งคำสั่ง" ไม่รอให้เสร็จ: ผู้เขียนต้อง delay เอง */
     let calibStart: number | null = radio ? -CALIB_MS : null; // เวลาที่สั่ง calibration ล่าสุด (null = ยังไม่เคยสั่ง)
     let armedAt: number | null = null; // เวลาที่สั่ง takeOff แต่ยังไม่ยกตัว
-    const rpmNow = () => powerOff || (emergency && z <= ((onPadAt(x, y) || cfg.platforms.some(platform => Math.hypot(platform.x - x, platform.y - y) <= platform.r) ? PAD_TOP_CM : 0) + LEG_CM + 0.5)) ? 0 : (flying ? 1 : armedAt !== null ? Math.min(1, Math.max(0, (t - armedAt) / SPINUP_MS)) : 0);
-    const push = () => frames.push({
-        t, x, y, z, yaw, rpm: rpmNow(),
-        ...(radio && { pitch: radioBody.pitch * 180 / Math.PI, roll: radioBody.roll * 180 / Math.PI }),
-    });
+    const rpmNow = () => powerOff || (emergency && z <= (floorAt(x, y) + 0.5)) ? 0 : (flying ? 1 : armedAt !== null ? Math.min(1, Math.max(0, (t - armedAt) / SPINUP_MS)) : 0);
+    let insideStation = false;
+    const push = () => {
+        if (stations.length && flying && !emergency && !powerOff && cfg.blueprint?.profile !== 'physical') {
+            const station = stations.find(p => insideFootprint(p, x, y) && z <= (p.height ?? PAD_TOP_CM) + 100);
+            if (station && !insideStation && PAYLOAD_CHANNELS.some(ch => mag[ch] < installed[ch])) {
+                Object.assign(mag, installed);
+                events.push({ t, kind: 'info', id: 'reload', payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
+            }
+            insideStation = !!station;
+        }
+        frames.push({
+            t, x, y, z, yaw, rpm: rpmNow(),
+            ...(radio && { pitch: radioBody.pitch * 180 / Math.PI, roll: radioBody.roll * 180 / Math.PI }),
+        });
+    };
     /** ความเร็วเดินทางล่าสุด (ซม./มิลลิวินาที) ของคำสั่งเดินที่เพิ่งจบ ใช้คำนวณระยะเบรก */
     let cruise: { vx: number; vy: number } | null = null;
     /** เบรกหลังคำสั่งเดิน (poshold ท้ายคำสั่งในโค้ดจริง): ลดความเร็วเป็นศูนย์ ไหลต่อไปอีก v·T/2 */
@@ -381,7 +401,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     };
     /** หมุนด้วยมือได้บนแท่นเริ่มและแท่นวงกลมเมื่อโดรนลงจอดแล้ว */
     const onPadNow = () => (padC === null ? !flying : onPadAt(x, y));
-    const onPlatformNow = () => cfg.platforms.some(p => Math.hypot(p.x - x, p.y - y) <= p.r);
+    const onPlatformNow = () => !!platformAt(x, y);
     const handTurn = (deg: number, line: number) => {
         if (flying) {
             ev({ kind: "warn", line, text: `บรรทัด ${line}: หมุนโดรนด้วยมือได้เฉพาะตอนจอดอยู่บนแท่น` });
@@ -597,7 +617,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     );
                     const sideHeight = topBar + BAR / 2;
                     const hit = [-1, 1].some(side => boxDistance(side * (half + BAR / 2), sideHeight / 2, BAR / 2, sideHeight / 2) <= BODY)
-                        || boxDistance(0, bottomBar, half + BAR, BAR / 2) <= BODY
+                        || (h.zMin > 12 && boxDistance(0, bottomBar, half + BAR, BAR / 2) <= BODY)
                         || boxDistance(0, topBar, half + BAR, BAR / 2) <= BODY;
                     if (hit) { obstacle = `โครงห่วง "${h.id}"`; break; }
                 }
@@ -610,7 +630,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     x = px; y = py; z = pz; t = tHit; yaw = frames[frames.length - 1].yaw;
                     ev({ kind: "error", line, text: `บรรทัด ${line}: โดรนชน${obstacle} ที่ความสูง ${Math.round(pz)} ซม. แล้วตกลงพื้น`, at: { x: px, y: py, z: pz }, id: obstacle, ok: false });
                     // ตกอย่างอิสระ (g = 980 ซม./วินาที²) ไถลต่ออีกเล็กน้อยตามแรงเฉื่อย
-                    const surface = (onPadAt(px,py) || cfg.platforms.some(p=>Math.hypot(px-p.x,py-p.y)<=p.r) ? PAD_TOP_CM : 0) + LEG_CM;
+                    const surface = floorAt(px, py);
                     const drop = Math.max(0, z - surface);
                     const fallMs = Math.sqrt((2 * drop) / 980) * 1000;
                     for (const f of [0.2, 0.4, 0.6, 0.8, 1]) {
@@ -680,7 +700,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         } else cruise = null;
         x += actualDx * fEnd;
         y += actualDy * fEnd;
-        const floor = (onPadAt(x, y) || cfg.platforms.some(platform => Math.hypot(platform.x - x, platform.y - y) <= platform.r) ? PAD_TOP_CM : 0) + LEG_CM;
+        const floor = floorAt(x, y);
         z = Math.max(floor, z + actualDz * k);
         yaw += actualDyaw * k;
         t += ms * k;
@@ -701,7 +721,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         for (const channel of PAYLOAD_CHANNELS) mag[channel] -= amounts[channel];
 
         const at = time === t ? { x, y, z } : frameAt(frames, time);
-        const platform = cfg.platforms.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= p.r && at.z > PAD_TOP_CM);
+        const platform = cfg.platforms.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= p.r && !p.padRole && !p.reload && at.z > (p.height ?? PAD_TOP_CM));
         const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, payload: inventory() };
         if (cfg.servoBench) {
             events.push({ ...event, text: `ชุดทดสอบปล่อยบอล ${n} ลูก` });
@@ -1019,18 +1039,18 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     if (!travel(0, 0, 0, 0, cfg.finalLandHoldMs ?? cfg.autoLandHoldMs ?? 0, c.line)) break;
                 }
                 let onRealPad = onPadAt(x, y);
-                let plat = cfg.platforms.find(p => Math.hypot(p.x - x, p.y - y) <= p.r);
-                let onPad = padC === null ? !plat : onRealPad; // ไม่มีฐาน: ลงบนพื้นตรงไหนก็นับเป็นจุดลงจอดของภารกิจ
-                let surface = (onRealPad || plat ? PAD_TOP_CM : 0) + LEG_CM; // ลงบนแท่นสูง 20 ซม. หรือพื้นสนาม (ขาอยู่ต่ำกว่ากึ่งกลาง 7 ซม.)
+                let plat = platformAt(x, y);
+                let onPad = plat?.padRole === 'takeoff' || (padC === null ? !plat : onRealPad); // ไม่มีฐาน: ลงบนพื้นตรงไหนก็นับเป็นจุดลงจอดของภารกิจ
+                let surface = floorAt(x, y);
                 if (!travel(0, 0, surface - z, 0, Math.max(0, z - surface) * 15 + 500, c.line)) break;
                 if (difficulty === 'hard') {
                     // The aircraft can leave a platform during descent. Finish falling to the floor beneath its actual position.
-                    const underNow = (onPadAt(x, y) || cfg.platforms.some(p => Math.hypot(p.x - x, p.y - y) <= p.r) ? PAD_TOP_CM : 0) + LEG_CM;
+                    const underNow = floorAt(x, y);
                     if (z > underNow + 0.5 && !travel(0, 0, underNow - z, 0, Math.max(500, (z - underNow) * 15), c.line)) break;
                     onRealPad = onPadAt(x, y);
-                    plat = cfg.platforms.find(p => Math.hypot(p.x - x, p.y - y) <= p.r);
-                    onPad = padC === null ? !plat : onRealPad;
-                    surface = (onRealPad || plat ? PAD_TOP_CM : 0) + LEG_CM;
+                    plat = platformAt(x, y);
+                    onPad = plat?.padRole === 'takeoff' || (padC === null ? !plat : onRealPad);
+                    surface = floorAt(x, y);
                     if (z !== surface) { z = surface; push(); }
                 }
                 flying = false;
@@ -1042,7 +1062,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         kind: "land",
                         line: c.line,
                         text: "แวะลงจอดบนแท่น Takeoff เพื่อบรรจุสัมภาระ (ยังไม่หยุดเวลา)",
-                        at: { x, y, z: REST_CM },
+                        at: { x, y, z: surface },
                         ok: true,
                         id: "rest",
                     });
@@ -1063,13 +1083,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         ok: true,
                         id: "pad",
                     });
-                } else if (plat && cfg.balloons.length && !platformLanded.has(plat.id)) {
+                } else if (plat && !plat.padRole && cfg.balloons.length && !platformLanded.has(plat.id)) {
                     platformLanded.add(plat.id);
                     ev({
                         kind: "land",
                         line: c.line,
                         text: `ลงจอดบนแท่นวงกลม "${plat.id}" +${cfg.points.platformLanding} คะแนน`,
-                        at: { x, y, z: REST_CM },
+                        at: { x, y, z: surface },
                         points: cfg.points.platformLanding,
                         ok: true,
                         id: plat.id,

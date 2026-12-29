@@ -22,8 +22,8 @@ RUN --mount=type=cache,id=drone-lukhamhan-bun-alpine-v2,target=/root/.bun/instal
       bun install --frozen-lockfile --force --cache-dir "$retry_cache"; \
     fi
 
-FROM base AS build
-COPY --from=deps /app/node_modules ./node_modules
+# Reuse the dependency layer instead of copying the entire tree.
+FROM deps AS build
 COPY . .
 RUN mkdir -p public/language && cp node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-cpp.wasm public/language/ && cp node_modules/web-tree-sitter/web-tree-sitter.wasm public/language/
 # ค่าสองตัวนี้ฝังตอน build (รูปจาก R2 และลิงก์ canonical) ส่งผ่าน build args จาก compose.yaml
@@ -38,7 +38,9 @@ ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
 ENV DATABASE_URL=postgresql://ci:ci@localhost/ci \
     BETTER_AUTH_SECRET=ci-secret-ci-secret-ci-secret-1234 \
     BETTER_AUTH_URL=http://localhost:3000
-RUN bun run build
+# Keep only the runtime copy of pages and assets in the build layer.
+RUN bun run build && test -f .next/standalone/server.js && \
+    rm -rf .next/cache .next/server .next/standalone/public
 
 # Toolchain for the authenticated Drone Studio firmware build endpoint.
 FROM node:22-alpine AS arduino
@@ -70,8 +72,8 @@ RUN wget -q https://github.com/clangd/clangd/releases/download/23.1.0/clangd-lin
 WORKDIR /app
 COPY --from=deps /app/node_modules/ws ./node_modules/ws
 COPY tools/language/service.mjs ./tools/language/service.mjs
-COPY --from=arduino /opt/arduino /opt/arduino
-RUN mkdir -p /opt/arduino/user/libraries
+# Identical linked layer for both runtimes (node is UID/GID 1000 in both).
+COPY --link --from=arduino --chown=1000:1000 /opt/arduino /opt/arduino
 ENV PORT=3101 STUDIO_TOOLCHAIN_ROOT=/opt/arduino
 USER node
 EXPOSE 3101
@@ -81,7 +83,7 @@ FROM node:22-alpine AS runner
 RUN apk add --no-cache gcompat libstdc++
 ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino/data ARDUINO_DIRECTORIES_USER=/opt/arduino/user
 COPY --from=arduino /usr/local/bin/arduino-cli /usr/local/bin/arduino-cli
-COPY --from=arduino --chown=node:node /opt/arduino /opt/arduino
+COPY --link --from=arduino --chown=1000:1000 /opt/arduino /opt/arduino
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

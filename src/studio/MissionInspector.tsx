@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { baseAt, startOf, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
+import { PAD_ROLES, padLabels, baseAt, startOf, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
 import { Copy, Move, Trash2 } from 'lucide-react';
 import { items, moveObject, type Point } from './mission-design';
 import { StudioSelect, StudioOption } from './StudioSelect';
@@ -109,7 +109,7 @@ export function MissionInspector({
         {!standard && cfg.base?.mode === 'custom' && <StudioOption value="__base">ฐานลงจอด</StudioOption>}
         {cfg.objects.map((v) => (
           <StudioOption key={v.id} value={v.id}>
-            {v.id}
+            {v.id}{v.type === 'pad' && ' · ' + padLabels[v.role]}
           </StudioOption>
         ))}
       </StudioSelect>
@@ -120,7 +120,7 @@ export function MissionInspector({
               <img
                 alt=""
                 className="w-16 squircle-lg"
-                src={'/field/item' + items.findIndex(([t]) => t === o.type) + '.webp'}
+                src={o.type === 'pad' ? '/field/pad.svg' : '/field/item' + items.findIndex(([t]) => t === o.type) + '.webp'}
               />
               <strong className="break-all">{o.id}</strong>
             </div>
@@ -157,9 +157,31 @@ export function MissionInspector({
               </>
             )}
           </div>
+          {o?.type === 'pad' && <>
+            <label className="grid gap-1 text-sm">หน้าที่ของฐาน
+              <StudioSelect aria-label="หน้าที่ของฐาน" value={o.role} onChange={e => patch({ role: e.target.value as typeof o.role })}>
+                {PAD_ROLES.map(role => <StudioOption key={role} value={role}>{padLabels[role]}</StudioOption>)}
+              </StudioSelect>
+            </label>
+            <p className="text-xs text-muted-foreground">{o.role === 'takeoff'
+              ? 'เลือกฐานนี้ก่อนขึ้นบิน หรือลงจอดที่นี่เพื่อจบภารกิจ'
+              : o.role === 'checkpoint' ? 'บินเหนือผิวฐาน 10–100 ซม. เพื่อรับคะแนนครั้งเดียว'
+              : 'บินเหนือผิวฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง'}</p>
+            {adjust('height', 'ความสูงฐาน (ซม.)', o.height ?? 20, 5, 150)}
+            {o.role === 'checkpoint' && adjust('points', 'คะแนนเมื่อผ่าน', o.points ?? 10, 0, 100)}
+          </>}
           {o?.type === 'platform' && (
             <>
-              {adjust('requiredBalls', 'ต้องลงกี่ลูก', o.requiredBalls ?? 20, 1, 40)}
+              <label className="flex items-center justify-between gap-2">จุดเติมบอล
+                <Switch checked={!!o.reload} onCheckedChange={reload => patch({ reload })} />
+              </label>
+              {o.reload ? <p className="text-xs text-muted-foreground">บินเหนือฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง</p> : adjust('requiredBalls', 'ต้องลงกี่ลูก', o.requiredBalls ?? 20, 1, 40)}
+              {adjust('height', 'ความสูงฐาน (ซม.)', o.height ?? 20, 5, 150)}
+              <StudioSelect aria-label="ลายฐาน" value={o.skin ?? 'orbit'} onChange={e => patch({ skin: e.target.value as typeof o.skin })}>
+                <StudioOption value="orbit">วงแหวน</StudioOption>
+                <StudioOption value="pulse">เส้นรัศมี</StudioOption>
+                <StudioOption value="sector">วงแบ่งส่วน</StudioOption>
+              </StudioSelect>
               {adjust('r', 'รัศมีฐาน (ม.)', o.r ?? 0.5, 0.2, 2, 0.05)}
             </>
           )}
@@ -172,6 +194,7 @@ export function MissionInspector({
           )}
           {o?.type === 'hoop' && (
             <>
+              <Button variant="outline" onClick={() => patch({ zMin: 12, zMax: 100 })}>วางห่วงติดพื้น</Button>
               {adjust('size', 'ความกว้างช่องลอด (ม.)', o.size ?? 1, 0.3, 3, 0.05)}
               {adjust('yaw', 'หมุนห่วง (°)', o.yaw ?? 0, -360, 360)}
             </>
@@ -259,10 +282,10 @@ export function MissionInspector({
               <Button key={v.id} className="justify-start" variant="ghost" onClick={() => choose(v.id)}>
                 <img
                   className="h-7 w-9 squircle-md object-cover"
-                  src={'/field/item' + items.findIndex(([t]) => t === v.type) + '.webp'}
+                  src={v.type === 'pad' ? '/field/pad.svg' : '/field/item' + items.findIndex(([t]) => t === v.type) + '.webp'}
                   alt=""
                 />
-                <span className="truncate">{v.id}</span>
+                <span className="truncate">{v.id}{v.type === "pad" && " · " + padLabels[v.role]}</span>
               </Button>
             ))}
           </div>

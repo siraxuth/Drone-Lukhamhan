@@ -2,7 +2,7 @@ import type { ScenarioView } from '@/lib/scenarios';
 
 export function hybridStarter(scenario: ScenarioView): string {
   const hasBall = scenario.config.requiresPayload;
-  return `// ขึ้นบินใน Manual แล้วกด K1 เข้า Coding
+  return `// ขึ้นบินใน Manual แล้วกด M บนคีย์บอร์ด หรือ K1 บนรีโมท เพื่อเข้า Coding
 void setup() {
   onKey2(hover);
   onKey3(forward);
