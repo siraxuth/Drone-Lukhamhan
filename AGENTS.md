@@ -8,6 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Push และ deploy
+
+เมื่อผู้ใช้สั่งให้ push ให้ commit และ push ขึ้นสาขาที่กำลังทำงานหรือสาขาที่ผู้ใช้ระบุ ตรวจว่า commit ถึง remote แล้วรายงานสาขาและ commit ให้ผู้ใช้ทราบ
+
+ผู้ใช้จะกด deploy เอง ห้ามเริ่ม Release workflow, อัปเดตสาขา `release`, สร้างแท็กเผยแพร่ หรือกด deploy ใน Komodo หรือระบบอื่นจากคำสั่ง push ไม่ต้องขอ URL หรือข้อมูลเข้าระบบ deploy เพื่อทำงาน push
+
 ## Skills ของ repo นี้
 
 skill อยู่ที่ `.agents/skills/<ชื่อ>/SKILL.md` (Codex และ agent ที่รองรับมาตรฐาน Agent Skills อ่านจากที่นี่ · Claude Code เห็นผ่าน symlink ใน `.claude/skills/`) ถ้า agent ของคุณไม่โหลด skill เอง ให้เปิดอ่าน `SKILL.md` ที่ตรงกับงานก่อนเริ่ม
