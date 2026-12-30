@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildScenarioConfig } from '../src/flight/config';
 import { inLaunchZone, LIGHTS_OFF } from '../src/flight/environment';
-import { forecastLaunch, recommendLaunch, restingLaunch, localPlacement } from '../src/flight/placement';
+import { forecastLaunch, recommendLaunch, restingLaunch, localPlacement, placementHeading, placementStep } from '../src/flight/placement';
 import { LEG_CM, simulate } from '../src/flight/engine';
 
 const config = buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [] });
@@ -93,5 +93,33 @@ describe('continuing from the last landing', () => {
     const far = localPlacement(field, { x: -3, y: -3, yaw: 90 }, 1.5);
     assert.equal(far.pad, null);
     assert.deepEqual(far.ahead, { x: 270, y: 800, yaw: 90 });
+  });
+});
+
+describe('placement camera', () => {
+  const walker = { x: 0, y: 0, yaw: 90 };
+  const field = { ...config, padAt: null, platforms: [] };
+  test('only Takeoff and Checkpoint in reach open overhead, including the primary base', () => {
+    assert.equal(localPlacement(field, walker, 1.5).view, 'walk');
+    assert.equal(localPlacement({ ...field, padAt: { x: 650, y: 500 } }, walker, 1.5).view, 'top');
+    for (const role of ['checkpoint', 'takeoff', 'reload'] as const) {
+      const course = buildScenarioConfig({ pattern: 'blank', event: 'mission', objects: [
+        { type: 'pad', id: 'test', x: 1.5, y: 0, role, height: 20 },
+      ] });
+      const local = localPlacement({ ...course, padAt: null }, walker, 1.5);
+      assert.equal(local.view, role === 'reload' ? 'walk' : 'top');
+      assert.equal(local.pad?.x, 650);
+      assert.equal(localPlacement({ ...course, padAt: null }, { ...walker, x: -0.01 }, 1.5).view, 'walk');
+    }
+  });
+  test('arrows follow the standing camera even when the drone faces another way', () => {
+    const heading = placementHeading(walker, { x: 570, y: 500, yaw: 180 });
+    assert.equal(heading, 90);
+    const forward = placementStep(0, -10, heading);
+    const right = placementStep(10, 0, heading);
+    assert.ok(Math.abs(forward.y) < 1e-6 && forward.x === 10);
+    assert.ok(Math.abs(right.x) < 1e-6 && right.y === 10);
+    assert.equal(placementHeading(walker, { x: 500, y: 500, yaw: 0 }), walker.yaw);
+    assert.deepEqual(placementStep(0, -10, 0), { x: 0, y: -10 });
   });
 });

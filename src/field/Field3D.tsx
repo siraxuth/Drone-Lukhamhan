@@ -15,7 +15,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls, RoundedBox, useGLTF, useTexture } from '@react-three/drei';
 import { baseAt } from '@/lib/scenarios';
 import { ImageMat, PlainMat, SceneLayer3D, type SceneSpec } from './SceneObjects';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { FIELD, launchFrameBars } from './layout';
 import { heading, type DroneState } from './aim';
@@ -73,7 +73,7 @@ type Props = {
   walkInputRef?: React.RefObject<WalkInput>;
   walkControlsEnabled?: boolean;
   onWalk?: (pose: WalkPose) => void;
-  placement?: { surface: number; center: { x: number; y: number }; target: { x: number; y: number }; aligned: boolean; onRotate: (yaw: number) => void };
+  placement?: { heading: number; centerHeight: number; surface: number; center: { x: number; y: number }; target: { x: number; y: number }; aligned: boolean; onRotate: (yaw: number) => void };
   dropPreview?: { x: number; y: number; height: number } | null;
   carryingDrone?: boolean;
   rescuePose?: LivePose | null;
@@ -210,6 +210,30 @@ function CornerLeds({ lights, ceilingLights, low }: { lights: FieldLights; ceili
   </>;
 }
 
+// Keep the pilot fixed while the drone is dragged. Do not overwrite the walk pose.
+function StandingPlacementCamera({ walker, center, heading, height }: {
+  walker: WalkPose; center: { x: number; y: number }; heading: number; height: number;
+}) {
+  const { camera, invalidate } = useThree();
+  useLayoutEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const previousFov = camera.fov;
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
+    const distance = Math.hypot(center.x - walker.x, center.y - walker.y);
+    const pitch = Math.atan2(height - 1.7, distance);
+    camera.position.set(walker.x, 1.7, -walker.y);
+    // Leave some space ahead of the drone so the pilot can see the surrounding floor.
+    camera.rotation.set(pitch + THREE.MathUtils.degToRad(9), -THREE.MathUtils.degToRad(heading), 0, 'YXZ');
+    invalidate();
+    return () => {
+      camera.fov = previousFov;
+      camera.updateProjectionMatrix();
+    };
+  }, [camera, invalidate, walker.x, walker.y, center.x, center.y, height, heading]);
+  return null;
+}
+
 function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef: React.RefObject<WalkPose>; inputRef: React.RefObject<WalkInput>; onWalk?: (pose: WalkPose) => void; scene?: SceneSpec; enabled: boolean }) {
   const { camera, gl } = useThree();
   const keys = useRef(new Set<string>());
@@ -305,36 +329,39 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
   return null;
 }
 
-function PlacementMarkers({ target, drone, aligned, onRotate, surface }: { target: { x: number; y: number }; drone: DroneState; aligned: boolean; onRotate: (yaw: number) => void; surface: number }) {
+function PlacementMarkers({ target, drone, aligned, onRotate, surface, overhead }: { overhead: boolean; target: { x: number; y: number }; drone: DroneState; aligned: boolean; onRotate: (yaw: number) => void; surface: number }) {
   const turning = useRef(false);
   const surfaceY = surface + 0.035;
+  const ringHeight = drone.alt + (overhead ? 0.11 : -0.055);
   const turn = (event: ThreeEvent<PointerEvent>) => {
     if (!turning.current) return;
     event.stopPropagation();
-    const point = event.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    const point = event.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -ringHeight), new THREE.Vector3());
     if (!point) return;
     const dx = point.x - drone.x, dy = -point.z - drone.y;
     if (Math.hypot(dx, dy) < 0.12) return;
     onRotate((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360);
   };
   return <>
-    <group position={[target.x, surfaceY, -target.y]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.26, 1.26]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.09} depthWrite={false} /></mesh>
-      {[-0.63, 0.63].map(side => <group key={side}>
-        <mesh position={[side, 0, 0]}><boxGeometry args={[0.018, 0.008, 1.26]} /><meshBasicMaterial color="#ffffff" /></mesh>
-        <mesh position={[0, 0, side]}><boxGeometry args={[1.26, 0.008, 0.018]} /><meshBasicMaterial color="#ffffff" /></mesh>
-      </group>)}
-    </group>
-    <mesh position={[target.x, surfaceY + 0.015, -target.y]} rotation={[-Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[0.17, 32]} />
-      <meshBasicMaterial color={aligned ? '#4aa3ff' : '#ffffff'} depthWrite={false} />
-    </mesh>
-    <mesh position={[drone.x, drone.alt + 0.11, -drone.y]} rotation={[-Math.PI / 2, 0, 0]}
+    {overhead && <>
+      <group position={[target.x, surfaceY, -target.y]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.26, 1.26]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.09} depthWrite={false} /></mesh>
+        {[-0.63, 0.63].map(side => <group key={side}>
+          <mesh position={[side, 0, 0]}><boxGeometry args={[0.018, 0.008, 1.26]} /><meshBasicMaterial color="#ffffff" /></mesh>
+          <mesh position={[0, 0, side]}><boxGeometry args={[1.26, 0.008, 0.018]} /><meshBasicMaterial color="#ffffff" /></mesh>
+        </group>)}
+      </group>
+      <mesh position={[target.x, surfaceY + 0.015, -target.y]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.17, 32]} />
+        <meshBasicMaterial color={aligned ? '#4aa3ff' : '#ffffff'} depthWrite={false} />
+      </mesh>
+    </>}
+    <mesh position={[drone.x, ringHeight, -drone.y]} rotation={[-Math.PI / 2, 0, 0]}
       onPointerDown={event => { event.stopPropagation(); (event.target as Element).setPointerCapture?.(event.pointerId); turning.current = true; turn(event); }}
       onPointerMove={turn}
       onPointerUp={event => { event.stopPropagation(); turning.current = false; }}
       onPointerCancel={() => { turning.current = false; }}>
-      <ringGeometry args={[0.30, 0.37, 48]} />
+      <ringGeometry args={overhead ? [0.30, 0.37, 48] : [0.235, 0.26, 64]} />
       <meshBasicMaterial color="#4aa3ff" side={THREE.DoubleSide} transparent opacity={0.85} depthWrite={false} />
     </mesh>
   </>;
@@ -777,7 +804,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <meshBasicMaterial map={contactShadowTexture()} transparent opacity={shadowOpacity(distance)} depthWrite={false} />
       </mesh>
       {/* วงสีฟ้ารอบจุดใต้โดรน ให้เห็นตำแหน่งแม้โดรนสีดำบนพื้นมืด */}
-      <mesh ref={beacon} position={p3(ax, ay, ground + 0.004)} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={beacon} visible={!placement} position={p3(ax, ay, ground + 0.004)} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.3, 0.34, 40]} />
         <meshBasicMaterial color="#4aa3ff" transparent opacity={0.9} depthWrite={false} />
       </mesh>
@@ -801,7 +828,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         onPointerMove={(e: ThreeEvent<PointerEvent>) => {
           if (!placement || !dragging.current) return;
           e.stopPropagation();
-          const point = e.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+          const point = e.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drone.alt), new THREE.Vector3());
           if (!point) return;
           if (rotating.current) {
             const dx = point.x - drone.x, dy = -point.z - drone.y;
@@ -1293,14 +1320,16 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
         <meshBasicMaterial color="#edf6ff" />
       </mesh>}
       {carryingDrone && view === 'walk' && <HandDrone low={low} loaded={loaded} gatePositions={gatePositions} />}
-      {placement && <PlacementMarkers surface={placement.surface} target={placement.target} drone={drone} aligned={placement.aligned} onRotate={placement.onRotate} />}
+      {placement && <PlacementMarkers overhead={view === 'top'} surface={placement.surface} target={placement.target} drone={drone} aligned={placement.aligned} onRotate={placement.onRotate} />}
       {walkPoseRef && <WalkerMarker poseRef={walkPoseRef} visible={view !== 'walk' && !placement} />}
       {showDimensions && <FieldDimensions3D scene={scene} fromId={dimensionFrom} toId={dimensionTo} />}
       {measurements.some((item) => item.points.length > 0) && <FieldMeasurements3D measurements={measurements} />}
       {!placement && <MarksLayer marks={marks} playheadRef={playheadRef} />}
       {live && <HoldPulse k={holdKey} poseRef={poseRef} />}
       {shot && <DartFlight key={shot.id ?? 0} shot={shot} />}
-      {view === 'walk' && walkPoseRef && walkInputRef
+      {view === 'walk' && walkPoseRef && placement
+        ? <StandingPlacementCamera walker={walkPoseRef.current} center={placement.center} heading={placement.heading} height={placement.centerHeight} />
+        : view === 'walk' && walkPoseRef && walkInputRef
         ? <WalkCameraRig poseRef={walkPoseRef} inputRef={walkInputRef} onWalk={onWalk} scene={scene} enabled={walkControlsEnabled} />
         : <CameraRig view={view} topH={custom && scene!.pattern === 'grid5' ? 8.4 : 15.5} drone={drone} dragging={dragging} live={live} poseRef={poseRef} highlight={highlight} placementCenter={placement?.center} />}
     </Canvas>

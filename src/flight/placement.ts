@@ -82,8 +82,23 @@ export function localPlacement(cfg: FlightConfig, walker: LaunchPose, reach: num
   const x = 500 + walker.x * 100, y = 500 - walker.y * 100;
   const ahead = { x: Math.round(x + 70 * Math.sin(angle)), y: Math.round(y - 70 * Math.cos(angle)), yaw };
   const base = cfg.padAt === undefined ? cfg.start : cfg.padAt;
-  const pads = [...(base ? [base] : []), ...cfg.platforms.filter(p => p.padRole)];
+  const pads = [...(base ? [{ ...base, padRole: 'takeoff' }] : []), ...cfg.platforms.filter(p => p.padRole)];
   const distance = (point: { x: number; y: number }) => Math.hypot(x - point.x, y - point.y);
-  const nearest = pads.filter(p => distance(p) <= reach * 100).sort((a, b) => distance(a) - distance(b))[0];
-  return { ahead, pad: nearest ? { x: nearest.x, y: nearest.y, yaw } : null };
+  const nearby = pads.filter(p => distance(p) <= reach * 100).sort((a, b) => distance(a) - distance(b));
+  const overhead = nearby.find(p => p.padRole === 'takeoff' || p.padRole === 'checkpoint');
+  const nearest = overhead ?? nearby[0];
+  const view = overhead ? 'top' as const : 'walk' as const;
+  return { ahead, pad: nearest ? { x: nearest.x, y: nearest.y, yaw } : null, view };
+}
+
+// Field coordinates are in centimetres, with positive Y pointing back toward the pilot.
+export function placementHeading(walker: LaunchPose, center: LaunchPose) {
+  const dx = center.x - 500 - walker.x * 100;
+  const forward = 500 - center.y - walker.y * 100;
+  return Math.hypot(dx, forward) < 1 ? walker.yaw : Math.atan2(dx, forward) * 180 / Math.PI;
+}
+
+export function placementStep(dx: number, dy: number, heading: number) {
+  const a = heading * Math.PI / 180;
+  return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) };
 }

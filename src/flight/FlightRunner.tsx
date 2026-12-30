@@ -42,7 +42,7 @@ import { useTouchControls } from '@/hooks/use-touch-controls';
 import type { CapturePhoneFrame } from './phone-remote';
 import { NEUTRAL_STICK, RADIO_READY_MS } from './radio-physics';
 import { WalkGuide } from './WalkGuide';
-import { localPlacement, restingLaunch, type LaunchPose } from './placement';
+import { localPlacement, placementHeading, placementStep, restingLaunch, type LaunchPose } from './placement';
 import { FlightAudio } from './sound';
 import { FieldMeasure } from './FieldMeasure';
 import type { Measurement } from './measurements';
@@ -602,7 +602,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setDraftLaunch(needsPlacementAfterRecovery ? local.pad ?? local.ahead : current);
     setKeyPickerOpen(false);
     setPlacing(true);
-    setView('top');
+    setView(local.view);
     setExpanded(true);
     setRescueStatus('');
   };
@@ -624,7 +624,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   };
   const moveDraft = (dx: number, dy: number, yaw = 0) => setDraftLaunch(current => {
     if (!current) return current;
-    const x = current.x + dx, y = current.y + dy;
+    const step = placementStep(dx, dy, view === 'walk' ? placementYaw : 0);
+    const x = current.x + step.x, y = current.y + step.y;
     const inside = edgeDistance(x, y, cfg.fieldSize) >= 12;
     return { x: inside ? x : current.x, y: inside ? y : current.y, yaw: (current.yaw + yaw + 360) % 360 };
   });
@@ -637,6 +638,12 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   }, [placing, draftLaunch, IDLE, groundAltitudeAt]);
   const [placementCenter, setPlacementCenter] = useState<LaunchPose>({ ...cfg.start, yaw: cfg.startYaw ?? 0 });
   const [placementOptions, setPlacementOptions] = useState(() => localPlacement(cfg, walkPosition, PICKUP_DISTANCE_M));
+  const placementYaw = placementHeading(walkPoseRef.current, placementCenter);
+  const changePlacementView = (next: 'walk' | 'top') => {
+    if (!draftLaunch || view === next) return;
+    setPlacementCenter(draftLaunch);
+    setView(next);
+  };
   const placementTarget = placementOptions.pad ?? placementOptions.ahead;
   const focusPlacement = (target: LaunchPose) => {
     setPlacementCenter(target);
@@ -1232,7 +1239,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       if (document.querySelector('[data-payload-dialog], [data-mat-dialog]')) return;
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.defaultPrevented || event.isComposing || event.shiftKey || lightsOpen || isTypingTarget(event.target, placing ? '' : '[role=dialog],[role=combobox],[role=menu]')) return;
-      if (placing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(event.code)) {
+      if (placing && event.code === 'KeyV') {
+        event.preventDefault();
+        changePlacementView(view === 'walk' ? 'top' : 'walk');
+      } else if (placing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(event.code)) {
         event.preventDefault();
         const steps: Record<string, [number, number, number]> = { ArrowUp: [0, -10, 0], ArrowDown: [0, 10, 0], ArrowLeft: [-10, 0, 0], ArrowRight: [10, 0, 0], KeyQ: [0, 0, -5], KeyE: [0, 0, 5] };
         moveDraft(...steps[event.code]);
@@ -1422,7 +1432,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
-          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { center: toField(placementCenter.x, placementCenter.y), surface: groundAltitudeAt(placementTarget.x, placementTarget.y) - LEG, target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
+          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { heading: placementYaw, centerHeight: groundAltitudeAt(placementCenter.x, placementCenter.y), center: toField(placementCenter.x, placementCenter.y), surface: groundAltitudeAt(placementTarget.x, placementTarget.y) - LEG, target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
         ) : mode === 'pending' ? (
           <div role="status" className="grid size-full place-items-center text-sm text-muted-foreground">
             {mode === 'pending' ? t('กำลังเตรียมสนาม 3D', 'Loading 3D field') : t('เครื่องนี้เปิดสนาม 3D ไม่ได้', '3D rendering unavailable')}
@@ -1433,7 +1443,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
         {expanded && !placing && fullHeightField && !previewKey && view !== 'walk' && (keyboardFlying || (flightInProgress && !radioRun.current) || (!hardwareConnected && !flightInProgress)) &&
           <div className={`absolute left-3 z-30 max-w-[calc(100%-1.5rem)] squircle-xl bg-surface/95 p-2 ${dedicatedRemote ? 'bottom-24 sm:bottom-20' : 'bottom-12'}`}>{keyboardControls}</div>}
-        {!dedicatedRemote && fullHeightField && mode === '3d' && view === 'walk' && <>
+        {!dedicatedRemote && !placing && fullHeightField && mode === '3d' && view === 'walk' && <>
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-2 -translate-x-1/2 -translate-y-1/2 squircle-xl border border-foreground bg-surface/60" />
           <TouchWalkControls inputRef={walkInputRef} />
           {remoteOpen && <div id="walk-remote" className={`absolute right-3 z-30 grid max-h-[calc(100%-7rem)] w-[min(20rem,calc(100%-1.5rem))] min-w-0 content-start gap-2 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface/95 p-3 text-foreground shadow-xl backdrop-blur lg:hidden ${expanded ? 'top-40 max-sm:max-h-[calc(100%-11rem)] sm:top-24' : 'top-24'}`}>
@@ -1462,9 +1472,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
         {!dedicatedRemote && !keyboardFlying && expanded && fullHeightField && view !== 'walk' && !placing && <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden squircle-xl border border-line bg-surface/90 px-2 py-1 text-[11px] text-foreground lg:block">1–9 สั่ง KEY · K เลือก KEY · R เริ่มใหม่ · Esc ย่อ</p>}
 
-        {placing && draftLaunch && <div className="absolute left-3 top-14 z-40 grid w-[min(20rem,calc(100%-1.5rem))] gap-1.5 squircle-2xl border border-line bg-surface/95 p-2.5 text-sm text-foreground shadow-xl md:w-80" role="dialog" aria-label={t("จัดจุดวางโดรน", "Set drone start position")}>
+        {placing && draftLaunch && <div className="absolute left-3 bottom-3 sm:bottom-auto sm:top-14 z-40 grid max-h-[calc(100%-4rem)] overflow-y-auto w-[min(20rem,calc(100%-1.5rem))] gap-1.5 squircle-2xl border border-line bg-surface/95 p-2.5 text-sm text-foreground shadow-xl md:w-80" role="dialog" aria-label={t("จัดจุดวางโดรน", "Set drone start position")}>
           <div className="flex items-center justify-between gap-2"><h3 className="font-bold">{t("จัดจุดวางโดรน", "Set drone start position")}</h3><span className="shrink-0 text-xs font-semibold">{t("หัว", "Heading")}{Math.round(draftLaunch.yaw)}°</span></div>
-          <p className="truncate text-xs text-muted-foreground">{t("จุด", "Position")}{((draftLaunch.x - 500) / 100).toFixed(2)}, {((500 - draftLaunch.y) / 100).toFixed(2)}{t("ม. · ลากหรือใช้ลูกศร · Q/E หมุนหัว", "m · Drag or use arrows · Q/E to turn")}</p>
+          <div role="group" aria-label={t("มุมมองจัดวาง", "Placement view")} className="flex items-center gap-1">
+            <Button type="button" size="sm" variant={view === 'walk' ? 'default' : 'outline'} aria-pressed={view === 'walk'} className="flex-1" onClick={() => changePlacementView('walk')}><Footprints className="size-4" />{t("มุมคนยืน", "Standing")}</Button>
+            <Button type="button" size="sm" variant={view === 'top' ? 'default' : 'outline'} aria-pressed={view === 'top'} className="flex-1" onClick={() => changePlacementView('top')}><Layers className="size-4" />{t("มุมบน", "Overhead")}</Button>
+            <kbd className="px-1 text-xs text-muted-foreground" title={t("สลับมุมมอง", "Switch view")}>V</kbd>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("จุด ", "Position ")}{((draftLaunch.x - 500) / 100).toFixed(2)}, {((500 - draftLaunch.y) / 100).toFixed(2)}{t("ม. · ลากหรือใช้ลูกศร · Q/E หมุนหัว", "m · Drag or use arrows · Q/E to turn")}</p>
           <div className="flex gap-1">
             <Button type="button" size="sm" variant="outline" className="flex-1 px-1" onClick={() => focusPlacement(placementOptions.ahead)}>{t("ตรงหน้า", "In front")}</Button>
             {placementOptions.pad && <Button type="button" size="sm" variant="outline" className="flex-1 px-1" onClick={() => focusPlacement(placementTarget)}>{t("กลางฐาน", "Pad center")}</Button>}
@@ -1529,7 +1544,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           {rescueStatus && <span role="status" className="squircle-sm bg-black/75 px-2.5 py-1 text-xs">{rescueStatus}</span>}
         </div>
 
-        {!previewKey && mode === '3d' && <div className="absolute right-3 top-3 z-30 flex max-w-[calc(100%-1.5rem)] items-center gap-1 squircle-xl border border-line bg-surface/95 p-1 shadow-lg" aria-label={t("ควบคุมมุมสนาม", "Field camera controls")}>
+        {!previewKey && !placing && mode === '3d' && <div className="absolute right-3 top-3 z-30 flex max-w-[calc(100%-1.5rem)] items-center gap-1 squircle-xl border border-line bg-surface/95 p-1 shadow-lg" aria-label={t("ควบคุมมุมสนาม", "Field camera controls")}>
           {expanded && <div role="group" aria-label={t("เลือกมุมมอง", "Camera view")} className="flex items-center gap-1 border-r border-line pr-1">
             {VIEWS.filter(item => (fullHeightField && (!dedicatedRemote && !keyboardFlying || !flightInProgress) || item.id !== 'walk')).map(({ id, label, Icon }) => <Button key={id} type="button" size="sm" variant={view === id ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label={t(label[0], label[1])} aria-pressed={view === id} disabled={placing || replaying && id === 'walk'} onClick={() => chooseView(id)} title={t(label[0], label[1])}><Icon className="size-4" aria-hidden /><span className="hidden lg:inline">{t(label[0], label[1])}</span></Button>)}
           </div>}

@@ -35,7 +35,7 @@ export function WalkGuide({ onClose }: { onClose: () => void }) {
         <section className="squircle-2xl border border-line bg-surface-2 p-3">
           <h3 className="font-bold">วางโดรนและบิน</h3>
           <p className="mt-1">เดินเข้าใกล้โดรนในระยะ 1.5 ม. กด <Key>G</Key> เก็บ แล้วเดินไปที่ใหม่ ก้มมองพื้นแล้วกด <Key>T</Key> เพื่อวาง หรือกด <Key>F</Key> เพื่อปรับจุดวาง ใช้ลูกศรเลื่อนและ <Key>Q</Key>/<Key>E</Key> หมุนหัว</p>
-          <p className="mt-1">เมื่ออยู่ใกล้ฐาน กด F เพื่อจัดวางกลางฐานได้ หลังลงจอดกด KEY ถัดไปเพื่อบินจากจุดเดิม กด R เมื่อต้องการกลับจุดเริ่มต้น</p>
+          <p className="mt-1">กด F เพื่อก้มมองจากจุดที่ยืน ถ้าอยู่ใกล้ Takeoff หรือ Checkpoint จะเปิดมุมบน กด <Key>V</Key> สลับมุมได้ หลังลงจอดกด KEY ถัดไปเพื่อบินจากจุดเดิม กด R เมื่อต้องการกลับจุดเริ่มต้น</p>
         </section>
         <section className="squircle-2xl border border-line bg-surface-2 p-3">
           <h3 className="font-bold">บังคับและกู้โดรน</h3>
