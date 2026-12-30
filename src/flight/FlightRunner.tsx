@@ -42,7 +42,7 @@ import { useTouchControls } from '@/hooks/use-touch-controls';
 import type { CapturePhoneFrame } from './phone-remote';
 import { NEUTRAL_STICK, RADIO_READY_MS } from './radio-physics';
 import { WalkGuide } from './WalkGuide';
-import type { LaunchPose } from './placement';
+import { localPlacement, restingLaunch, type LaunchPose } from './placement';
 import { FlightAudio } from './sound';
 import { FieldMeasure } from './FieldMeasure';
 import type { Measurement } from './measurements';
@@ -297,20 +297,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   }, []);
   const chooseView = useCallback((next: ViewPreset) => {
     if (placing || rescued) return;
-    if (view === 'walk' && next !== 'walk' && !resultRef.current) {
-      setLaunch(null);
-      setNeedsPlacementAfterRecovery(false);
-      setRescueStatus('');
-      poseRef.current = { ...IDLE };
-      setPose2d(HOME);
-    }
     if (document.pointerLockElement) document.exitPointerLock();
     setKeyPickerOpen(false);
     setView(next);
     if (next !== 'walk' || !fullHeightField) return;
     setExpanded(true);
     if (view !== 'walk' && !dedicatedRemote) openWalkGuide();
-  }, [fullHeightField, openWalkGuide, view, dedicatedRemote, rescued, placing, HOME, IDLE]);
+  }, [fullHeightField, openWalkGuide, view, dedicatedRemote, rescued, placing]);
 
   useEffect(() => {
     const q = detectQuality();
@@ -361,6 +354,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const snd = () => (audio.current ??= new FlightAudio());
 
   const reset = useCallback(() => {
+    if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer);
+    pendingKeyTap.current = null;
     physicsGeneration.current++;livePhysics.current?.dispose();livePhysics.current=null;physicsPending.current=false;setPreparingPhysics(false);
     cancelAnimationFrame(run.current.raf);
     clearInterval(run.current.count);
@@ -406,16 +401,16 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const onRestart = (event: KeyboardEvent) => {
       if (event.code !== 'KeyR' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       if (isTypingTarget(event.target)) return;
-      if (!resultRef.current && !placing && !launch && !standby) return;
+      if (!resultRef.current && !placing && !launch && !standby && !needsPlacementAfterRecovery) return;
       event.preventDefault();
       reset();
     };
     window.addEventListener('keydown', onRestart);
     return () => window.removeEventListener('keydown', onRestart);
-  }, [fullHeightField, previewKey, walkGuideOpen, placing, launch, standby, reset]);
+  }, [fullHeightField, previewKey, walkGuideOpen, placing, launch, standby, needsPlacementAfterRecovery, reset]);
 
-  // A hybrid flight keeps the snapshot of each key already launched while the next script is edited.
-  const codeForReset = dedicatedRemote ? '' : code;
+  // Editing the next key must not move a parked drone or interrupt the current flight.
+  const codeForReset = fullHeightField ? '' : code;
   useEffect(() => {
     reset();
     seedRef.current = 0;
@@ -576,7 +571,6 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const onWalk = useCallback((pose: WalkPose) => {
     if (replayRef.current) return;
     const moved = Math.hypot(pose.x - lastWalkRef.current.x, pose.y - lastWalkRef.current.y);
-    if (!dedicatedRemote && moved < 0.02) return;
     setWalkPosition(previous => previous.x === pose.x && previous.y === pose.y &&
       previous.yaw === pose.yaw && previous.pitch === pose.pitch ? previous : pose);
     if (moved === 0) return;
@@ -590,22 +584,27 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   }, [dedicatedRemote, difficulty, done, recompute]);
 
   const openPlacement = () => {
-    if (view !== 'walk' || mode !== '3d' || resultRef.current || placing) return;
+    if (!canPlaceByHand || requiresPickup) return;
+    if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer);
+    pendingKeyTap.current = null;
     if (document.pointerLockElement) document.exitPointerLock();
     const walker = walkPoseRef.current;
-    const playerLaunch = { x: Math.round(500 + (walker.x + Math.sin(walker.yaw * Math.PI / 180) * 0.7) * 100), y: Math.round(500 - (walker.y + Math.cos(walker.yaw * Math.PI / 180) * 0.7) * 100), yaw: cfg.startYaw ?? 0 };
-    if (view === 'walk' && launch && Math.hypot(walker.x - (launch.x - 500) / 100, walker.y - (500 - launch.y) / 100) > PICKUP_DISTANCE_M) {
+    const local = localPlacement(cfg, walker, PICKUP_DISTANCE_M);
+    const current = launch ?? { ...cfg.start, yaw: cfg.startYaw ?? 0 };
+    if (!needsPlacementAfterRecovery && Math.hypot(walker.x - poseRef.current.x, walker.y - poseRef.current.y) > PICKUP_DISTANCE_M) {
       setRescueStatus('เดินเข้าใกล้โดรนก่อนปรับจุดวาง');
       return;
     }
     beforePlacementRef.current = { ...poseRef.current };
     placementReturnViewRef.current = view;
-    setDraftLaunch(launch ?? playerLaunch);
+    setPlacementOptions(local);
+    setPlacementCenter(!needsPlacementAfterRecovery ? current : local.pad ?? local.ahead);
+    setDraftLaunch(needsPlacementAfterRecovery ? local.pad ?? local.ahead : current);
     setKeyPickerOpen(false);
     setPlacing(true);
     setView('top');
     setExpanded(true);
-    setRescueStatus('ลากโดรนไปตำแหน่งที่ต้องการ แล้วกดยืนยันวาง');
+    setRescueStatus('');
   };
   const confirmPlacement = () => {
     if (!draftLaunch) return;
@@ -636,7 +635,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     poseRef.current = { ...IDLE, x: position.x, y: position.y, yaw: draftLaunch.yaw, alt };
     setPose2d({ x: position.x, y: position.y, yaw: draftLaunch.yaw, alt });
   }, [placing, draftLaunch, IDLE, groundAltitudeAt]);
-  const placementTarget = { ...cfg.start, yaw: cfg.startYaw ?? 0 };
+  const [placementCenter, setPlacementCenter] = useState<LaunchPose>({ ...cfg.start, yaw: cfg.startYaw ?? 0 });
+  const [placementOptions, setPlacementOptions] = useState(() => localPlacement(cfg, walkPosition, PICKUP_DISTANCE_M));
+  const placementTarget = placementOptions.pad ?? placementOptions.ahead;
+  const focusPlacement = (target: LaunchPose) => {
+    setPlacementCenter(target);
+    setDraftLaunch(target);
+    setRescueStatus('');
+  };
   const placementAligned = !!draftLaunch && Math.hypot(draftLaunch.x - placementTarget.x, draftLaunch.y - placementTarget.y) <= 10;
   const movePlacementDrone = (patch: Partial<{ x: number; y: number }>) => {
     if (patch.x === undefined || patch.y === undefined) return;
@@ -749,19 +755,22 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }
     if (c.t >= r.duration && (!livePhysics.current || livePhysicsTerminal.current)) {
       setNow(c.t); setDone(true); setPlaying(false);
+      const landed = restingLaunch(r, groundAltitudeAt);
+      if (fullHeightField && !replayRef.current && landed) {
+        setLaunch(landed);
+        const pose = { ...toField(landed.x, landed.y), yaw: landed.yaw, alt: groundAltitudeAt(landed.x, landed.y) };
+        Object.assign(poseRef.current, pose, { spin: 0, pitch: 0, roll: 0 });
+        setPose2d(pose);
+      }
+      setRemoteManual(false);
       if (radioRun.current) {
         poseRef.current.spin = 0;
-        setRemoteManual(false);
-        const touchdown = r.frames.at(-1);
-        const landed = touchdown && r.ok && !r.timedOut && r.events.some(event => event.kind === 'land') &&
-          Math.abs(touchdown.z / 100 - groundAltitudeAt(touchdown.x, touchdown.y)) < 0.005;
-        if (landed) {
-          setLaunch({ x: touchdown.x, y: touchdown.y, yaw: touchdown.yaw });
-        } else {
+        if (!landed) {
           setCalibration('idle');
           setRadioCalibrated(false);
         }
       }
+      keyboardRun.current = false;
       setRescueStatus(status => status.startsWith('KEY ') ? '' : status);
       audio.current?.motor(0, 0);
       return;
@@ -771,7 +780,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
   const play = useCallback(async (key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false, selectedTap: 'single' | 'double' = 'single') => {
     if (preparingPhysics || physicsPending.current || placing) return;
-    if (!replayActions && view === 'walk' && !launch && !resultRef.current) {
+    if (!replayActions && needsPlacementAfterRecovery) {
       setRescueStatus('วางโดรนก่อนเริ่มบิน');
       return;
     }
@@ -787,7 +796,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       completedRef.current = { balls: [], balloons: [], platforms: [], boards: [], visits: [] };
       actionHistoryRef.current = [];
       carryMarksRef.current = NO_MARKS;
-      setScoreCarry(0); setTimeCarry(0); setLaunch(null); setRescued(false); setRemoteManual(false);
+      setScoreCarry(0); setTimeCarry(0); setRescued(false); setRemoteManual(false);
     }
     replayRef.current = !!replayActions;
     setReplaying(!!replayActions);
@@ -807,7 +816,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     remainingPayloadRef.current = null;
     const runConfig = { ...cfg, initialPayload: startPayload };
     actionsRef.current = replayActions ? replayActions.map(action => ({ ...action })) : [{ t: 0, type: 'walk', position: { x: walkPoseRef.current.x, y: walkPoseRef.current.y } }];
-    const launchPose = fresh ? undefined : replayActions ? flightLaunch.current : launch ?? undefined;
+    const launchPose = replayActions ? flightLaunch.current : launch ?? undefined;
     flightLaunch.current = launchPose;
     const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: fresh ? TIME_LIMIT_MS : TIME_LIMIT_MS - timeCarry, completed: completedRef.current };
     let r = simulate(code, runConfig, seedRef.current, key, flightEnvironment, selectedTap);
@@ -868,7 +877,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }, 600);
     run.current.count = iv;
     if (r.frames.length < 2) { clearInterval(iv); setPlaying(false); setDone(true); }
-  }, [cfg, code, HOME, IDLE, keyBindings, muted, onCommandProgress, onFinish, onResult, onStart, tick, environmentOf, launch, timeCarry, groundAltitudeAt, ceilingLights, bigPlay, done, preparingPhysics, placing, view]);
+  }, [cfg, code, HOME, IDLE, keyBindings, muted, onCommandProgress, onFinish, onResult, onStart, tick, environmentOf, launch, timeCarry, groundAltitudeAt, ceilingLights, bigPlay, done, preparingPhysics, placing, view, needsPlacementAfterRecovery]);
 
   const toggleManual = () => {
     const next = !remoteManual;
@@ -880,11 +889,22 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   };
 
   const pickUpDrone = () => {
-    if (view !== 'walk' || !resultRef.current || rescued || replayRef.current) return;
+    if (view !== 'walk' || !canRecover || preparingPhysics || placing) return;
     const drone = poseRef.current;
     const person = walkPoseRef.current;
     if (Math.hypot(person.x - drone.x, person.y - drone.y) > PICKUP_DISTANCE_M) {
       setRescueStatus('เดินเข้าใกล้โดรนให้ห่างไม่เกิน 1.5 ม. ก่อนจับ');
+      return;
+    }
+    if (!resultRef.current || done) {
+      if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer);
+      pendingKeyTap.current = null;
+      if (resultRef.current) finishRecovery();
+      else {
+        setLaunch(null);
+        setNeedsPlacementAfterRecovery(true);
+      }
+      setRescueStatus('ถือโดรนอยู่ · เดินแล้วกด F จัดจุดวาง หรือ T วางตรงที่มอง');
       return;
     }
     recordAction({ t: 0, type: 'pickup' }, false);
@@ -942,13 +962,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setRescueStatus(dedicatedRemote ? 'ถือโดรนแล้ว · ก้มมองจุดที่จะวาง' : 'จับแบตพลิกแล้ว · ถือโดรนอยู่ กด F วางใกล้ตัว');
   };
 
-  const pressKey = (key: number) => {
+  const pressKey = (key: number, fromManualLanding = false) => {
     if (keyboardRun.current && flightInProgress) { radioKey(key); return; }
+    if (requiresPickup) { setRescueStatus('เดินไปเก็บโดรนด้วย G ก่อนบินต่อ'); return; }
     if (needsPlacementAfterRecovery && !launch) { setRescueStatus('กด F จัดจุดวางโดรนก่อนบินต่อ'); return; }
-    if (fullHeightField && view === 'walk' && !launch) { setRescueStatus('กด F เพื่อจัดจุดวางโดรนก่อน'); return; }
+
     if (timeCarry >= TIME_LIMIT_MS) { setRescueStatus('หมดเวลาภารกิจ · เริ่มเที่ยวบินใหม่'); return; }
     if (resultRef.current && !done) { setRescueStatus(`KEY ${activeKey} ยังรันอยู่ · เข้าใกล้โดรนแล้วกด G เพื่อจับพลิกและวางใหม่`); return; }
-    if (remoteManual || radioMode) { setRescueStatus(`กด ${e01Manual === null ? 'K1' : 'ปุ่มโหมดบนรีโมต'} กลับโหมดเขียนโค้ดก่อน`); return; }
+    if (remoteManual || (radioMode && !fromManualLanding)) { setRescueStatus(`กด ${e01Manual === null ? 'K1' : 'ปุ่มโหมดบนรีโมต'} กลับโหมดเขียนโค้ดก่อน`); return; }
     const binding = keyBindings.find(item => item.key === key);
     if (!binding?.doubleFunctionName) { void play(key); return; }
     const pending = pendingKeyTap.current;
@@ -1023,11 +1044,11 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const started = !!result;
   const flightError = result?.events.find((event) => event.kind === 'error');
   const flightInProgress = started && !done;
-  const requiresPickup = !!(done && result && (!result.ok || result.timedOut));
-  const canRecover = started && !rescued && !replaying && (!radioRun.current || dedicatedRemote && done);
+  const requiresPickup = !!(done && result && !result.ok && !restingLaunch(result, groundAltitudeAt));
+  const canRecover = !needsPlacementAfterRecovery && !rescued && !replaying && !placing && !preparingPhysics && (!flightInProgress || !radioRun.current);
   const switchRadioMode = (manual: boolean) => {
     const keyboard = keyboardRun.current && flightInProgress;
-    if ((keyboard ? remoteManual : radioMode) === manual || (!hardwareConnected && !keyboard) || radioEnding.current && flightInProgress) return;
+    if ((keyboard ? remoteManual : radioMode) === manual || (!hardwareConnected && !keyboard && flightInProgress) || radioEnding.current && flightInProgress) return;
     if (flightInProgress) {
       if (!radioRun.current || run.current.t < RADIO_READY_MS) return;
       updateStick(NEUTRAL_STICK);
@@ -1067,7 +1088,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const startRadio = () => {
     if (!hardwareConnected || !radioMode || flightInProgress || calibration !== 'ready' || !radioCalibrated || timeCarry + RADIO_READY_MS >= TIME_LIMIT_MS) return;
     if (requiresPickup) return;
-    if (placing || (view === 'walk' || needsPlacementAfterRecovery) && !launch) { setRescueStatus('จัดจุดวางโดรนให้เสร็จก่อน'); return; }
+    if (placing || needsPlacementAfterRecovery) { setRescueStatus('จัดจุดวางโดรนให้เสร็จก่อน'); return; }
     if (view === 'walk') {
       setView('chase');
       if (document.pointerLockElement) document.exitPointerLock();
@@ -1206,11 +1227,11 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setRescueStatus('กำลังลงฉุกเฉิน · รอใบพัดหยุด แล้วเดินเข้าใกล้โดรนเพื่อจับ');
   };
   useEffect(() => {
-    if (dedicatedRemote || !fullHeightField || mode !== '3d' || walkGuideOpen || controlsBlocked) return;
+    if (!fullHeightField || mode === 'pending' || walkGuideOpen || controlsBlocked) return;
     const onFieldKey = (event: KeyboardEvent) => {
       if (document.querySelector('[data-payload-dialog], [data-mat-dialog]')) return;
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (isTypingTarget(event.target)) return;
+      if (event.defaultPrevented || event.isComposing || event.shiftKey || lightsOpen || isTypingTarget(event.target, placing ? '' : '[role=dialog],[role=combobox],[role=menu]')) return;
       if (placing && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(event.code)) {
         event.preventDefault();
         const steps: Record<string, [number, number, number]> = { ArrowUp: [0, -10, 0], ArrowDown: [0, 10, 0], ArrowLeft: [-10, 0, 0], ArrowRight: [10, 0, 0], KeyQ: [0, 0, -5], KeyE: [0, 0, 5] };
@@ -1218,64 +1239,28 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       } else if (event.code === 'KeyF' && (view === 'walk' || placing)) {
         event.preventDefault();
         if (placing) confirmPlacement(); else openPlacement();
-      } else if (event.code === 'KeyE' && flightInProgress && !rescued) {
+      } else if (!dedicatedRemote && event.code === 'KeyE' && flightInProgress && !rescued) {
         event.preventDefault(); emergencyLand();
       } else if (event.code === 'KeyG' && view === 'walk' && canRecover) {
         event.preventDefault(); pickUpDrone();
-      } else if (event.code === 'KeyK' && keyBindings.length > 0 && expanded && !placing && !remoteManual) {
+      } else if (!dedicatedRemote && event.code === 'KeyK' && keyBindings.length > 0 && expanded && !placing && !remoteManual) {
         event.preventDefault(); setLightsOpen(false); setKeyPickerOpen(current => !current);
-      } else if (!keyboardRun.current && expanded && !placing && !remoteManual && /^(Digit|Numpad)[0-9]$/.test(event.code)) {
+      } else if (!keyboardRun.current && !placing && !remoteManual && (!radioMode || done) && /^(Digit|Numpad)[0-9]$/.test(event.code)) {
         const key = Number(event.code.slice(-1)) || 10;
-        if (keyBindings.some(binding => binding.key === key)) { event.preventDefault(); if (!flightInProgress) setKeyPickerOpen(false); pressKey(key); }
+        if (!keyBindings.some(binding => binding.key === key)) return;
+        event.preventDefault();
+        if (!flightInProgress) setKeyPickerOpen(false);
+        if (done && radioMode && !requiresPickup) switchRadioMode(false);
+        pressKey(key, done && radioMode);
       }
     };
     window.addEventListener('keydown', onFieldKey);
     return () => window.removeEventListener('keydown', onFieldKey);
-  }, [fullHeightField, mode, view, walkGuideOpen, controlsBlocked, placing, expanded, remoteManual, keyPickerOpen, keyBindings, flightInProgress, rescued, emergencyRequested, canRecover, recordAction, draftLaunch]);
-  const alignedFlight = useRef<Result | null>(null);
-  const pad = cfg.padAt === undefined ? cfg.start : cfg.padAt;
-  const placementAvailable = view === 'walk' && mode === '3d' && dedicatedRemote && fullHeightField && !!pad && !needsPlacementAfterRecovery &&
-    !flightInProgress && !replaying && !walkGuideOpen && !controlsBlocked && !lightsOpen && !placing;
-  const canAlignOnPad = () => {
-    if (!placementAvailable || !pad || resultRef.current !== result) return false;
-    if (result && (!done || !result.landedOnPad || alignedFlight.current === result)) return false;
-    if (!result && launch) return false;
-    const position = result ? result.frames.at(-1) : cfg.start;
-    return !!position && Math.abs(position.x - pad.x) <= cfg.pad.half &&
-      Math.abs(position.y - pad.y) <= cfg.pad.half;
-  };
-  const alignOnPad = () => {
-    if (!pad || !canAlignOnPad()) return;
-    const yaw = cfg.startYaw ?? 0;
-    const position = toField(pad.x, pad.y);
-    const alt = groundAltitudeAt(pad.x, pad.y);
-    alignedFlight.current = result;
-    setLaunch({ ...pad, yaw });
-    poseRef.current = { ...IDLE, ...position, alt, yaw };
-    setPose2d({ ...position, alt, yaw });
-    setNeedsPlacementAfterRecovery(false);
-    if (result) {
-      setRadioMode(false);
-      setRemoteManual(false);
-      onRadioModeChange?.(false);
-      setRescueStatus('');
-    }
-  };
-  useEffect(() => {
-    if (!canAlignOnPad()) return;
-    const press = (event: KeyboardEvent) => {
-      if (event.code !== 'KeyF' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
-      if (isTypingTarget(event.target, '[role="dialog"]')) return;
-      if (!canAlignOnPad()) return;
-      event.preventDefault();
-      alignOnPad();
-    };
-    window.addEventListener('keydown', press);
-    return () => window.removeEventListener('keydown', press);
   });
-  const canPlaceByHand = fullHeightField && mode === '3d' && view === 'walk' &&
+  const pad = cfg.padAt === undefined ? cfg.start : cfg.padAt;
+  const canPlaceByHand = fullHeightField && mode === '3d' && view === 'walk' && !preparingPhysics && !rescued &&
     !flightInProgress && !replaying && !walkGuideOpen && !controlsBlocked && !placing && !lightsOpen;
-  const holdingDrone = fullHeightField && mode === '3d' && view === 'walk' && !started && !launch;
+  const holdingDrone = needsPlacementAfterRecovery;
   const handPlacement = (walker: WalkPose) => {
     if (!canPlaceByHand || !holdingDrone || walker.pitch > -45) return null;
     const slope = Math.tan(-walker.pitch * Math.PI / 180);
@@ -1319,9 +1304,6 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         if (!handPlacement(walkPoseRef.current)) return;
         event.preventDefault();
         placeByHand();
-      } else if (event.code === 'KeyG' && view === 'walk' && canRecover) {
-        event.preventDefault();
-        pickUpDrone();
       }
     };
     window.addEventListener('keydown', press);
@@ -1333,7 +1315,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const directFlight = simpleControls && !blockCommandCounts && parsedBindings.length === 0;
   const canStartDirect = directCommands.length > 0 && !codeErrors.length && !preparingPhysics &&
     !flightInProgress && !rescued && !radioMode && !remoteManual && !placing && !walkGuideOpen &&
-    !controlsBlocked && timeCarry < TIME_LIMIT_MS && (view !== 'walk' && !needsPlacementAfterRecovery || !!launch);
+    !controlsBlocked && timeCarry < TIME_LIMIT_MS && !needsPlacementAfterRecovery;
   const firstCodeError = codeErrors[0];
   const directError = firstCodeError?.line ? t(
     `บรรทัด ${firstCodeError.line} · ${firstCodeError.text}`,
@@ -1343,12 +1325,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     ?? (flightInProgress ? playing ? t('กำลังบินตามคำสั่ง', 'Flying the program') : t('หยุดชั่วคราว', 'Paused')
       : timeCarry >= TIME_LIMIT_MS ? t('หมดเวลาแล้ว กดเริ่มเที่ยวใหม่', 'Time is up. Start a new flight.')
       : !directCommands.length ? t('เพิ่มคำสั่งในช่องโค้ดเพื่อเริ่มบิน', 'Add a command to start flying.')
-      : (view === 'walk' || needsPlacementAfterRecovery) && !launch ? t('วางโดรนบนสนามก่อนบิน', 'Place the drone on the field first.')
+      : needsPlacementAfterRecovery ? t('วางโดรนบนสนามก่อนบิน', 'Place the drone on the field first.')
       : '');
   const startDirect = () => { if (canStartDirect) void play(); };
   const startLabel = done ? t('บินอีกครั้ง', 'Fly again') : t('เริ่มบิน', 'Start flight');
   const remoteStatus = rescued ? 'กำลังจับแบตเตอรี่และพลิกโดรนกลางอากาศ'
-    : canRecover ? pickupNearby ? 'อยู่ใกล้โดรน · กด G จับพลิก แล้วกด F วางใหม่' : view === 'walk' ? 'เดินเข้าใกล้โดรนไม่เกิน 1.5 ม. แล้วกด G จับ' : 'เปลี่ยนเป็นมุมเดิน แล้วเข้าใกล้โดรนเพื่อจับ'
+    : done && launch && !requiresPickup ? 'กด KEY ถัดไปเพื่อบินจากจุดที่ลง หรือเดินไปกด G เพื่อย้ายโดรน'
+    : canRecover && view === 'walk' ? pickupNearby ? 'กด G เก็บโดรน หรือ F ปรับจุดวาง' : 'เดินเข้าใกล้โดรนไม่เกิน 1.5 ม. แล้วกด G เก็บ'
     : flightInProgress
     ? playing ? t(`กำลังรัน KEY ${activeKey}`, `Running KEY ${activeKey}`) : t('หยุดชั่วคราว', 'Paused')
     : needsPlacementAfterRecovery && !launch ? 'กด F จัดจุดวางโดรนก่อนบินต่อ'
@@ -1363,7 +1346,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const keyboardFlying = keyboardRun.current && radioRun.current && flightInProgress;
   const radioFlying = (dedicatedRemote || keyboardFlying) && radioRun.current && flightInProgress;
   const radioReady = radioFlying && (hardwareConnected || keyboardFlying) && now >= RADIO_READY_MS && !radioEnding.current;
-  const canSwitch = (keyboardFlying || hardwareConnected) && (!flightInProgress || radioReady);
+  const canSwitch = !placing && !preparingPhysics && (!flightInProgress || radioReady);
   const radioStatus = radioFlying
     ? radioEnding.current ? t("กำลังลงจอด", "Landing") : now < 3000 ? t("ใบพัดกำลังเร่งรอบ", "Propellers spinning up") : now < RADIO_READY_MS ? t("กำลังยกตัว", "Taking off") : radioMode ? t("บังคับได้แล้ว", "Controls ready") : activeKey ? `Coding · K${activeKey} กำลังทำงาน` : `Coding · รอ ${previewKey ? `K${previewKey}` : 'K2–K10'}`
     : !hardwareConnected ? 'ขึ้นบินด้วยคีย์บอร์ด หรือเชื่อมรีโมท'
@@ -1381,7 +1364,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       }
       keyboardRun.current = true;
       void play(undefined, undefined, false, true);
-    }} disabled={placing || controlsBlocked || preparingPhysics || requiresPickup || needsPlacementAfterRecovery || walkGuideOpen || (view === 'walk' && !launch) || timeCarry + RADIO_READY_MS >= TIME_LIMIT_MS}>
+    }} disabled={placing || controlsBlocked || preparingPhysics || requiresPickup || needsPlacementAfterRecovery || walkGuideOpen || timeCarry + RADIO_READY_MS >= TIME_LIMIT_MS}>
       <Keyboard className="size-4" />{t('ขึ้นบินด้วยคีย์บอร์ด', 'Fly with keyboard')}
     </Button>}
     {flightInProgress && (keyboardFlying || !radioRun.current) && !replaying && <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1404,7 +1387,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             <Button type="button" size="sm" variant={radioMode ? 'default' : 'ghost'} aria-pressed={radioMode} disabled={!canSwitch} onClick={() => switchRadioMode(true)}><Gamepad2 className="size-4" /> {t("บังคับเอง", "Manual")}</Button>
           </div>}
           {launchPads.length > 0 && <label className="flex flex-wrap items-center gap-2 text-sm">จุดขึ้นบิน
-            <StudioSelect aria-label="เลือกฐานขึ้นบิน" value={launchId || '__start'} disabled={started || placing || preparingPhysics || !!launch}
+            <StudioSelect aria-label="เลือกฐานขึ้นบิน" value={launchId || '__start'} disabled={started || placing || preparingPhysics || !!launch || holdingDrone}
               onChange={e => chooseLaunch({ scene: originalScene, id: e.target.value === '__start' ? '' : e.target.value })}>
               <StudioOption value="__start">จุดเริ่มต้น</StudioOption>
               {launchPads.map(p => <StudioOption key={p.id} value={p.id}>{p.id} · {p.height} ซม.</StudioOption>)}
@@ -1439,7 +1422,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
-          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { center: toField(cfg.start.x, cfg.start.y), target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
+          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { center: toField(placementCenter.x, placementCenter.y), surface: groundAltitudeAt(placementTarget.x, placementTarget.y) - LEG, target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
         ) : mode === 'pending' ? (
           <div role="status" className="grid size-full place-items-center text-sm text-muted-foreground">
             {mode === 'pending' ? t('กำลังเตรียมสนาม 3D', 'Loading 3D field') : t('เครื่องนี้เปิดสนาม 3D ไม่ได้', '3D rendering unavailable')}
@@ -1448,7 +1431,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           <FieldPlan2D event={event} drone={pose2d} interactive={false} className="size-full p-2" scene={spec2d} measurements={measurements} />
         )}
 
-        {expanded && fullHeightField && !previewKey && view !== 'walk' && (keyboardFlying || (flightInProgress && !radioRun.current) || (!hardwareConnected && !flightInProgress)) &&
+        {expanded && !placing && fullHeightField && !previewKey && view !== 'walk' && (keyboardFlying || (flightInProgress && !radioRun.current) || (!hardwareConnected && !flightInProgress)) &&
           <div className={`absolute left-3 z-30 max-w-[calc(100%-1.5rem)] squircle-xl bg-surface/95 p-2 ${dedicatedRemote ? 'bottom-24 sm:bottom-20' : 'bottom-12'}`}>{keyboardControls}</div>}
         {!dedicatedRemote && fullHeightField && mode === '3d' && view === 'walk' && <>
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-2 -translate-x-1/2 -translate-y-1/2 squircle-xl border border-foreground bg-surface/60" />
@@ -1457,7 +1440,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             <h3 className="text-sm font-bold">รีโมท · {remoteManual ? 'manual' : 'coding'}</h3>
             <p role="status" className="text-xs text-muted-foreground">{remoteStatus}</p>
             <div className="grid grid-cols-3 gap-1">{keyBindings.map(binding => <Button key={binding.key} type="button" size="sm" variant="outline" disabled={rescued || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => pressKey(binding.key)}>KEY {binding.key}</Button>)}</div>
-            <div className="flex flex-wrap gap-1"><Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} disabled={!started || done || rescued} onClick={toggleManual}>{remoteManual ? t("กลับ coding", "Return to coding") : t("เข้า manual", "Manual control")}</Button><Button type="button" size="sm" variant="outline" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand} title="E">{t("ลงฉุกเฉิน", "Emergency land")}</Button>{view === 'walk' && canRecover && <Button type="button" size="sm" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{t("จับแล้วพลิก", "Catch and flip")}</Button>}</div>
+            <div className="flex flex-wrap gap-1"><Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} disabled={!started || done || rescued} onClick={toggleManual}>{remoteManual ? t("กลับ coding", "Return to coding") : t("เข้า manual", "Manual control")}</Button><Button type="button" size="sm" variant="outline" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand} title="E">{t("ลงฉุกเฉิน", "Emergency land")}</Button>{view === 'walk' && canRecover && <Button type="button" size="sm" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{flightInProgress ? t("จับแล้วพลิก", "Catch and flip") : t("G · เก็บโดรน", "G · Pick up")}</Button>}</div>
             {remoteManual && <div className="flex flex-wrap gap-2"><TouchStick label={t("บังคับแนวราบ", "Horizontal control")} onMove={(x, y) => updateStick({ right: x, forward: y })} /><TouchStick label={t("ขึ้นลงและหมุน", "Altitude and yaw")} onMove={(x, y) => updateStick({ yaw: x, up: y })} /></div>}
           </div>}
           <div className="absolute bottom-3 right-3 z-20 grid w-40 gap-1.5 lg:inset-x-0 lg:bottom-3 lg:w-auto lg:flex lg:justify-center lg:px-3">
@@ -1471,8 +1454,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             </div>
             {remoteManual && <Button type="button" size="sm" variant="outline" className="min-h-10 bg-surface/95 lg:hidden" aria-expanded={remoteOpen} aria-controls="walk-remote" onClick={() => setRemoteOpen(value => !value)}>{remoteOpen ? t("ปิดก้านโดรน", "Hide joysticks") : t("เปิดก้านโดรน", "Show joysticks")}</Button>}
             {placementSpot && <Button size="sm" onClick={placeByHand}>T · วางตรงที่มอง</Button>}
-            {!started && <Button type="button" size="sm" className="min-h-10" onClick={openPlacement} title="F">{launch ? t("ปรับจุดวาง", "Adjust start position") : t("จัดจุดวาง", "Set start position")}</Button>}
-            {view === 'walk' && canRecover && <Button type="button" size="sm" className="min-h-10" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{t("จับแล้วพลิก", "Catch and flip")}</Button>}
+            {!flightInProgress && !requiresPickup && <Button type="button" size="sm" className="min-h-10" disabled={!holdingDrone && !pickupNearby} onClick={openPlacement} title="F">{launch ? t("ปรับจุดวาง", "Adjust start position") : t("จัดจุดวาง", "Set start position")}</Button>}
+            {view === 'walk' && canRecover && <Button type="button" size="sm" className="min-h-10" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{flightInProgress ? t("จับแล้วพลิก", "Catch and flip") : t("G · เก็บโดรน", "G · Pick up")}</Button>}
           </div>
           <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden max-w-48 squircle-xl border border-line bg-surface/90 px-2 py-1 text-[11px] leading-5 text-foreground lg:block">WASD เดิน · G จับโดรนกลางอากาศ<br />T วางตรงที่มอง · F ปรับตำแหน่ง · E ฉุกเฉิน · R เริ่มใหม่</p>
         </>}
@@ -1481,21 +1464,21 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
         {placing && draftLaunch && <div className="absolute left-3 top-14 z-40 grid w-[min(20rem,calc(100%-1.5rem))] gap-1.5 squircle-2xl border border-line bg-surface/95 p-2.5 text-sm text-foreground shadow-xl md:w-80" role="dialog" aria-label={t("จัดจุดวางโดรน", "Set drone start position")}>
           <div className="flex items-center justify-between gap-2"><h3 className="font-bold">{t("จัดจุดวางโดรน", "Set drone start position")}</h3><span className="shrink-0 text-xs font-semibold">{t("หัว", "Heading")}{Math.round(draftLaunch.yaw)}°</span></div>
-          <p className="truncate text-xs text-muted-foreground">{t("จุด", "Position")}{((draftLaunch.x - 500) / 100).toFixed(2)}, {((500 - draftLaunch.y) / 100).toFixed(2)}{t("ม. · ลากโดรนเพื่อย้าย", "m · Drag the drone to move it")}</p>
-          <div className="flex gap-1"><Button type="button" size="sm" variant="outline" className="min-w-0 flex-1 px-1 text-xs" disabled={placementReturnViewRef.current === 'walk' && Math.hypot(walkPosition.x - (placementTarget.x - 500) / 100, walkPosition.y - (500 - placementTarget.y) / 100) > PICKUP_DISTANCE_M} onClick={() => setDraftLaunch(placementTarget)}>{t("ไปจุดสีขาว", "Move to white marker")}</Button><Button type="button" size="sm" variant="outline" className="px-2" aria-label={t("หมุนหัวซ้าย 5 องศา", "Turn left 5°")} onClick={() => moveDraft(0, 0, -5)}>↶</Button><Button type="button" size="sm" variant="outline" className="px-2" aria-label={t("หมุนหัวขวา 5 องศา", "Turn right 5°")} onClick={() => moveDraft(0, 0, 5)}>↷</Button></div>
-          {!!codeErrors.length && <p className="text-xs text-destructive">{codeErrors[0].text}</p>}
+          <p className="truncate text-xs text-muted-foreground">{t("จุด", "Position")}{((draftLaunch.x - 500) / 100).toFixed(2)}, {((500 - draftLaunch.y) / 100).toFixed(2)}{t("ม. · ลากหรือใช้ลูกศร · Q/E หมุนหัว", "m · Drag or use arrows · Q/E to turn")}</p>
+          <div className="flex gap-1">
+            <Button type="button" size="sm" variant="outline" className="flex-1 px-1" onClick={() => focusPlacement(placementOptions.ahead)}>{t("ตรงหน้า", "In front")}</Button>
+            {placementOptions.pad && <Button type="button" size="sm" variant="outline" className="flex-1 px-1" onClick={() => focusPlacement(placementTarget)}>{t("กลางฐาน", "Pad center")}</Button>}
+            <Button type="button" size="sm" variant="outline" className="px-2" aria-label={t("หมุนหัวซ้าย 5 องศา", "Turn left 5°")} onClick={() => moveDraft(0, 0, -5)}>↶</Button><Button type="button" size="sm" variant="outline" className="px-2" aria-label={t("หมุนหัวขวา 5 องศา", "Turn right 5°")} onClick={() => moveDraft(0, 0, 5)}>↷</Button></div>
           {(rescueStatus.startsWith('เดินเข้าใกล้ตำแหน่ง') || rescueStatus.startsWith('วางโดรนให้ห่าง')) && <p role="alert" className="text-xs text-destructive">{rescueStatus}</p>}
           <div className="flex gap-1.5"><Button type="button" size="sm" className="flex-1" title="F" onClick={confirmPlacement}>{t("ยืนยันวาง", "Place drone")}</Button><Button type="button" size="sm" variant="outline" onClick={cancelPlacement}>{t("ยกเลิก", "Cancel")}</Button></div>
         </div>}
 
-        {dedicatedRemote && <div className="absolute inset-x-2 bottom-2 z-20 grid gap-2 sm:inset-x-3 sm:bottom-3">
+        {dedicatedRemote && !placing && <div className="absolute inset-x-2 bottom-2 z-20 grid gap-2 sm:inset-x-3 sm:bottom-3">
           {mode==='3d' && view==='walk' && !flightInProgress && (holdingDrone || canRecover) && <div className="w-fit squircle-xl bg-surface/95 p-2 text-sm">
             {holdingDrone ? placementSpot ? <Button size="sm" onClick={placeByHand}>T · วางตรงที่มอง</Button> : 'ใช้ WASD เดิน แล้วคลิกสนามและก้มมองพื้นโล่งใกล้ตัว'
               : pickupNearby ? <Button size="sm" onClick={pickUpDrone}>G · เก็บโดรน</Button> : 'ใช้ WASD เดินเข้าใกล้โดรนในระยะ 1.5 ม.'}
           </div>}
-          {canAlignOnPad() && <div className="w-fit squircle-xl bg-surface/95 p-2 text-sm">
-            <Button size="sm" onClick={alignOnPad}>{done ? 'F · จัดโดรนกลางฐานแล้วเข้าโหมดโค้ด' : 'F · วางโดรนตรงกลางฐาน'}</Button>
-          </div>}
+          {canPlaceByHand && !requiresPickup && (holdingDrone || pickupNearby) && <Button className="w-fit" size="sm" onClick={openPlacement}>F · จัดจุดวาง</Button>}
           {radioFlying && <div className="pointer-events-none flex flex-wrap gap-1.5">
             <span className="squircle-xl border border-line bg-surface/95 px-2 py-1 text-xs font-semibold">{radioStatus}</span>
             {radioTelemetry && <span className="squircle-xl border border-line bg-surface/95 px-2 py-1 font-mono text-xs tabular-nums">{(radioTelemetry.z / 100).toFixed(2)} m · HDG {String(((Math.round(radioTelemetry.yaw) % 360) + 360) % 360).padStart(3, '0')}°</span>}
@@ -1536,8 +1519,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         <div className={`pointer-events-none absolute left-3 flex flex-wrap items-center gap-2 text-white ${expanded ? 'top-14 max-w-[calc(100%-8rem)] sm:top-3 sm:max-w-[calc(100%-17rem)] lg:max-w-[calc(100%-32rem)]' : 'top-3 max-w-[calc(100%-5.75rem)]'}`}>
           <span className="squircle-sm bg-black/65 px-2.5 py-1 font-mono text-sm">{fmtTime(now + timeCarry)} / {fmtTime(event.durationSec * 1000)}</span>
           {(done && result || scoreCarry > 0) && <span className="squircle-sm bg-brand-blue px-2.5 py-1 text-sm font-semibold">{t("คะแนน", "Score")}{done && result ? result.score : scoreCarry}</span>}
+          {fullHeightField && done && launch && !placing && !requiresPickup && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{t("บินต่อจากจุดนี้ · R กลับจุดเริ่มต้น", "Resume here · R to reset")}</span>}
           {!dedicatedRemote && manualActive && !needsPlacementAfterRecovery && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-sm font-semibold">{directFlight ? t("พร้อมบิน", "Ready to fly") : t("พร้อมรอคำสั่ง KEY", "Waiting for a key")}</span>}
-          {!dedicatedRemote && view === 'walk' && !launch && !started && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{t("ถือโดรนอยู่ · ก้มมองพื้นแล้วกด T หรือกด F จัดจุดวาง", "Holding the drone. Place it to continue.")}</span>}
+          {!dedicatedRemote && !placing && holdingDrone && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{t("ถือโดรนอยู่ · ก้มมองพื้นแล้วกด T หรือกด F จัดจุดวาง", "Holding the drone. Place it to continue.")}</span>}
           {holding && <span className="squircle-sm bg-brand-red px-2.5 py-1 text-sm font-semibold motion-safe:animate-pulse">{t("◎ POSHOLD · หยุดนิ่ง", "◎ Position hold")}</span>}
           {view === 'walk' && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{walkPosition.x.toFixed(1)}, {walkPosition.y.toFixed(1)} ม. · สายตา 1.70 ม.</span>}
           {hazard && <span role="alert" className="squircle-sm bg-destructive px-2.5 py-1 text-xs font-bold text-destructive-foreground">{hazard}</span>}
@@ -1683,8 +1667,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           {Array.from({ length: 9 }, (_, index) => {
             const key = index + 2;
             const binding = keyBindings.find(item => item.key === key);
-            const disabled = !binding || (!keyboardFlying && !hardwareConnected) || !!codeErrors.length || flightInProgress && (!radioRun.current || radioMode);
-            return <Button key={key} type="button" variant="outline" className={`h-auto min-h-12 min-w-0 flex-col items-start gap-1 px-2 py-2 text-left text-xs ${activeKey === key ? 'border-emphasis bg-emphasis text-emphasis-foreground' : 'bg-surface-2'}`} disabled={disabled} onClick={() => radioKey(key)}>
+            const disabled = !binding || placing || holdingDrone || requiresPickup || !!codeErrors.length || flightInProgress && (!radioRun.current || radioMode || (!keyboardFlying && !hardwareConnected));
+            return <Button key={key} type="button" variant="outline" className={`h-auto min-h-12 min-w-0 flex-col items-start gap-1 px-2 py-2 text-left text-xs ${activeKey === key ? 'border-emphasis bg-emphasis text-emphasis-foreground' : 'bg-surface-2'}`} disabled={disabled} onClick={() => flightInProgress ? radioKey(key) : pressKey(key)}>
               <kbd className="font-bold">K{key}</kbd><span className="w-full truncate font-mono">{binding ? (blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`) : blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound")}</span>
             </Button>;
           })}
@@ -1707,7 +1691,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           const allKeys = remoteKeys ?? Array.from({ length: 12 }, (_, index) => index + 1);
           const renderKey = (key: number) => {
             const binding = keyBindings.find((entry) => entry.key === key);
-            const disabled = !binding || codeErrors.length > 0 || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= TIME_LIMIT_MS;
+            const disabled = !binding || codeErrors.length > 0 || requiresPickup || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= TIME_LIMIT_MS;
             const status = !binding ? (blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound"))
               : rescued ? t("กำลังพลิกโดรน", "Flipping drone")
               : timeCarry >= TIME_LIMIT_MS ? t("หมดเวลา", "Time expired")
@@ -1747,7 +1731,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         })()}
         </>}
         {fullHeightField && <div className={directFlight ? "grid gap-2" : "grid gap-2 border-t border-line pt-2"}>
-          <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} aria-pressed={remoteManual} disabled={!started || rescued || done} onClick={toggleManual}>{remoteManual ? t("กลับไปบินตามโค้ด", "Return to code") : t("บังคับเอง", "Fly manually")}</Button><Button type="button" size="sm" variant="outline" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand} title="E">{t("ลงฉุกเฉิน", "Emergency land")}</Button>{view === 'walk' && canRecover && <Button type="button" size="sm" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{t("จับแล้วพลิก", "Catch and flip")}</Button>}</div>
+          <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} aria-pressed={remoteManual} disabled={!started || rescued || done} onClick={toggleManual}>{remoteManual ? t("กลับไปบินตามโค้ด", "Return to code") : t("บังคับเอง", "Fly manually")}</Button><Button type="button" size="sm" variant="outline" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand} title="E">{t("ลงฉุกเฉิน", "Emergency land")}</Button>{view === 'walk' && canRecover && <Button type="button" size="sm" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{flightInProgress ? t("จับแล้วพลิก", "Catch and flip") : t("G · เก็บโดรน", "G · Pick up")}</Button>}</div>
           {remoteManual && <div className="flex flex-wrap items-center gap-4"><TouchStick label={t("ก้านเดินหน้าและด้านข้าง", "Horizontal joystick")} onMove={(x, y) => updateStick({ right: x, forward: y })} /><TouchStick label={t("ก้านขึ้นลงและหมุนหัว", "Altitude and yaw joystick")} onMove={(x, y) => updateStick({ yaw: x, up: y })} /><p className="max-w-56 text-xs leading-5 text-muted-foreground">WASD เคลื่อนที่ · ↑↓ ขึ้นลง · ←→ หมุนหัว</p></div>}
         </div>}
       </section>}

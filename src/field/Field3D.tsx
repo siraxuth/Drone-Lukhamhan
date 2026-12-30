@@ -73,7 +73,7 @@ type Props = {
   walkInputRef?: React.RefObject<WalkInput>;
   walkControlsEnabled?: boolean;
   onWalk?: (pose: WalkPose) => void;
-  placement?: { center: { x: number; y: number }; target: { x: number; y: number }; aligned: boolean; onRotate: (yaw: number) => void };
+  placement?: { surface: number; center: { x: number; y: number }; target: { x: number; y: number }; aligned: boolean; onRotate: (yaw: number) => void };
   dropPreview?: { x: number; y: number; height: number } | null;
   carryingDrone?: boolean;
   rescuePose?: LivePose | null;
@@ -305,11 +305,9 @@ function WalkCameraRig({ poseRef, inputRef, onWalk, scene, enabled }: { poseRef:
   return null;
 }
 
-function PlacementMarkers({ center, target, drone, aligned, onRotate, scene }: { center: { x: number; y: number }; target: { x: number; y: number }; drone: DroneState; aligned: boolean; onRotate: (yaw: number) => void; scene?: SceneSpec }) {
+function PlacementMarkers({ target, drone, aligned, onRotate, surface }: { target: { x: number; y: number }; drone: DroneState; aligned: boolean; onRotate: (yaw: number) => void; surface: number }) {
   const turning = useRef(false);
-  const base = scene ? baseAt(scene) : { x: 0, y: 0 };
-  const surfaceY = base && Math.abs(base.x - center.x) <= 0.75 && Math.abs(base.y - center.y) <= 0.75 ? 0.235 : 0.035;
-  const targetY = base && Math.abs(base.x - target.x) <= 0.75 && Math.abs(base.y - target.y) <= 0.75 ? 0.235 : 0.035;
+  const surfaceY = surface + 0.035;
   const turn = (event: ThreeEvent<PointerEvent>) => {
     if (!turning.current) return;
     event.stopPropagation();
@@ -320,14 +318,14 @@ function PlacementMarkers({ center, target, drone, aligned, onRotate, scene }: {
     onRotate((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360);
   };
   return <>
-    <group position={[center.x, surfaceY, -center.y]}>
+    <group position={[target.x, surfaceY, -target.y]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.26, 1.26]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.09} depthWrite={false} /></mesh>
       {[-0.63, 0.63].map(side => <group key={side}>
         <mesh position={[side, 0, 0]}><boxGeometry args={[0.018, 0.008, 1.26]} /><meshBasicMaterial color="#ffffff" /></mesh>
         <mesh position={[0, 0, side]}><boxGeometry args={[1.26, 0.008, 0.018]} /><meshBasicMaterial color="#ffffff" /></mesh>
       </group>)}
     </group>
-    <mesh position={[target.x, targetY + 0.015, -target.y]} rotation={[-Math.PI / 2, 0, 0]}>
+    <mesh position={[target.x, surfaceY + 0.015, -target.y]} rotation={[-Math.PI / 2, 0, 0]}>
       <circleGeometry args={[0.17, 32]} />
       <meshBasicMaterial color={aligned ? '#4aa3ff' : '#ffffff'} depthWrite={false} />
     </mesh>
@@ -1282,9 +1280,9 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       {scene?.mat ? <ImageMat mat={scene.mat} /> : scene && scene.pattern !== 'standard' ? <PlainMat pattern={scene.pattern} low={low} /> : <Mat low={low} />}
       <Surroundings />
       {lights && <CornerLeds lights={lights} ceilingLights={ceilingLights ?? [false, false, false, false]} low={low} />}
-      {scene && !placement && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
+      {scene && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
       {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff relay={scene?.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
-      {!placement && !custom && event.field.platforms && <Platforms />}
+      {!custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}
       <PhysicalParticles/>
@@ -1295,7 +1293,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
         <meshBasicMaterial color="#edf6ff" />
       </mesh>}
       {carryingDrone && view === 'walk' && <HandDrone low={low} loaded={loaded} gatePositions={gatePositions} />}
-      {placement && <PlacementMarkers center={placement.center} target={placement.target} drone={drone} aligned={placement.aligned} onRotate={placement.onRotate} scene={scene} />}
+      {placement && <PlacementMarkers surface={placement.surface} target={placement.target} drone={drone} aligned={placement.aligned} onRotate={placement.onRotate} />}
       {walkPoseRef && <WalkerMarker poseRef={walkPoseRef} visible={view !== 'walk' && !placement} />}
       {showDimensions && <FieldDimensions3D scene={scene} fromId={dimensionFrom} toId={dimensionTo} />}
       {measurements.some((item) => item.points.length > 0) && <FieldMeasurements3D measurements={measurements} />}

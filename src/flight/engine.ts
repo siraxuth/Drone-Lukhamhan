@@ -1098,7 +1098,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     ev({
                         kind: "land",
                         line: c.line,
-                        text: `ลงจอดที่ (${Math.round(x)}, ${Math.round(y)}) ซึ่งไม่ใช่แท่น Check Point`,
+                        text: plat?.padRole ? `ลงจอดบนฐาน ${plat.id} · พร้อมบินต่อ` : `ลงจอดที่ (${Math.round(x)}, ${Math.round(y)}) · พร้อมบินต่อ`,
                         at: { x, y, z: surface },
                         ok: false,
                     });

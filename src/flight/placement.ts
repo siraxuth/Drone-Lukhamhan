@@ -65,3 +65,25 @@ export function recommendLaunch(code: string, cfg: FlightConfig, key: number, di
   }
   return best;
 }
+
+/** Scoring a landing and physically resting on a surface are independent. */
+export function restingLaunch(result: Result, altitudeAt: (x: number, y: number) => number): LaunchPose | null {
+  const last = result.frames.at(-1);
+  if (!last || result.timedOut ||
+      Math.abs(last.z / 100 - altitudeAt(last.x, last.y)) > 0.005) return null;
+  const lastMotion = result.events.findLast(e => e.kind === 'land' || e.kind === 'takeoff');
+  if (lastMotion?.kind !== 'land' && (!result.ok || last.rpm !== 0)) return null;
+  return { x: last.x, y: last.y, yaw: last.yaw };
+}
+
+export function localPlacement(cfg: FlightConfig, walker: LaunchPose, reach: number) {
+  const yaw = (walker.yaw % 360 + 360) % 360;
+  const angle = yaw * Math.PI / 180;
+  const x = 500 + walker.x * 100, y = 500 - walker.y * 100;
+  const ahead = { x: Math.round(x + 70 * Math.sin(angle)), y: Math.round(y - 70 * Math.cos(angle)), yaw };
+  const base = cfg.padAt === undefined ? cfg.start : cfg.padAt;
+  const pads = [...(base ? [base] : []), ...cfg.platforms.filter(p => p.padRole)];
+  const distance = (point: { x: number; y: number }) => Math.hypot(x - point.x, y - point.y);
+  const nearest = pads.filter(p => distance(p) <= reach * 100).sort((a, b) => distance(a) - distance(b))[0];
+  return { ahead, pad: nearest ? { x: nearest.x, y: nearest.y, yaw } : null };
+}

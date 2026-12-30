@@ -17,14 +17,14 @@ export function WalkGuide({ onClose }: { onClose: () => void }) {
   }}>
     <div className="grid max-h-full w-full max-w-2xl gap-4 overflow-y-auto overscroll-contain squircle-3xl border border-line bg-surface p-4 text-foreground shadow-xl sm:p-6">
       <div className="flex items-start justify-between gap-3">
-        <div><h2 id="walk-guide-title" className="text-lg font-bold">เดินในสนามยังไง</h2><p id="walk-guide-intro" className="mt-1 text-sm text-muted-foreground">เริ่มจากกลางขอบสนามด้านล่าง เดินไปจุดเริ่มของด่าน แล้ววางโดรน</p></div>
+        <div><h2 id="walk-guide-title" className="text-lg font-bold">เดินในสนามยังไง</h2><p id="walk-guide-intro" className="mt-1 text-sm text-muted-foreground">โดรนเริ่มบนสนาม เดินเข้าใกล้เพื่อย้ายหรือปรับจุดวาง</p></div>
         <Button type="button" variant="outline" size="sm" autoFocus onClick={onClose} aria-label="ปิดวิธีเดินในสนาม">ปิด</Button>
       </div>
       <div className="grid gap-3 text-sm leading-6 sm:grid-cols-2">
         <section className="squircle-2xl border border-line bg-surface-2 p-3">
           <h3 className="font-bold">คอมพิวเตอร์</h3>
           <p className="mt-1"><Key>W</Key> <Key>A</Key> <Key>S</Key> <Key>D</Key> เดิน · คลิกสนามแล้วขยับเมาส์เพื่อหันมอง ถ้าเบราว์เซอร์ไม่จับเมาส์ ให้คลิกลากในสนาม</p>
-          <p className="mt-1"><Key>F</Key> วางโดรน · <Key>K</Key> เลือก KEY · เลข <Key>1</Key>–<Key>9</Key> สั่ง KEY · <Key>G</Key> จับโดรนกลางอากาศ · <Key>E</Key> ลงฉุกเฉิน · <Key>R</Key> เริ่มเที่ยวบินใหม่</p>
+          <p className="mt-1"><Key>F</Key> วางโดรน · <Key>K</Key> เลือก KEY · เลข <Key>1</Key>–<Key>9</Key> สั่ง KEY · <Key>G</Key> เก็บโดรน · <Key>E</Key> ลงฉุกเฉิน · <Key>R</Key> เริ่มเที่ยวบินใหม่</p>
           <p className="mt-1"><Key>Esc</Key> ปล่อยเมาส์ที่ถูกจับอยู่ กดอีกครั้งเพื่อย่อเต็มจอ ถ้าใช้วิธีคลิกลาก กดครั้งเดียวก็ย่อได้</p>
         </section>
         <section className="squircle-2xl border border-line bg-surface-2 p-3">
@@ -34,8 +34,8 @@ export function WalkGuide({ onClose }: { onClose: () => void }) {
         </section>
         <section className="squircle-2xl border border-line bg-surface-2 p-3">
           <h3 className="font-bold">วางโดรนและบิน</h3>
-          <p className="mt-1">กด <Key>F</Key> เพื่อจัดจุดวาง ค่าเริ่มต้นมาจากแอดมิน ลากโดรนเพื่อย้ายหรือลากวงฟ้าเพื่อหมุนหัว ใช้ <Key>Q</Key>/<Key>E</Key> หมุนหัวได้ วางข้างสนามได้</p>
-          <p className="mt-1">ระบบลองบินตามโค้ดและแนะนำจุดที่ผ่านเป้าหมายได้มากที่สุด จะใช้จุดนั้นหรือวางเองก็ได้ แล้วกดยืนยัน</p>
+          <p className="mt-1">เดินเข้าใกล้โดรนในระยะ 1.5 ม. กด <Key>G</Key> เก็บ แล้วเดินไปที่ใหม่ ก้มมองพื้นแล้วกด <Key>T</Key> เพื่อวาง หรือกด <Key>F</Key> เพื่อปรับจุดวาง ใช้ลูกศรเลื่อนและ <Key>Q</Key>/<Key>E</Key> หมุนหัว</p>
+          <p className="mt-1">เมื่ออยู่ใกล้ฐาน กด F เพื่อจัดวางกลางฐานได้ หลังลงจอดกด KEY ถัดไปเพื่อบินจากจุดเดิม กด R เมื่อต้องการกลับจุดเริ่มต้น</p>
         </section>
         <section className="squircle-2xl border border-line bg-surface-2 p-3">
           <h3 className="font-bold">บังคับและกู้โดรน</h3>
