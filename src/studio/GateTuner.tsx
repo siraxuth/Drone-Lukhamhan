@@ -15,12 +15,18 @@ import { servoPorts } from './servo-ports';
 import { useStudioLocale } from './studio-locale';
 
 export function GateTuner({
+  draft,
+  setDraft,
+  preview,
   saved = defaultGates,
   curves,
   live,
   test,
   save,
 }: {
+  draft: GatePair;
+  setDraft: (pair: GatePair) => void;
+  preview: (side: keyof GatePair, value: number) => void;
   saved?: GatePair;
   curves: Record<number, ServoCurve> | null;
   live: boolean;
@@ -28,7 +34,7 @@ export function GateTuner({
   save: (pair: GatePair) => void;
 }) {
   const t = useStudioLocale();
-  const [draft, setDraft] = useState(saved);
+
   const [selected, setSelected] = useState('');
   const valid =
     validGates(draft) &&
@@ -40,9 +46,9 @@ export function GateTuner({
     });
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   return (
-    <details className="squircle-2xl border border-line bg-canvas p-3">
+    <details open className="squircle-2xl border border-line bg-canvas p-3">
       <summary className="cursor-pointer text-sm font-semibold">
-        {t('ช่องปล่อยบอลคู่', 'Dual ball gates')} · PORT{saved.left.port} + PORT{saved.right.port}
+        {t('ช่องปล่อยบอลคู่', 'Dual ball gates')} · PORT{draft.left.port} + PORT{draft.right.port}
       </summary>
       <div className="mt-3 grid gap-3 text-xs">
         <p>
@@ -56,6 +62,7 @@ export function GateTuner({
           const label = side === 'left' ? t('ซ้าย', 'Left') : t('ขวา', 'Right');
           const update = (patch: Partial<typeof gate>) => {
             setDraft({ ...draft, [side]: { ...gate, ...patch } });
+            preview(side, patch.open !== undefined ? 1 : 0);
             setSelected('');
           };
           return (
@@ -102,6 +109,7 @@ export function GateTuner({
                         onClick={() => {
                           if (pulse === null) return;
                           setSelected(`${label} · PORT${gate.port} · ${name} ${angle}° · ${pulse} µs`);
+                          preview(side, state === 'open' ? 1 : 0);
                           test(gate.port, pulse);
                         }}
                       >

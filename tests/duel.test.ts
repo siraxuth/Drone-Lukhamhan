@@ -203,3 +203,39 @@ test('USB port assignment, reversed right horn and both ball gates agree with ge
   assert.ok(run(source.replaceAll('PORT6, 20', 'PORT5, 20')).score < 100);
   assert.ok(run(source.replaceAll('PORT6, 20', 'PORT6, 145')).score < 100);
 });
+
+import { frameAt } from '../src/flight/engine';
+import { CEILING_LIGHTS_ON, LIGHTS_ON } from '../src/flight/environment';
+
+test('hard mode repeats every Studio route within 5 cm of the first flight', () => {
+  for (const m of templates.filter((item) => item.config.duel)) {
+    const code = simulatorSource(parseProgram(duelSketch(m.config)!), 120, 30);
+    const cfg = {
+      ...buildScenarioConfig(m.config),
+      servoMoveMs: 2600,
+      motionMultipliers: {
+        fwFast: defaultConfig.MS_PER_CM_FWD_FAST,
+        bwFast: defaultConfig.MS_PER_CM_BACK_FAST,
+        mlFast: defaultConfig.MS_PER_CM_LEFT_FAST,
+        mrFast: defaultConfig.MS_PER_CM_RIGHT_FAST,
+      },
+    };
+    const run = (seed: number) =>
+      simulate(code, cfg, seed, 1, {
+        difficulty: 'hard',
+        lights: LIGHTS_ON,
+        ceilingLights: CEILING_LIGHTS_ON,
+      });
+    const first = run(99);
+    assert.ok(first.ok && first.landedOnPad, m.slug);
+    for (const seed of [1, 49759, 1_000_000_000]) {
+      const next = run(seed);
+      assert.ok(next.ok && next.landedOnPad, m.slug);
+      assert.equal(next.score, first.score);
+      for (const a of first.frames) {
+        const b = frameAt(next.frames, a.t);
+        assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= 5, m.slug + ' at ' + a.t);
+      }
+    }
+  }
+});

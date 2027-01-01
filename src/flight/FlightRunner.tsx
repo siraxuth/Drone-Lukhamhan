@@ -58,10 +58,11 @@ const PAD = 0.2;
 const REST = PAD + LEG;
 const PICKUP_DISTANCE_M = 1.5;
 const LAUNCH_FRAME = launchFrameBars();
+const GateAssembly = dynamic(()=>import('@/field/GateAssembly'),{ssr:false});
 const DIFFICULTY_OPTIONS = [
   { id: 'easy', label: ['ง่าย', 'Easy'], tip: ['บินตรงตามระยะที่สั่ง ไม่มีความคลาดสะสมและไม่ไหลต่อหลังหยุด', 'Fly the commanded distance and stop without drift.'] },
   { id: 'medium', label: ['ปานกลาง', 'Medium'], tip: ['มีลมอ่อนพัดเป็นช่วง ๆ เผื่อระยะเร่ง เบรก และความสูงเล็กน้อย', 'Allow for light gusts, acceleration, braking, and slight altitude and position errors.'] },
-  { id: 'hard', label: ['ยาก', 'Hard'], tip: ['ใกล้ของจริง: บังคับเปิดไฟพื้น ระยะคลาดเล็กน้อยและต่างกันแต่ละรอบ แก้ได้ด้วยการปรับโค้ด ฝาครอบบังแสงช่วยได้', 'Floor lights stay on. Expect minor variations between flights.'] },
+  { id: 'hard', label: ['ยาก', 'Hard'], tip: ['ใช้ความคลาดเดิมทุกเที่ยว เปลี่ยนจุดอ้างอิงเล็กน้อยตอนขึ้นบิน แสงและเงายังมีผล', 'Repeatable bias with a small takeoff offset. Lighting and shadows still matter.'] },
 ] as const;
 const VIEWS: Array<{ id: ViewPreset; label: [string, string]; Icon: typeof Video }> = [
   { id: 'arena', label: ['ทั้งสนาม', 'Arena view'], Icon: Box },
@@ -227,6 +228,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [pose2d, setPose2d] = useState(HOME);
   const [holdKey, setHoldKey] = useState(0);
   const [loaded, setLoaded] = useState<Payload>(initialPayload ?? EMPTY_PAYLOAD);
+  const [showGates,setShowGates]=useState(false);
   const [gatePositions, setGatePositions] = useState<GatePositions>({});
   const [holding, setHolding] = useState(false);
   const [manualActive, setManualActive] = useState(true);
@@ -470,7 +472,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }
     else if (e.kind === 'beep') a?.sfx('beep', e.n ?? 1);
     else if (e.kind === 'servo') {
-      setGatePositions(e.gatePositions ?? {});
+      if (e.gatePositions) setGatePositions(e.gatePositions);
     }
     else if (e.kind === 'drop') {
       if (e.payload) setLoaded(e.payload);
@@ -1432,6 +1434,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           </FieldSet>
         </details>
       </section>}
+      {cfg.duel && !previewKey && <div className="grid min-w-0 gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span>{t('สนาม','Field')} {cfg.fieldSize?.width??10} × {cfg.fieldSize?.length??10} {t('ม. รวมขอบ · ในเส้นขาว ≈ 8.33 × 8.33 ม.','m including border · ≈ 8.33 × 8.33 m inside the white line')}</span>
+          <Button size="sm" variant="outline" aria-expanded={showGates} onClick={()=>setShowGates(!showGates)}>{t('ชุดปล่อย 3D','3D ball gates')} · {loaded.L} / {loaded.R}</Button>
+        </div>
+        {showGates && <div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>}
+      </div>}
       <div className={expanded
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
@@ -1770,7 +1779,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           <Button className="h-11 px-5 text-base" onClick={() => play(previewKey)}><RotateCcw className="size-4" />{t("เล่นซ้ำ", "Replay")}</Button>
         )}
         {started && <Button variant="ghost" className="h-11 px-4 text-base" onClick={reset} title="R">{t("รีเซ็ตเที่ยวบิน", "Reset flight")}</Button>}
-        {!dedicatedRemote && !previewKey && done && <Button variant="outline" className="h-11 px-4 text-base" onClick={randomizeConditions}>{t("บินใหม่ · สภาพใหม่", "New flight conditions")}</Button>}
+        {!dedicatedRemote && !previewKey && done && <Button variant="outline" className="h-11 px-4 text-base" onClick={randomizeConditions}>{difficulty==='hard'?t("บินซ้ำ · ค่าคลาดเดิม","Repeat with same bias"):t("บินใหม่ · สภาพใหม่", "New flight conditions")}</Button>}
         {!previewKey && mode === '3d' && <Button type="button" variant="outline" aria-pressed={showDimensions} className="h-11 px-3 text-base" onClick={() => setShowDimensions((current) => !current)}><Ruler className="size-4" /> {showDimensions ? t("ซ่อนเส้นระยะ", "Hide measurements") : t("แสดงเส้นระยะ", "Show measurements")}</Button>}
         {!previewKey && <Button type="button" variant="outline" className="h-11 px-3 text-base" onClick={() => setMeasureOpen(true)}><Ruler className="size-4" />{t("เปิดแผนวัดใหญ่", "Open measuring tools")}</Button>}
         {!dedicatedRemote && <Select value={String(speed)} onValueChange={(value) => { if (value) setSpeed(Number(value)); }}>
@@ -1843,7 +1852,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             <circle cx="200" cy="120" r="5" fill="currentColor" /><text x="208" y="115" fontSize="11" fill="currentColor">{t("ฐาน", "Pad")}</text>
           </svg>
           <div className="grid gap-2 text-sm sm:grid-cols-2">
-            <p className="squircle-xl border border-line bg-surface-2 p-2.5">{difficulty === 'hard' ? 'ระดับยาก: ความคลาดเปลี่ยนตามความสูง ความเร็ว แสง และเงาระหว่างรอบ' : difficulty === 'easy' ? 'ระดับง่าย: ระยะเคลื่อนที่หยุดตามคำสั่ง' : `ความคลาดพื้นฐาน ${Math.hypot(c.driftX, c.driftY).toFixed(1)} ซม. ต่อเที่ยว`}</p>
+            <p className="squircle-xl border border-line bg-surface-2 p-2.5">{difficulty === 'hard' ? 'ระดับยากใช้ความคลาดเดิมทุกเที่ยว จุดอ้างอิงต่างกันไม่เกิน 1 ซม. แสงและเงายังมีผล' : difficulty === 'easy' ? 'ระดับง่าย: ระยะเคลื่อนที่หยุดตามคำสั่ง' : `ความคลาดพื้นฐาน ${Math.hypot(c.driftX, c.driftY).toFixed(1)} ซม. ต่อเที่ยว`}</p>
             <p className="squircle-xl border border-line bg-surface-2 p-2.5">{t("แบตเตอรี่", "Battery")}{c.batteryPercent}{t("% · ปลายทางต่างจากแผน", "% · Final position error")}{drift.toFixed(1)}{t("ซม.", "cm")}</p>
             <p className="squircle-xl border border-line bg-surface-2 p-2.5">ถ้าโดรนชนหรือตก เส้นทางจริงจะหยุดก่อนแผนที่เขียนไว้</p>
             <p className="squircle-xl border border-line bg-surface-2 p-2.5">ลองแก้: ดูจุดที่เริ่มพลาดจากเส้นทาง แล้วปรับคำสั่งช่วงนั้นทีละอย่าง</p>

@@ -1,5 +1,7 @@
 'use client';
 
+import GateAssembly from '@/field/GateAssembly';
+import {defaultGates} from '@/flight/servo-gates';
 import { GateTuner } from './GateTuner';
 import type { ServoCurve } from '@/flight/servo-gates';
 import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
@@ -85,6 +87,9 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
   onSessionChange: (session: ServoTuningSession | null) => void;
 }) {
   const t = useStudioLocale();
+  const [showGates,setShowGates]=useState(true);
+  const [pair,setPair]=useState(settings.gates??defaultGates);
+  const [opening,setOpening]=useState<[number,number]>([0,0]);
   const [session, setSession] = useState<ServoTuningSession | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [saveCurrent, setSaveCurrent] = useState(false);
@@ -185,7 +190,7 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
       setConnectedDevice(device);
       setSession(connected);
       onSessionChange(connected);
-      setLiveStatus(t("เชื่อมต่อแล้ว · ขยับ slider เพื่อสั่งเซอร์โวจริง", "Connected. Move the slider to control the servo."));
+      setLiveStatus(t("เชื่อมต่อแล้ว · กดลองเพื่อสั่งช่องปล่อย หรือเลื่อนแถบ SG90 เพื่อจูนก้านเดี่ยว", "Connected. Move the slider to control the servo."));
     } catch (error) { setLiveStatus((error as Error).message); }
     finally { setConnecting(false); }
   };
@@ -200,11 +205,15 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
 
   return <div className="h-full flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain p-4 [scrollbar-gutter:stable] [scrollbar-width:thin]">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="text-lg font-bold">{t("Servo tuning · โหมดจูนเซอร์โว", "Servo tuning")}</h3><p className="text-sm text-muted-foreground">{t("ปรับพัลส์และดูมุมก้านบนโมเดล SG90 จากไฟล์ CAD ของคุณ", "Adjust the pulse and preview the horn angle on the SG90 model.")}</p></div>
-      <span className="squircle-xl border border-line bg-surface-2 px-3 py-1 text-xs font-semibold">{t("ตัวอย่าง 3D · STL", "3D preview · STL")}</span>
+      <h3 className="text-lg font-bold">{t("จูนเซอร์โว","Servo tuning")}</h3>
+      <div className="flex gap-1">
+        <Button size="sm" variant={showGates?'default':'outline'} onClick={()=>setShowGates(true)}>{t('ชุดปล่อย 3D','3D ball gates')}</Button>
+        <Button size="sm" variant={!showGates?'default':'outline'} onClick={()=>setShowGates(false)}>SG90 · STL</Button>
+      </div>
     </div>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.8fr)]">
+      {showGates?<div className="h-[29rem] min-w-0 xl:h-[34rem]"><GateAssembly pair={pair} open={opening} onPreview={setOpening}/></div>:
       <div className="relative h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label={t("โมเดล SG90 และก้านเซอร์โวสามมิติ", "3D model of the SG90 servo and horn")}>
         <Canvas frameloop="demand" camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">{t("อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL", "WebGL is unavailable on this device.")}</div>}>
           <color attach="background" args={['#edf3f8']} />
@@ -230,9 +239,22 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
             </div>)}
           </div>}
         </div>
-      </div>
+      </div>}
 
       <div className="grid min-h-0 max-h-[min(76dvh,34rem)] content-start gap-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin] squircle-3xl border border-line bg-surface p-4">
+        <div className="grid gap-2 squircle-2xl border border-line bg-surface-2 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold">{t("จูนกับฮาร์ดแวร์จริง", "Tune the connected servo")}</span>
+            {session
+              ? <Button variant="outline" onClick={disconnectLive}>{t("ตัดการเชื่อมต่อ", "Disconnect")}</Button>
+              : <Button variant="outline" disabled={!device || connecting} onClick={() => void connectLive()}>{connecting ? t("กำลังติดตั้ง / เชื่อมต่อ…", "Installing or connecting…") : showGates ? t('เชื่อมต่อ Nano','Connect Nano') : `เชื่อมต่อ ${port}`}</Button>}
+          </div>
+          <p role="status" className="text-xs leading-relaxed text-muted-foreground">{liveStatus}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("ชุดปล่อยคู่ส่งค่าจริงเฉพาะเมื่อกดลอง ส่วนแถบเลื่อน SG90 ส่งค่าทันที", "Use Test for paired gates. The SG90 slider sends live pulses.")}</p>
+          {!session && <p className="text-xs leading-relaxed text-muted-foreground">{t("ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ", "If live tuning is missing, Studio compiles and uploads the current sketch with live tuning enabled.")}</p>}
+        </div>
+        {showGates?<GateTuner draft={pair} setDraft={setPair} preview={(side,value)=>setOpening(prev=>side==='left'?[value,prev[1]]:[prev[0],value])} curves={curves} saved={settings.gates} live={!!session} save={gates=>onChange({...settings,gates})}
+          test={(output,value)=>{setLiveStatus(`กำลังส่ง PORT${output} · ${value} µs`);streamRef.current?.setTarget(output,value,true);}} />:<>
         <label className="grid gap-1.5 text-sm font-semibold">{t("เลือกก้านเซอร์โว", "Servo horn")}<StudioSelect className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <StudioOption key={item.id} value={item.id}>{t(item.label[0], item.label[1])}</StudioOption>)}</StudioSelect>
         </label>
         <label className="grid gap-1.5 text-sm font-semibold">{t("ช่องต่อบนบอร์ด", "Board port")}<StudioSelect className={input} value={port} onChange={event => update({ port: event.target.value as ServoPortName })}>{outputs.map(item => <StudioOption key={item.port} value={item.port}>{item.label}</StudioOption>)}</StudioSelect>
@@ -244,31 +266,18 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
         <label className="grid gap-1.5 text-sm font-semibold">{session ? `สั่งเซอร์โวจริง · ${port}` : t("ตำแหน่งภาพจำลอง · ยังไม่ส่งไป Nano", "Preview position")} <span className="flex items-center justify-between font-mono text-xs font-normal text-muted-foreground"><span>{angle}°</span><span>{pulse} µs</span></span>
           <input aria-label={t("ตำแหน่งเซอร์โวเป็นไมโครวินาที", "Servo position in microseconds")} type="range" min={minimum} max={maximum} step={5} value={pulse} onChange={event => changePulse(Number(event.target.value))} className="w-full accent-blue-600" />
         </label>
-        <div className="grid gap-2 squircle-2xl border border-line bg-surface-2 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold">{t("จูนกับฮาร์ดแวร์จริง", "Tune the connected servo")}</span>
-            {session
-              ? <Button variant="outline" onClick={disconnectLive}>{t("ตัดการเชื่อมต่อ", "Disconnect")}</Button>
-              : <Button variant="outline" disabled={!device || connecting} onClick={() => void connectLive()}>{connecting ? t("กำลังติดตั้ง / เชื่อมต่อ…", "Installing or connecting…") : `เชื่อมต่อ ${port}`}</Button>}
-          </div>
-          <p role="status" className="text-xs leading-relaxed text-muted-foreground">{liveStatus}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("เมื่อเชื่อมต่อแล้ว slider ส่งตำแหน่งไปยัง PORT ที่เลือกทันที ไม่ต้องกดปุ่มภารกิจหรือรีโมท", "Once connected, move the slider to adjust the servo on the selected port.")}</p>
-          {!session && <p className="text-xs leading-relaxed text-muted-foreground">{t("ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ", "If live tuning is missing, Studio compiles and uploads the current sketch with live tuning enabled.")}</p>}
-        </div>
-        <GateTuner curves={curves} saved={settings.gates} live={!!session} save={gates=>onChange({...settings,gates})}
-          test={(output,value)=>{setLiveStatus(`กำลังส่ง PORT${output} · ${value} µs`);streamRef.current?.setTarget(output,value,true);}} />
         <div className="grid grid-cols-3 gap-2">
           {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => changePulse(value)}>{[t("ต่ำสุด", "Minimum"), t("กึ่งกลาง", "Center"), t("สูงสุด", "Maximum")][index]}</Button>)}
         </div>
         <p className="squircle-2xl bg-surface-2 p-3 text-xs leading-relaxed text-muted-foreground">กด “ใส่ค่าจูนในภารกิจ” เพื่อเขียนคำสั่ง `drone.servoRelease(PORTx, pulse)` ลงในโค้ดจริง คำสั่งนี้จะเข้า compile/upload และ export Arduino พร้อมภารกิจ</p>
         <Button className="min-h-12 text-base" onClick={onApply}>{t("ใส่ค่าจูนในภารกิจ", "Insert position in sketch")}</Button>
-        <Button className="min-h-11" onClick={() => void onDownloadExample(code)}><Download aria-hidden />{t("ดาวน์โหลดโปรเจกต์ตัวอย่าง Arduino (ZIP)", "Download Arduino example project (ZIP)")}</Button>
+        <Button className="min-h-11" onClick={() => void onDownloadExample(code)}><Download aria-hidden />{t("ดาวน์โหลดโปรเจกต์ตัวอย่าง Arduino (ZIP)", "Download Arduino example project (ZIP)")}</Button></>}
       </div>
     </div>
 
-    <details className="max-h-72 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface [scrollbar-width:thin]">
+    {!showGates&&<details className="max-h-72 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface [scrollbar-width:thin]">
       <summary className="cursor-pointer select-none p-3 text-sm font-semibold">{t("ดูโค้ด C++ สำหรับค่าปัจจุบัน", "View C++ for this position")}</summary>
       <pre className="max-h-52 overflow-auto border-t border-line bg-[#10131a] p-4 font-mono text-xs leading-5 text-emerald-200">{code}</pre>
-    </details>
+    </details>}
   </div>;
 }

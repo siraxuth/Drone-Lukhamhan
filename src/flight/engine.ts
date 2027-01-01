@@ -290,8 +290,13 @@ function radioCalls(actions: FlightAction[], timeLimit: number, horizon: number)
 export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?: number, environment?: FlightEnvironment, selectedTap: "single" | "double" = "single"): Result {
     // White line at 400 px from centre on the 960 px mat. End when the trailing edge clears it.
     const margin = cfg.duel ? 400 / 96 * 100 + DRONE_SIZE.w * 50 - (cfg.fieldSize?.width ?? 10) * 50 : cfg.fieldSize ? 0 : SIM_MARGIN_CM;
-    const conditions = conditionsFor(cfg.duel && environment?.difficulty === "easy" ? 0 : seed);
     const difficulty = environment?.difficulty ?? 'medium';
+    // Keep motor response, battery and sensor bias fixed across hard-mode practice.
+    // Only the small initial optical-flow offset varies. Never integrate it as a velocity.
+    const hard = difficulty === 'hard';
+    const runPhase = (seed >>> 0) * 2.399963229728653;
+    const conditions = conditionsFor(hard ? 99 : cfg.duel && difficulty === 'easy' ? 0 : seed);
+    if (hard) seed = conditions.seed;
     const limit=cfg.duel?(cfg.duel.seconds??180)*1000:TIME_LIMIT_MS;
     let timeLimit = Math.min(limit, Math.max(0, environment?.timeLimitMs ?? limit));
     const timeoutMessage=cfg.duel?'หมดเวลา '+limit/1000+' วินาที โดรนหยุดทำงาน':'หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน';
@@ -374,6 +379,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     });
     // ความคลาดค่อย ๆ เพิ่มใน 1 เมตรแรก แล้วคงที่ ไม่ทบเพิ่มทุกคำสั่งหรือทุกวินาที
     let driftProgressCm = 0;
+    let flowOffset = 0;
     let velocityX = 0, velocityY = 0, velocityZ = 0;
     const radioBody = radioDynamics();
     let radioCode: { key: number; until: number } | null = null;
@@ -467,7 +473,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             const grounded = !flying || (powerOff || emergency) && z <= floorBefore + 0.5;
             const cmdX = dx / duration, cmdY = dy / duration;
             const q = difficulty === 'hard' ? opticalFlowQuality(x, y, z, environment?.lights ?? LIGHTS_OFF, player, environment?.ceilingLights, shaded) : 1;
-            const hardGain = 1.07 + hardBias + (1 - q) * 0.12 + Math.sin(seed * 0.000017 + t / 2200) * 0.015;
+            const hardGain = cfg.duel
+                ? 1.007 + (1 - q) * 0.008 + Math.sin(t / 2200) * 0.002
+                : 1.07 + hardBias + (1 - q) * 0.12 + Math.sin(seed * 0.000017 + t / 2200) * 0.015;
             const commandGain = difficulty === 'hard' ? hardGain : mediumGain;
             const desiredX = grounded || powerOff || emergency ? 0 : manual ? (d.x * stick.forward + right.x * stick.right) * 0.09 : cmdX * commandGain;
             const desiredY = grounded || powerOff || emergency ? 0 : manual ? (d.y * stick.forward + right.y * stick.right) * 0.09 : cmdY * commandGain;
@@ -497,7 +505,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 else if (difficulty === 'hard' || cfg.motionModel?.responseMs) {
                     const responseMs = difficulty === 'hard' ? 130 + (1 - q) * 300 : cfg.motionModel?.responseMs ?? 160;
                     const response = 1 - Math.exp(-dt / responseMs);
-                    const disturbance = difficulty === 'hard' ? (0.15 + 1 - q) * 0.000025 * dt : 0;
+                    const disturbance = hard ? (0.15 + 1 - q) * (cfg.duel ? 0.000003 : 0.000025) * dt : 0;
                     velocityX += (desiredX - velocityX) * response + Math.sin(seed * 0.000019 + t / 3400) * disturbance;
                     velocityY += (desiredY - velocityY) * response + Math.cos(seed * 0.000023 + t / 2700) * disturbance;
                 } else {
@@ -518,6 +526,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 z = Math.max(floor, z + velocityZ * dt);
                 if (z === floor && velocityZ < 0) velocityZ = 0;
                 yaw += (powerOff || emergency ? 0 : manual ? stick.yaw * 0.06 : dyaw / duration) * dt;
+            }
+            if (hard && flying && !radio && !manual && !emergency && !powerOff && z > floorBefore && flowOffset < 0.5) {
+                const shift = Math.min(0.5 - flowOffset, dt / 1600);
+                x += shift * Math.cos(runPhase);
+                y += shift * Math.sin(runPhase);
+                flowOffset += shift;
             }
             if (flying && seed && difficulty === 'medium' && z > floorBefore) {
                 const gust = breeze(seed, t, dt);
