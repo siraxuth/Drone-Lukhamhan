@@ -1,5 +1,7 @@
 'use client';
 
+import { GateTuner } from './GateTuner';
+import type { ServoCurve } from '@/flight/servo-gates';
 import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { useStudioLocale } from './studio-locale';
 
@@ -71,7 +73,8 @@ function ServoModel({ arm, angle }: { arm: typeof armModels[number]; angle: numb
   </group>;
 }
 
-export function ServoTuner({ settings, onChange, onApply, onDownloadExample, device, config = defaultConfig, onUploadFirmware, onSessionChange }: {
+export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExample, device, config = defaultConfig, onUploadFirmware, onSessionChange }: {
+  curves: Record<number,ServoCurve>|null;
   settings: ServoTuneSettings;
   onChange: (settings: ServoTuneSettings) => void;
   onApply: () => void;
@@ -133,10 +136,12 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
     streamRef.current = stream;
     return () => { stream.stop(); if (streamRef.current === stream) streamRef.current = null; };
   }, [session, onSessionChange]);
-  useEffect(() => {
-    const output = servoPortNumber(port);
-    if (output !== null) streamRef.current?.setTarget(output, pulse);
-  }, [session, port, pulse]);
+  // Connecting or selecting a port must not move hardware before a deliberate test.
+  const changePulse = (value:number) => {
+    update({pulse:value});
+    const output=servoPortNumber(port);
+    if(output!==null) streamRef.current?.setTarget(output,value,true);
+  };
   useEffect(() => {
     if (!session || device === connectedDevice) return;
     void session.close().finally(() => {
@@ -237,7 +242,7 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
           <label className="grid gap-1 text-xs font-semibold text-muted-foreground">{t("พัลส์สูงสุด (µs)", "Maximum pulse (µs)")}<input className={input} type="number" min={1500} max={3000} step={10} value={maximum} onChange={event => { const value = event.target.valueAsNumber; if (Number.isFinite(value) && value > minimum && value <= 3000) update({ maximum: value, pulse: Math.min(value, pulse) }); }} /></label>
         </div>
         <label className="grid gap-1.5 text-sm font-semibold">{session ? `สั่งเซอร์โวจริง · ${port}` : t("ตำแหน่งภาพจำลอง · ยังไม่ส่งไป Nano", "Preview position")} <span className="flex items-center justify-between font-mono text-xs font-normal text-muted-foreground"><span>{angle}°</span><span>{pulse} µs</span></span>
-          <input aria-label={t("ตำแหน่งเซอร์โวเป็นไมโครวินาที", "Servo position in microseconds")} type="range" min={minimum} max={maximum} step={5} value={pulse} onChange={event => update({ pulse: Number(event.target.value) })} className="w-full accent-blue-600" />
+          <input aria-label={t("ตำแหน่งเซอร์โวเป็นไมโครวินาที", "Servo position in microseconds")} type="range" min={minimum} max={maximum} step={5} value={pulse} onChange={event => changePulse(Number(event.target.value))} className="w-full accent-blue-600" />
         </label>
         <div className="grid gap-2 squircle-2xl border border-line bg-surface-2 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -250,8 +255,10 @@ export function ServoTuner({ settings, onChange, onApply, onDownloadExample, dev
           <p className="text-xs leading-relaxed text-muted-foreground">{t("เมื่อเชื่อมต่อแล้ว slider ส่งตำแหน่งไปยัง PORT ที่เลือกทันที ไม่ต้องกดปุ่มภารกิจหรือรีโมท", "Once connected, move the slider to adjust the servo on the selected port.")}</p>
           {!session && <p className="text-xs leading-relaxed text-muted-foreground">{t("ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ", "If live tuning is missing, Studio compiles and uploads the current sketch with live tuning enabled.")}</p>}
         </div>
+        <GateTuner curves={curves} saved={settings.gates} live={!!session} save={gates=>onChange({...settings,gates})}
+          test={(output,value)=>{setLiveStatus(`กำลังส่ง PORT${output} · ${value} µs`);streamRef.current?.setTarget(output,value,true);}} />
         <div className="grid grid-cols-3 gap-2">
-          {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => update({ pulse: value })}>{[t("ต่ำสุด", "Minimum"), t("กึ่งกลาง", "Center"), t("สูงสุด", "Maximum")][index]}</Button>)}
+          {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => changePulse(value)}>{[t("ต่ำสุด", "Minimum"), t("กึ่งกลาง", "Center"), t("สูงสุด", "Maximum")][index]}</Button>)}
         </div>
         <p className="squircle-2xl bg-surface-2 p-3 text-xs leading-relaxed text-muted-foreground">กด “ใส่ค่าจูนในภารกิจ” เพื่อเขียนคำสั่ง `drone.servoRelease(PORTx, pulse)` ลงในโค้ดจริง คำสั่งนี้จะเข้า compile/upload และ export Arduino พร้อมภารกิจ</p>
         <Button className="min-h-12 text-base" onClick={onApply}>{t("ใส่ค่าจูนในภารกิจ", "Insert position in sketch")}</Button>

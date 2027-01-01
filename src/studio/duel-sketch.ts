@@ -1,9 +1,11 @@
+import { defaultGates, dualCommand, validGates } from '../flight/servo-gates';
 import { deliveryCount, laneCount, teamNames } from '@/field/duel';
 import type { ScenarioConfig } from '@/lib/scenarios';
 
 // Studio's preview and C++ parser both understand these DroneEasy commands.
 // Distances are measured along the axes of the south-facing launch pad.
-export function duelSketch(config: ScenarioConfig) {
+export function duelSketch(config: ScenarioConfig, gates = defaultGates) {
+  if (!validGates(gates)) return null;
   if (!config.duel || config.start?.yaw !== 180) return null;
   const { side, stage, holdMs = 1000 } = config.duel;
   const team = config.objects.filter((o) => o.team === side);
@@ -13,23 +15,23 @@ export function duelSketch(config: ScenarioConfig) {
   const bonus = config.objects.find((o) => o.team === 'green' && o.type === 'platform');
   if (check?.type !== 'pad' || home?.type !== 'pad' || reload?.type !== 'pad' || !bonus) return null;
   const lines = ['drone.calibrateAndDelay(3000);', 'drone.takeOff();', 'drone.wait(3000);', 'drone.sh(30);'];
+  if (deliveryCount[stage - 1]) lines.unshift(dualCommand(gates, 'closed'));
   let x = config.start.x,
     y = config.start.y;
+  function move(direction: 'Forward' | 'Backward' | 'Left' | 'Right', cm: number) {
+    // posHold takes a speed. The following wait sets the duration.
+    lines.push(`drone.moveFast${direction}(${Math.abs(cm)});`, 'drone.posHold();', 'drone.wait(500);');
+  }
   function go(nx: number, ny: number) {
     const dx = Math.round((nx - x) * 100),
       dy = Math.round((ny - y) * 100);
-    if (dx) lines.push('drone.' + (dx > 0 ? 'ml' : 'mr') + '(' + Math.abs(dx) + ');');
-    if (dy) lines.push('drone.' + (dy > 0 ? 'bw' : 'fw') + '(' + Math.abs(dy) + ');');
+    if (dx) move(dx > 0 ? 'Left' : 'Right', dx);
+    if (dy) move(dy > 0 ? 'Backward' : 'Forward', dy);
     x = nx;
     y = ny;
   }
   function deliver() {
-    lines.push(
-      'drone.wait(500);',
-      'drone.servoAngleDual(PORT1, 110, PORT4, 110);',
-      'drone.wait(1200);',
-      'drone.servoAngleDual(PORT1, 0, PORT4, 0);',
-    );
+    lines.push(dualCommand(gates, 'open'), 'drone.wait(1200);', dualCommand(gates, 'closed'));
   }
   const wait = 'drone.wait(' + (holdMs + 600) + ');';
   const high = (height: number, deck = 15) => 'drone.sh(' + Math.max(30, Math.round(height - deck - 7)) + ');';
@@ -54,7 +56,6 @@ export function duelSketch(config: ScenarioConfig) {
     }
     go(gate.x, check.y);
     go(check.x, check.y);
-    lines.push('drone.wait(450);');
   }
   if (stage >= 7) {
     lines.push('// Green bonus');
@@ -65,6 +66,7 @@ export function duelSketch(config: ScenarioConfig) {
   lines.push('drone.autoLand();');
   return `// Drone Studio · ทีม${teamNames[side]} · ด่าน ${stage} · ใช้กับสนามจำลองเท่านั้น
 // KEY 1 เริ่มบิน / หันหัว 180 องศา / เติมบอลอัตโนมัติในตัวจำลอง
+// ซ้าย PORT${gates.left.port} · ขวา PORT${gates.right.port} · ตรวจพอร์ตและมุมก่อนสั่งงาน
 #include "DroneEasy.hpp"
 
 void setup() {

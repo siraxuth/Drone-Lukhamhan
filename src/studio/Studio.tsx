@@ -4,6 +4,8 @@ import { signOutHere } from '@/lib/sign-out';
 import {effectiveRules} from './flight-rules';
 import {RuleSettings} from './RuleSettings';
 import {MissionBuilder} from './MissionBuilder';
+import { servoCurves } from './gate-profile';
+import { defaultGates } from '@/flight/servo-gates';
 import { DuelCode } from './DuelCode';
 import { stages } from '@/field/duel';
 import {readMission,surfaceMat,templates,type StudentMission} from './mission-files';
@@ -575,7 +577,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   // simulator preview so a warning about setHeight timing cannot hide controls.
   const previewCode = useMemo(() => !previewMissions.length ? '' : simulatorSource(previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM), [previewMissions, model.takeoffHeight, config.MIN_HEIGHT_CM]);
   const sourceKind = mode === 'blocks' && !cppBlocks ? 'blocks' : 'cpp';
-  const job = useMemo(() => JSON.stringify({ firmwareRevision: 'studio-cpp-servo-poll-v2', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) }), [source, config, firmwareSource]);
+  const job = useMemo(() => JSON.stringify({ firmwareRevision: 'studio-cpp-servo-frame-v3', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) }), [source, config, firmwareSource]);
   const latestJob = useRef(job);
   latestJob.current = job;
   const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
@@ -594,7 +596,13 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }
   const simScene = useMemo<SceneSpec>(() => course ? { ...course.config, mat: student ? surfaceMat(student.surface) : amberMat, visits: {} } : emptyScene, [course,student]);
   const flightRules = useMemo(()=>effectiveRules(config),[config]);
+  const curves = useMemo(() => {
+    try { return servoCurves(config,firmwareSource); } catch { return null; }
+  }, [config,firmwareSource]);
   const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
+    servoGates: servoTune.gates ?? defaultGates,
+    servoCurves: curves ?? undefined,
+    servoMoveMs: flightRules.servoDelay + (config.SERVO_MOVE_STEPS + config.SERVO_HOLD_FRAMES)*20,
     motionMultipliers: {
       fw: config.MS_PER_CM_FWD, bw: config.MS_PER_CM_BACK, ml: config.MS_PER_CM_LEFT, mr: config.MS_PER_CM_RIGHT,
       fwFast: config.MS_PER_CM_FWD_FAST, bwFast: config.MS_PER_CM_BACK_FAST, mlFast: config.MS_PER_CM_LEFT_FAST, mrFast: config.MS_PER_CM_RIGHT_FAST,
@@ -606,7 +614,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landApproachCm: flightRules.approachCm,
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
-  }), [config, model, course, flightRules]);
+  }), [config, model, course, flightRules, servoTune.gates, curves]);
   const simulatorConfig = useMemo(() => course?.config.duel ? flightConfig : useCustomDrone ? { ...flightConfig, blueprint }
     : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, flightConfig, blueprint, kit]);
 
@@ -970,7 +978,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       return false;
     }
     const uploadJob = servoTuningOnly
-      ? JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v3', servoTuningOnly: true, config, ...(firmwareSource ? { firmwareSource } : {}) })
+      ? JSON.stringify({ firmwareRevision: 'studio-live-servo-auto-flash-v4', servoTuningOnly: true, config, ...(firmwareSource ? { firmwareSource } : {}) })
       : job;
     const matchingArtifact = artifact?.job === uploadJob ? artifact : null;
     operationActive.current = true;
@@ -1569,7 +1577,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </div>
             <fieldset disabled={!!busy} className="min-w-0 shrink-0">{profileControls(t)}</fieldset>
           </div>
-          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
+          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner curves={curves} onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
           ) : cppBlocks ? (
             <div className="min-h-0 flex-1 overflow-hidden">
@@ -1611,7 +1619,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               </label>
               {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                 <p className="min-w-40 flex-1">กติกาซ้อม · {stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
-                <DuelCode config={student.config} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
+                <DuelCode config={student.config} flight={flightConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
                 {student.slug.startsWith('local-template-') && <Button size="sm" variant="outline" onClick={()=>chooseCourse(student.slug.replace(/(red|blue)$/,student.config.duel!.side==='red'?'blue':'red'))}>สลับเป็นทีม{student.config.duel.side==='red'?'น้ำเงิน':'แดง'}</Button>}
               </div>}
               <MissionBuilder current={student?{...student,kit}:course?{...templates[6],slug:'local-copy',title:course.title,config:course.config,kit,surface:'amber'}:undefined} save={m=>{

@@ -18,6 +18,9 @@ test('both teams and all stages survive Studio sharing and fly with either paylo
   assert.equal(courses.length, 16);
   for (const m of courses) {
     assert.ok(parseConfigStrict(m.config).ok);
+    const moves = m.solution.match(/moveFast\w+\(\d+, 3\);/g) ?? [];
+    assert.ok(moves.length > 0);
+    assert.equal(m.solution.match(/moveFast\w+\(\d+, 3\);\s+poshold\(500\);/g)?.length, moves.length);
     const copy = readMission(JSON.parse(JSON.stringify(templates.find((t) => t.slug === 'local-template-' + m.slug))));
     assert.deepEqual(copy.config, m.config);
     assert.equal(copy.config.objects.length, 21);
@@ -70,7 +73,7 @@ test('high bypass, rim contact, incorrect direction and incomplete checkpoint ho
 test('short reload, duplicate deliveries and early bonus cannot earn extra points', () => {
   const short = simulate(red.solution.replaceAll('delay(1300);', 'delay(10);'), cfg);
   assert.equal(short.events.filter((e) => e.id === 'reload').length, 0);
-  const dup = simulate(red.solution.replace('move_right(125);', '').replace('move_left(125);', ''), cfg);
+  const dup = simulate(red.solution.replace('moveFastRight(125, 3);', '').replace('moveFastLeft(125, 3);', ''), cfg);
   assert.ok(dup.score < 100);
   assert.ok(dup.events.some((e) => e.text.includes('ครบจำนวนแล้ว')));
   const early = fly('move_left(208);drop_all();');
@@ -123,6 +126,13 @@ test('Studio KEY 1 sketches round trip and solve all two-colour layouts with rea
   for (const original of layouts) {
     const m = readMission(JSON.parse(JSON.stringify(original)));
     const source = duelSketch(m.config)!;
+    assert.doesNotMatch(source, /drone\.(fw|bw|ml|mr|moveForward|moveBackward|moveLeft|moveRight)\(/);
+    const moves = source.match(/drone\.moveFast\w+\(\d+\);/g) ?? [];
+    assert.ok(moves.length > 0);
+    assert.equal(
+      source.match(/drone\.moveFast\w+\(\d+\);\s+drone\.posHold\(\);\s+drone\.wait\(500\);/g)?.length,
+      moves.length,
+    );
     assert.equal(
       source,
       readFileSync('public/downloads/duel/' + m.slug.replace('local-template-', '') + '.ino', 'utf8'),
@@ -132,7 +142,12 @@ test('Studio KEY 1 sketches round trip and solve all two-colour layouts with rea
       code,
       {
         ...buildScenarioConfig(m.config),
+        servoMoveMs: 2600,
         motionMultipliers: {
+          fwFast: defaultConfig.MS_PER_CM_FWD_FAST,
+          bwFast: defaultConfig.MS_PER_CM_BACK_FAST,
+          mlFast: defaultConfig.MS_PER_CM_LEFT_FAST,
+          mrFast: defaultConfig.MS_PER_CM_RIGHT_FAST,
           fw: defaultConfig.MS_PER_CM_FWD,
           bw: defaultConfig.MS_PER_CM_BACK,
           ml: defaultConfig.MS_PER_CM_LEFT,
@@ -144,6 +159,7 @@ test('Studio KEY 1 sketches round trip and solve all two-colour layouts with rea
       1,
       { difficulty: 'easy', lights: LIGHTS_OFF },
     );
+    assert.equal(r.events.filter((e) => e.kind === 'hold' && e.dur === 500).length, moves.length, m.slug);
     assert.ok(r.ok && r.landedOnPad, m.slug);
     assert.equal(r.score, maxScore(m.config), m.slug);
   }
@@ -161,4 +177,29 @@ test('Studio stores custom rules and applies gate, landing and time settings', (
   assert.equal(simulate(code, buildScenarioConfig(config), 0, 1).timedOut, true);
   rules.seconds = -1;
   assert.throws(() => readMission(draft));
+});
+
+import { readServoTuneSettings } from '../src/studio/servo-settings';
+import { servoCurves } from '../src/studio/gate-profile';
+import { pulseAt, validGates, type GatePair } from '../src/flight/servo-gates';
+
+test('USB port assignment, reversed right horn and both ball gates agree with generated firmware calls', () => {
+  const gates: GatePair = { left: { port: 2, closed: 0, open: 110 }, right: { port: 6, closed: 145, open: 20 } };
+  assert.deepEqual(readServoTuneSettings({ gates }).gates, gates);
+  assert.equal(validGates({ ...gates, right: { ...gates.right, port: 2 } }), false);
+  assert.equal(readServoTuneSettings({ gates: { ...gates, left: { ...gates.left, open: 0 } } }).gates, undefined);
+  const curves = servoCurves(defaultConfig, null);
+  assert.equal(pulseAt(110, curves[2]), 1748);
+  assert.equal(pulseAt(20, curves[6]), 718);
+  assert.equal(pulseAt(20, { min: 2550, center: 1520, max: 490 }), 2322);
+  const source = duelSketch(red.config, gates)!;
+  assert.ok(source.includes('drone.servoAngleDual(PORT2, 110, PORT6, 20);'));
+  assert.ok(source.indexOf('drone.servoAngleDual(PORT2, 0, PORT6, 145);') < source.indexOf('drone.takeOff();'));
+  const config = { ...cfg, servoGates: gates, servoCurves: curves, servoMoveMs: 2600 };
+  const run = (s: string) => simulate(simulatorSource(parseProgram(s), 120, 30), config, 0, 1);
+  const result = run(source);
+  assert.equal(result.score, 100);
+  assert.ok(result.events.some((e) => e.gatePositions?.[1] === 1 && e.gatePositions[4] === 1));
+  assert.ok(run(source.replaceAll('PORT6, 20', 'PORT5, 20')).score < 100);
+  assert.ok(run(source.replaceAll('PORT6, 20', 'PORT6, 145')).score < 100);
 });

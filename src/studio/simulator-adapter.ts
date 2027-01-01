@@ -41,6 +41,13 @@ function previewSteps(steps: Step[], takeoffHeight: number, startingHeight = 0, 
   for (let index=0;index<steps.length;index++) {
     const step=steps[index];
     const duration=steps[index+1], stop=steps[index+2];
+    // A timed position hold is one simulator event, without the default 1200 ms hold on top.
+    if ('args' in step && step.name === 'posHold' && duration && 'args' in duration &&
+        duration.name === 'wait' && duration.args[0] > 0) {
+      lines.push(`drone.poshold(${duration.args[0]});`);
+      index++;
+      continue;
+    }
     if ('args' in step && step.name==='direction' && step.args[0]>=1 && step.args[0]<=4 &&
         duration && 'args' in duration && duration.name==='wait' && stop && 'args' in stop && stop.name==='posHold') {
       const dir=['forward','backward','left','right'][step.args[0]-1];

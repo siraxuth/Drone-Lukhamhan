@@ -89,3 +89,14 @@ test('saved height-relay firmware without the newer position reset still recover
   expect(upgraded['protocol.cpp']).not.toContain('Drop the old position mode after a flip');
   expect(upgradeLegacyServoSources(upgraded)).toBe(upgraded);
 });
+
+test('20 ms Nano frames split the low period below the AVR delayMicroseconds limit', () => {
+  const stock = openFirmware(readFileSync(new URL('../../firmware/studio.avr.aes', import.meta.url)));
+  const files = upgradeLegacyServoSources(stock);
+  const servo = files['Servo.ino'];
+  expect(servo.match(/delayMicroseconds\(SERVO_FRAME_US \/ 2\);/g)).toHaveLength(5);
+  for (const pulse of ['pulse1', 'pulse2', 'lastPulse']) {
+    expect(servo).toContain('delayMicroseconds(SERVO_FRAME_US / 2 - ' + pulse + ');');
+  }
+  expect(upgradeLegacyServoSources(files)).toBe(files);
+});

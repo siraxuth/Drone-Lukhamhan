@@ -36,8 +36,9 @@ export function streamServoPositions(
   };
   const timer = setInterval(() => { void send(); }, interval);
   return {
-    setTarget(port: ServoPortNumber, pulse: number) {
+    setTarget(port: ServoPortNumber, pulse: number, repeat = false) {
       if (stopped) return;
+      if (repeat) accepted = '';
       target = { port, pulse: Math.round(pulse) };
       void send();
     },

@@ -1,3 +1,4 @@
+import { pulseAt, type GatePair, type ServoCurve } from './servo-gates';
 import { hovering, judgeDuel, opening } from './duel-judge';
 import type { DroneBlueprint } from '@/drone/blueprint';
 import type { SimulationCommand, PhysicalRun } from '@/drone/simulation';
@@ -86,6 +87,9 @@ export type FlightConfig = {
     fieldSize?: FieldSize;
     requireExit?:boolean;
     blueprint?: DroneBlueprint;
+    servoGates?: GatePair;
+    servoCurves?: Record<number, ServoCurve>;
+    servoMoveMs?: number;
     /** โหมดการเขียนโค้ด: any = ง่าย · drone = บังคับ drone. · parduino = บังคับ pArduino-> */
     style?: Style;
     start: { x: number; y: number };
@@ -340,6 +344,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         }
     }
     const gateCalibration: Partial<Record<PayloadChannel, typeof DEFAULT_GATE>> = {};
+    const mappedGates = cfg.duel ? cfg.servoGates : undefined;
+    if (mappedGates) {
+        gateCalibration[1] = mappedGates.left;
+        gateCalibration[4] = mappedGates.right;
+    }
     const gatePositions: GatePositions = {};
     const gateDegrees: GatePositions = {};
     const nextBall: GatePositions = {};
@@ -1277,11 +1286,27 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             case "servoangledual": {
                 const pairs = c.args.length >= 4 ? [[c.args[0],c.args[1]],[c.args[2],c.args[3]]] : [[c.args[0],c.args[1]]];
                 const angle = name.includes('angle');
-                const ports = pairs.map(([port,value]) => {const module=cfg.blueprint?.modules.find(m=>m.port===port);return {port,pulse:angle?(module?.minPulse??490)+(value/180)*((module?.maxPulse??2550)-(module?.minPulse??490)):value};});
+                const ports = pairs.map(([port,value]) => {
+                    const module = cfg.blueprint?.modules.find(m => m.port === port);
+                    const curve = cfg.servoCurves?.[port] ?? {min:module?.minPulse??490, max:module?.maxPulse??2550};
+                    return {port,pulse:angle ? pulseAt(value,curve) : value};
+                });
                 if(ports.some(p=>!Number.isInteger(p.port)||p.port<1||p.port>6||!Number.isFinite(p.pulse)||p.pulse<300||p.pulse>3000)){ev({kind:'error',line:c.line,text:'พอร์ตเซอร์โวต้องเป็น PORT1–PORT6 และพัลส์ 300–3000 µs'});break;}
+                if (ports.length === 2 && ports[0].port === ports[1].port) {
+                    ev({kind:'error',line:c.line,text:'เซอร์โวคู่ต้องใช้พอร์ตต่างกัน'});
+                    break;
+                }
                 if(cfg.duel && angle){
-                    for(const [port,degrees] of pairs) if(isPayloadChannel(port)) setGate(port,degrees,t);
-                    gateEvent(c.line,t,'เซอร์โวชุดปล่อยบอล');
+                    if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
+                    const labels:string[] = [];
+                    for(const [port,degrees] of pairs) {
+                        const channel = mappedGates ? port===mappedGates.left.port ? 1 : port===mappedGates.right.port ? 4 : null : port;
+                        if(channel === null || !isPayloadChannel(channel)) continue;
+                        setGate(channel,degrees,t);
+                        const state = gatePositions[channel]===1 ? 'เปิด' : gatePositions[channel]===0 ? 'ปิด' : 'เปิดบางส่วน';
+                        labels.push(`PORT${port} · ${channel===1||channel===3?'ซ้าย':'ขวา'} ${degrees}° ${state}`);
+                    }
+                    if(labels.length) gateEvent(c.line,t,labels.join(' / '));
                 }
                 ev({kind:'servo',line:c.line,text:ports.map(p=>`PORT${p.port} → ${p.pulse} µs`).join(' · '),actuation:{type:'servo',ports}});
                 break;

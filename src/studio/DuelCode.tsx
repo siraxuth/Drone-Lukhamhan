@@ -3,26 +3,34 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { maxScore, type ScenarioConfig } from '@/lib/scenarios';
-import { buildScenarioConfig } from '@/flight/config';
+import type { FlightConfig } from '@/flight/engine';
 import { simulate } from '@/flight/engine';
 import { duelSketch } from './duel-sketch';
 import { parseProgram } from './program';
 import { simulatorSource } from './simulator-adapter';
 
-export function DuelCode({ config, apply }: { config: ScenarioConfig; apply: (text: string) => void }) {
+export function DuelCode({
+  config,
+  flight,
+  apply,
+}: {
+  config: ScenarioConfig;
+  flight: FlightConfig;
+  apply: (text: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const source = useMemo(() => duelSketch(config), [config]);
+  const source = useMemo(() => duelSketch(config, flight.servoGates), [config, flight.servoGates]);
   const score = useMemo(() => {
     if (!source || !open) return null;
     try {
       const code = simulatorSource(parseProgram(source), 120, 30);
-      const result = simulate(code, buildScenarioConfig(config), 0, 1);
+      const result = simulate(code, flight, 0, 1);
       return result.ok ? result.score : null;
     } catch {
       return null;
     }
-  }, [config, source, open]);
+  }, [flight, source, open]);
   function download() {
     if (!source) return;
     const url = URL.createObjectURL(new Blob([source], { type: 'text/plain' }));
@@ -55,6 +63,7 @@ export function DuelCode({ config, apply }: { config: ScenarioConfig; apply: (te
                 ? 'บินไม่จบ ลองปรับตำแหน่งหรือความสูงห่วง'
                 : 'ผลจำลองเบื้องต้น ' + score + ' / ' + maxScore(config) + ' คะแนน'}
             </p>
+            <p className="text-xs text-muted-foreground">ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่</p>
             <pre className="max-h-[45dvh] overflow-auto squircle-xl bg-surface-2 p-3 text-xs">{source}</pre>
             {confirm && (
               <p role="alert" className="text-sm">

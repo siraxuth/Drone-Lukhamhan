@@ -202,8 +202,8 @@ function duelSolution({side,stage}: Duel) {
   const lines=['calibration();','delay(3000);','take_off();','delay(3000);','set_height(23);'];
   let x=208*sign, y=333;
   function go(nx:number,ny:number) {
-    if(nx!==x) lines.push('move_'+(nx>x?'left':'right')+'('+Math.abs(nx-x)+');');
-    if(ny!==y) lines.push('move_'+(ny>y?'backward':'forward')+'('+Math.abs(ny-y)+');');
+    if(nx!==x) lines.push(`moveFast${nx>x?'Left':'Right'}(${Math.abs(nx-x)}, 3);`, 'poshold(500);');
+    if(ny!==y) lines.push(`moveFast${ny>y?'Backward':'Forward'}(${Math.abs(ny-y)}, 3);`, 'poshold(500);');
     x=nx; y=ny;
   }
   const home=x;
@@ -214,7 +214,7 @@ function duelSolution({side,stage}: Duel) {
   for(let i=0;i<count;i++){
     const lane=[208,333,83][i]*sign;
     go(lane,-333);
-    if(deliveryCount[stage-1]) lines.push('poshold();','drop_all();','delay(1200);');
+    if(deliveryCount[stage-1]) lines.push('drop_all();','delay(1200);');
     if(i+1<count || stage>=7){
       go(home,-167);
       if(deliveryCount[stage-1]) lines.push('set_height(23);','delay(1300);','set_height(93);');
@@ -223,7 +223,7 @@ function duelSolution({side,stage}: Duel) {
   }
   if(stage>=7){
     go(0,333);
-    lines.push('poshold();','drop_all();','delay(1200);');
+    lines.push('drop_all();','delay(1200);');
   } else if(count) {
     go(home,125);
     lines.push('set_height(23);');

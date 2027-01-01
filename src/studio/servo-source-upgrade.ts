@@ -30,5 +30,15 @@ export function upgradeLegacyServoSources(files: Record<string, string>) {
       upgraded['protocol.cpp'] = after;
     }
   }
-  return upgradeStudioSetupRecovery(upgraded);
+  upgraded = upgradeStudioSetupRecovery(upgraded);
+  // The 16 MHz AVR core multiplies delayMicroseconds by four in a uint16_t.
+  // Split the low part of a 20 ms PWM frame so it cannot wrap at 16384 µs.
+  const servo = upgraded['Servo.ino'] ?? '';
+  if (servo.includes('static void writeDualServoFrame(') && servo.includes('studioBeginServoSetup()')) {
+    const fixed = servo.replace(/^( +)delayMicroseconds\(SERVO_FRAME_US( - (?:pulse1|pulse2|lastPulse))?\);$/gm,
+      (_, indent, tail) => indent + 'delayMicroseconds(SERVO_FRAME_US / 2);\n' +
+        indent + 'delayMicroseconds(SERVO_FRAME_US / 2' + (tail ?? '') + ');');
+    if (fixed !== servo) upgraded = {...upgraded, 'Servo.ino':fixed};
+  }
+  return upgraded;
 }

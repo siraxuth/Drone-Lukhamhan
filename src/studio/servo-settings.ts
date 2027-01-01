@@ -1,5 +1,7 @@
+import {validGates, type GatePair} from '../flight/servo-gates';
 import { servoPorts, type ServoPortName } from './servo-ports';
 export type ServoTuneSettings = {
+  gates?: GatePair;
   armId: 'A1' | 'A2' | 'A3';
   port: ServoPortName;
   minimum: number;
@@ -87,5 +89,5 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
         ];
       })
     : [];
-  return { armId, port, minimum, maximum, pulse, savedValues };
+  return { armId, port, minimum, maximum, pulse, savedValues, ...(item.gates && validGates(item.gates) ? {gates:item.gates} : {}) };
 }

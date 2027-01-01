@@ -1,5 +1,6 @@
 // Drone Studio · ทีมแดง · ด่าน 5 · ใช้กับสนามจำลองเท่านั้น
 // KEY 1 เริ่มบิน / หันหัว 180 องศา / เติมบอลอัตโนมัติในตัวจำลอง
+// ซ้าย PORT1 · ขวา PORT4 · ตรวจพอร์ตและมุมก่อนสั่งงาน
 #include "DroneEasy.hpp"
 
 void setup() {
@@ -11,41 +12,60 @@ void loop() {
 }
 
 void flyMission() {
+  drone.servoAngleDual(PORT1, 0, PORT4, 0);
   drone.calibrateAndDelay(3000);
   drone.takeOff();
   drone.wait(3000);
   drone.sh(30);
   // Check Point
-  drone.fw(208);
+  drone.moveFastForward(208);
+  drone.posHold();
+  drone.wait(500);
   drone.wait(1600);
   // Ring 2
   drone.sh(93);
-  drone.fw(190);
-  drone.fw(268);
+  drone.moveFastForward(190);
+  drone.posHold();
+  drone.wait(500);
+  drone.moveFastForward(268);
+  drone.posHold();
   drone.wait(500);
   drone.servoAngleDual(PORT1, 110, PORT4, 110);
   drone.wait(1200);
   drone.servoAngleDual(PORT1, 0, PORT4, 0);
   // Reload
-  drone.bw(166);
+  drone.moveFastBackward(166);
+  drone.posHold();
+  drone.wait(500);
   drone.sh(30);
   drone.wait(1600);
   drone.sh(93);
-  drone.bw(292);
-  drone.wait(450);
+  drone.moveFastBackward(292);
+  drone.posHold();
+  drone.wait(500);
   // Ring 1
   drone.sh(93);
-  drone.mr(125);
-  drone.fw(190);
-  drone.fw(268);
+  drone.moveFastRight(125);
+  drone.posHold();
+  drone.wait(500);
+  drone.moveFastForward(190);
+  drone.posHold();
+  drone.wait(500);
+  drone.moveFastForward(268);
+  drone.posHold();
   drone.wait(500);
   drone.servoAngleDual(PORT1, 110, PORT4, 110);
   drone.wait(1200);
   drone.servoAngleDual(PORT1, 0, PORT4, 0);
-  drone.bw(458);
-  drone.ml(125);
-  drone.wait(450);
+  drone.moveFastBackward(458);
+  drone.posHold();
+  drone.wait(500);
+  drone.moveFastLeft(125);
+  drone.posHold();
+  drone.wait(500);
   drone.sh(30);
-  drone.bw(208);
+  drone.moveFastBackward(208);
+  drone.posHold();
+  drone.wait(500);
   drone.autoLand();
 }
