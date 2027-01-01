@@ -128,6 +128,8 @@ function Editor({
   save: (m: StudentMission) => void;
 }) {
   const [draft, set] = useState(initial);
+  const [filter, setFilter] = useState('');
+  const [team,setTeam] = useState('all');
   const [past, history] = useState<StudentMission[]>([]);
   const [future, redo] = useState<StudentMission[]>([]);
   const [selected, select] = useState<string | null>(null);
@@ -247,7 +249,7 @@ function Editor({
       )}
       {standard && <image href={'/field/' + cfg.event + '-top.webp'} x="-5" y="-5" width="10" height="10" />}
       <g transform="scale(1,-1)">
-        <ScenePlanLayer objects={cfg.objects} pattern={cfg.pattern} selected={preview ? null : selected} />
+        <ScenePlanLayer printed={draft.surface==='duel'} objects={cfg.objects} pattern={cfg.pattern} selected={preview ? null : selected} />
         <BaseStartLayer cfg={cfg} />
       </g>
     </svg>
@@ -263,6 +265,7 @@ function Editor({
       toggle={() => move(!moving)}
     />
   );
+  const choices=[...templates].reverse().filter(m=>(team==='all'||team===m.config.duel?.side)&&(m.title+' '+surfaces[m.surface]).includes(filter.trim()));
   const tiles = 'grid grid-cols-2 gap-2 max-lg:grid-cols-[repeat(auto-fit,minmax(94px,1fr))]';
   const tile =
     'group overflow-hidden squircle-xl border border-line bg-surface text-left text-xs hover:border-primary focus-visible:ring-2 ring-primary aria-pressed:border-primary aria-pressed:ring-1 disabled:opacity-40';
@@ -296,22 +299,25 @@ function Editor({
               );
             })}
           </div>
-          <PracticeEquipment kit={draft.kit} apply={(kit) => update({ ...draft, kit })} />
+          {!cfg.duel && <PracticeEquipment kit={draft.kit} apply={(kit) => update({ ...draft, kit })} />}
         </>
       )}
       {tab === 1 && (
         <>
-          <p className="text-xs text-muted-foreground">เลือกแบบเพื่อดูสนามจริง กดย้อนกลับได้</p>
+          <Input aria-label="ค้นหาแม่แบบ" placeholder="ค้นหาด่านหรือลายสนาม" value={filter} onChange={e=>setFilter(e.target.value)}/>
+          <div className="flex flex-wrap gap-1">{[['all','ทั้งหมด'],['red','แดง'],['blue','น้ำเงิน']].map(([id,title])=><Button size="sm" key={id} variant={team===id?'default':'outline'} aria-pressed={team===id} onClick={()=>setTeam(id)}>{title}</Button>)}</div>
+          <p className="text-xs text-muted-foreground">เลือกแม่แบบเพื่อดูสนามและแก้ไขสำเนา กดย้อนกลับเพื่อคืนแบบเดิม</p>
           <div className={tiles}>
-            {templates.map((m, i) => (
+            {!choices.length&&<p className="col-span-full text-sm">ไม่พบแม่แบบ ลองล้างคำค้นหรือเลือกทุกทีม</p>}
+            {choices.map(m => (
               <button
                 className={tile}
                 key={m.slug}
                 aria-pressed={draft.slug === m.slug}
                 onClick={() => load(m)}
               >
-                {m.surface === 'relay' ? <ScenePreview config={m.config} className="w-full" /> :
-                  <img src={'/field/course' + i + '.webp'} alt="" className="w-full" />}
+                {m.surface === 'relay' || m.config.duel ? <ScenePreview matOverride={surfaceMat(m.surface)} config={m.config} className="w-full" /> :
+                  <img src={'/field/course' + templates.indexOf(m) + '.webp'} alt="" className="w-full" />}
                 <span className="block p-2">{m.title}</span>
               </button>
             ))}
@@ -340,7 +346,7 @@ function Editor({
             <button
               className={tile}
               aria-pressed={cfg.pattern === 'grid5'}
-              onClick={() => update({ ...draft, surface: 'plain', config: { ...cfg, pattern: 'grid5' } })}
+              onClick={() => update({ ...draft, surface: 'plain', config: { ...cfg, duel:undefined, pattern: 'grid5' } })}
             >
               <span className="grid h-16 place-items-center bg-[#223655] text-xl text-white">A1 – E5</span>
               <span className="block p-2">ตาราง 5 × 5 ม.</span>
@@ -361,7 +367,7 @@ function Editor({
                   surface: 'plain',
                   config: {
                     ...cfg,
-                    event,
+                    event, duel:undefined,
                     pattern: 'standard',
                     objects: cfg.objects.filter((o) => o.type === 'hoop' || o.type === 'waypoint'),
                   },

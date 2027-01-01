@@ -1,3 +1,4 @@
+import { duelCourses, duelMat, teamColors } from './duel';
 import { relayMat, relayTag } from './relay';
 import { amberMat, matRect } from './practice';
 import { padLabels, baseAt, cellName, startOf, type ScenarioConfig, type SceneObject, type StartBase } from '@/lib/scenarios';
@@ -9,7 +10,7 @@ const flip = (x: number, y: number) => `translate(${x} ${y}) scale(1,-1)`; // �
 
 /** ฐาน (สี่เหลี่ยมเขียว) และจุดวางโดรน (สี่เหลี่ยมดำ + ลูกศรบอกทิศหัว) · ต้องอยู่ในกลุ่ม scale(1,-1) */
 export function BaseStartLayer({ cfg, showStart = true, selected = false }: { cfg: StartBase; showStart?: boolean; selected?: boolean }) {
-  const b = baseAt(cfg);
+  const b = cfg.duel ? null : baseAt(cfg);
   const st = startOf(cfg);
   return (
     <g pointerEvents="none">
@@ -25,7 +26,7 @@ export function BaseStartLayer({ cfg, showStart = true, selected = false }: { cf
   );
 }
 
-export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels = true }: { pattern: ScenarioConfig['pattern']; objects: SceneObject[]; visits?: Record<string, number>; selected?: string | null; labels?: boolean }) {
+export function ScenePlanLayer({ printed=false, pattern, objects, visits = {}, selected, labels = true }: { printed?:boolean; pattern: ScenarioConfig['pattern']; objects: SceneObject[]; visits?: Record<string, number>; selected?: string | null; labels?: boolean }) {
   return (
     <g>
       {pattern === 'grid5' && (
@@ -42,10 +43,29 @@ export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels
           )))}
         </g>
       )}
+      {printed && objects.some(o=>o.team) && duelCourses[0].config.objects.map(original=>{
+        // Cover the printed face when a Studio copy moves, resizes or removes it.
+        const current=objects.find(o=>o.id===original.id);
+        if(current && current.x===original.x && current.y===original.y &&
+          (!('size' in original)||('size' in current&&original.size===current.size)) &&
+          (!('r' in original)||('r' in current&&original.r===current.r)) &&
+          (current.type!=='hoop'||!current.yaw)) return null;
+        const w=original.type==='hoop'?(original.size??1)+.1:.88;
+        const h=original.type==='hoop'?.55:.88;
+        return <rect key={'print-'+original.id} x={original.x-w/2} y={original.y-h/2} width={w} height={h} fill="#192027"/>;
+      })}
       {objects.map((o) => {
         const done = visits[o.id] !== undefined;
         const sel = selected === o.id;
         const ring = sel ? <circle cx={o.x} cy={o.y} r={0.62} fill="none" stroke="#fff" strokeWidth={0.05} strokeDasharray="0.1 0.08" /> : null;
+        if(o.team && (o.type==='pad'||o.type==='hoop'||o.type==='platform')){
+          const color=done?'#6cff88':teamColors[o.team];
+          const size=o.type==='platform'?(o.r??.425)*2:o.size??.85;
+          return <g key={o.id}>{ring}<g transform={flip(o.x,o.y)} stroke={color} strokeWidth={.035} fill={printed?'none':'#142134'}>
+            {o.type==='platform'?<circle r={size/2}/>:o.type==='pad'?<rect x={-size/2} y={-size/2} width={size} height={size} rx={.06}/>:<path transform={'rotate('+(o.yaw??0)+')'} d={'M'+(-size/2)+' 0h'+size} strokeWidth={.06}/>}
+            {labels&&(!printed||done||o.lane||o.type==='hoop'||!duelCourses[0].config.objects.some(v=>v.id===o.id&&v.x===o.x&&v.y===o.y))&&<text y={o.type==='hoop'?-.15:.07} stroke="#151924" strokeWidth={.04} paintOrder="stroke" textAnchor="middle" fill="white" fontSize={.2}>{done?'✓':o.lane??(o.type==='pad'?(o.role==='takeoff'?'RCSA':o.role==='checkpoint'?'Check':'Reload'):o.type==='hoop'?'ซุ้ม':'โบนัส')}</text>}
+          </g></g>;
+        }
         if (o.type === 'pad') {
           const color = done || o.role === 'takeoff' ? '#49ff9b' : o.role === 'reload' ? '#31edff' : '#ffcb45';
           return <g key={o.id} transform={flip(o.x, o.y)}>
@@ -97,9 +117,9 @@ export function ScenePlanLayer({ pattern, objects, visits = {}, selected, labels
 }
 
 /** ภาพย่อสนาม (การ์ดเลือกโจทย์ / รายการหลังบ้าน) */
-export function ScenePreview({ config, className }: { config: ScenarioConfig; className?: string }) {
+export function ScenePreview({ config, className,matOverride }: { matOverride?:import('./practice').MatSpec; config: ScenarioConfig; className?: string }) {
   const standard = config.pattern === 'standard';
-  const mat = config.tags?.includes(relayTag) ? relayMat : config.tags?.includes('สนามสีส้ม') ? amberMat : null;
+  const mat = matOverride ?? (config.duel ? duelMat : config.tags?.includes(relayTag) ? relayMat : config.tags?.includes('สนามสีส้ม') ? amberMat : null);
   const image = mat && matRect(mat);
   return (
     <svg viewBox="-6.2 -6.2 12.4 12.4" className={className} role="img" aria-label="ภาพย่อสนามของโจทย์">
@@ -107,7 +127,7 @@ export function ScenePreview({ config, className }: { config: ScenarioConfig; cl
         <rect x={-5} y={-5} width={10} height={10} rx={0.3} fill="#171b26" stroke="#ffffff" strokeOpacity={0.15} strokeWidth={0.08} />
         {image && <image href={mat.url} transform="scale(1,-1)" x={image.x} y={image.y} width={image.width} height={image.length} preserveAspectRatio="none" />}
         {standard && [[-2.5, 2.5], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={0.5} fill="#1d3fae" opacity={0.55} />)}
-        <ScenePlanLayer pattern={config.pattern} objects={config.objects} labels={false} />
+        <ScenePlanLayer printed={mat?.url===duelMat.url} pattern={config.pattern} objects={config.objects} labels={false} />
         <BaseStartLayer cfg={config} />
       </g>
     </svg>

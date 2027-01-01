@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3072" height="3072" viewBox="0 0 1200 1200">
+ <defs>
+ <pattern id="grid" width="120" height="120" patternUnits="userSpaceOnUse">
+ <path d="M0 120V0H120" fill="none" stroke="#415463" stroke-width="2"/>
+ <path d="M60 55v10M55 60h10" stroke="#415463" stroke-width="1.5"/>
+ </pattern>
+ <pattern id="ticks" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M1 0v9" stroke="#d8e3dd" stroke-width="2"/></pattern>
+ <pattern id="stripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="9" height="22" fill="#ffc154"/></pattern>
+ </defs>
+ <rect width="1200" height="1200" fill="#192531"/>
+ <rect x="100" y="100" width="1000" height="1000" fill="url(#grid)"/>
+ <g stroke="#415463" fill="none"><path d="M245 110V1090M455 110V1090" stroke-width="3"/><path d="M350 110V1090" stroke="#d8e3dd" stroke-width="5" stroke-dasharray="36 34" opacity=".4"/><rect x="258" y="125" width="184" height="20" fill="url(#stripes)"/><rect x="258" y="1055" width="184" height="20" fill="url(#stripes)"/><path d="M745 110V1090M955 110V1090" stroke-width="3"/><path d="M850 110V1090" stroke="#d8e3dd" stroke-width="5" stroke-dasharray="36 34" opacity=".4"/><rect x="758" y="125" width="184" height="20" fill="url(#stripes)"/><rect x="758" y="1055" width="184" height="20" fill="url(#stripes)"/></g>
+ <path d="M600 102V1098" stroke="#ffc154" stroke-width="2" stroke-dasharray="12 8"/>
+ <rect x="100" y="100" width="1000" height="1000" stroke="#d8e3dd" stroke-width="4" fill="none"/>
+ <g font-family="monospace" font-weight="bold" fill="#d8e3dd" text-anchor="middle"><g transform="rotate(0 600 600)"><rect x="108" y="79" width="984" height="14" fill="url(#ticks)"/>
+  <path d="M28 176V68l40-40h108" stroke="#ffc154" stroke-width="7" fill="none"/>
+  <path d="M104 60H392M808 60H1096" stroke="#415463" stroke-width="2"/>
+  <text x="600" y="62" font-size="24" letter-spacing="5">FLIGHT DECK / 01</text>
+  <rect x="126" y="37" width="112" height="12" fill="url(#stripes)"/><text x="120" y="126" font-size="13">01</text><text x="240" y="126" font-size="13">02</text><text x="360" y="126" font-size="13">03</text><text x="480" y="126" font-size="13">04</text><text x="600" y="126" font-size="13">05</text><text x="720" y="126" font-size="13">06</text><text x="840" y="126" font-size="13">07</text><text x="960" y="126" font-size="13">08</text><text x="1080" y="126" font-size="13">09</text></g><g transform="rotate(90 600 600)"><rect x="108" y="79" width="984" height="14" fill="url(#ticks)"/>
+  <path d="M28 176V68l40-40h108" stroke="#ffc154" stroke-width="7" fill="none"/>
+  <path d="M104 60H392M808 60H1096" stroke="#415463" stroke-width="2"/>
+  <text x="600" y="62" font-size="24" letter-spacing="5">FLIGHT DECK / 01</text>
+  <rect x="126" y="37" width="112" height="12" fill="url(#stripes)"/><text x="120" y="126" font-size="13">01</text><text x="240" y="126" font-size="13">02</text><text x="360" y="126" font-size="13">03</text><text x="480" y="126" font-size="13">04</text><text x="600" y="126" font-size="13">05</text><text x="720" y="126" font-size="13">06</text><text x="840" y="126" font-size="13">07</text><text x="960" y="126" font-size="13">08</text><text x="1080" y="126" font-size="13">09</text></g><g transform="rotate(180 600 600)"><rect x="108" y="79" width="984" height="14" fill="url(#ticks)"/>
+  <path d="M28 176V68l40-40h108" stroke="#ffc154" stroke-width="7" fill="none"/>
+  <path d="M104 60H392M808 60H1096" stroke="#415463" stroke-width="2"/>
+  <text x="600" y="62" font-size="24" letter-spacing="5">FLIGHT DECK / 01</text>
+  <rect x="126" y="37" width="112" height="12" fill="url(#stripes)"/><text x="120" y="126" font-size="13">01</text><text x="240" y="126" font-size="13">02</text><text x="360" y="126" font-size="13">03</text><text x="480" y="126" font-size="13">04</text><text x="600" y="126" font-size="13">05</text><text x="720" y="126" font-size="13">06</text><text x="840" y="126" font-size="13">07</text><text x="960" y="126" font-size="13">08</text><text x="1080" y="126" font-size="13">09</text></g><g transform="rotate(270 600 600)"><rect x="108" y="79" width="984" height="14" fill="url(#ticks)"/>
+  <path d="M28 176V68l40-40h108" stroke="#ffc154" stroke-width="7" fill="none"/>
+  <path d="M104 60H392M808 60H1096" stroke="#415463" stroke-width="2"/>
+  <text x="600" y="62" font-size="24" letter-spacing="5">FLIGHT DECK / 01</text>
+  <rect x="126" y="37" width="112" height="12" fill="url(#stripes)"/><text x="120" y="126" font-size="13">01</text><text x="240" y="126" font-size="13">02</text><text x="360" y="126" font-size="13">03</text><text x="480" y="126" font-size="13">04</text><text x="600" y="126" font-size="13">05</text><text x="720" y="126" font-size="13">06</text><text x="840" y="126" font-size="13">07</text><text x="960" y="126" font-size="13">08</text><text x="1080" y="126" font-size="13">09</text></g></g></svg>

@@ -58,7 +58,7 @@ export function FieldPlan2D({
         <g stroke="var(--line)" strokeWidth={0.03}><line x1={0} y1={-h} x2={0} y2={h} /><line x1={-h} y1={0} x2={h} y2={0} /></g>
 
         </>}
-        {scene && <ScenePlanLayer pattern={scene.pattern} objects={scene.objects} visits={scene.visits} />}
+        {scene && <ScenePlanLayer printed={scene.mat?.url==='/field/duel.png'} pattern={scene.pattern} objects={scene.objects} visits={scene.visits} />}
 
         {/* แท่นทิ้ง/Check Point วงกลม */}
         {!custom && event.field.platforms && FIELD.platform.positions.map(([x, y], i) => (

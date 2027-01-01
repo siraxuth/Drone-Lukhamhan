@@ -1143,7 +1143,7 @@ function DartModel() {
 }
 
 /** กล้อง: ตั้งตำแหน่งตามมุมที่เลือก แล้วให้ผู้ใช้หมุน/ซูมต่อได้ */
-function CameraRig({ view, topH, drone, dragging, live, poseRef, highlight, placementCenter }: { view: ViewPreset; topH: number; drone: DroneState; dragging: boolean; live: boolean; poseRef?: React.RefObject<LivePose>; highlight?: ShotHighlight; placementCenter?: { x: number; y: number } }) {
+function CameraRig({ duel, view, topH, drone, dragging, live, poseRef, highlight, placementCenter }: { duel?:boolean; view: ViewPreset; topH: number; drone: DroneState; dragging: boolean; live: boolean; poseRef?: React.RefObject<LivePose>; highlight?: ShotHighlight; placementCenter?: { x: number; y: number } }) {
   const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
   const { camera, invalidate, size } = useThree();
   const topDistance = topH * Math.max(1, size.height / Math.max(1, size.width));
@@ -1160,6 +1160,10 @@ function CameraRig({ view, topH, drone, dragging, live, poseRef, highlight, plac
       cam.position.set(placementCenter.x, height, -placementCenter.y + 0.001);
       c.target.set(placementCenter.x, 0, -placementCenter.y);
     }
+    else if(view==='arena' && duel){
+      cam.position.set(0,3.25,-Math.max(8.5,3.6+9.4/cam.aspect));
+      c.target.set(0,.42,0);
+    }
     else if (view === 'arena') {
       const distance = Math.max(13.6, 16.9 / cam.aspect);
       cam.position.set(0, distance * 0.68, distance * 0.74);
@@ -1168,7 +1172,7 @@ function CameraRig({ view, topH, drone, dragging, live, poseRef, highlight, plac
     else if (view === 'top') { cam.position.set(0, topDistance, 0.01); c.target.set(0, 0, 0); }
     c.update();
     invalidate();
-  }, [view, topDistance, placementCenter?.x, placementCenter?.y, camera, invalidate, size.width, size.height]);
+  }, [duel, view, topDistance, placementCenter?.x, placementCenter?.y, camera, invalidate, size.width, size.height]);
 
   // มุม "ตามโดรน" (ขณะแก้ตำแหน่งเอง)
   useEffect(() => {
@@ -1305,10 +1309,14 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       <directionalLight position={[5, 9, 6]} intensity={fieldLit ? 1.65 : 2.2} />
       <Surround />
       {scene?.mat ? <ImageMat mat={scene.mat} /> : scene && scene.pattern !== 'standard' ? <PlainMat pattern={scene.pattern} low={low} /> : <Mat low={low} />}
-      <Surroundings />
+      {scene?.duel ? <>
+        <mesh position={[0,4,6]}><planeGeometry args={[40,10]}/><meshStandardMaterial side={THREE.DoubleSide} color="#302d3a" roughness={1}/></mesh>
+        <pointLight position={[3,2,4]} color="#38b4ff" intensity={14} distance={9}/>
+        <pointLight position={[-3,2,4]} color="#ff3959" intensity={20} distance={9}/>
+      </> : <Surroundings />}
       {lights && <CornerLeds lights={lights} ceilingLights={ceilingLights ?? [false, false, false, false]} low={low} />}
       {scene && <SceneLayer3D spec={scene} popped={marks.popped} playheadRef={playheadRef} />}
-      {pad && <group position={[pad.x, 0, -pad.y]}><Takeoff relay={scene?.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
+      {pad && !scene?.duel && <group position={[pad.x, 0, -pad.y]}><Takeoff relay={scene?.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event.field.takeoffColor} hoop={(!custom || !!scene?.takeoffHoop) && !placement} /></group>}
       {!custom && event.field.platforms && <Platforms />}
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}
@@ -1321,7 +1329,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       </mesh>}
       {carryingDrone && view === 'walk' && <HandDrone low={low} loaded={loaded} gatePositions={gatePositions} />}
       {placement && <PlacementMarkers overhead={view === 'top'} surface={placement.surface} target={placement.target} drone={drone} aligned={placement.aligned} onRotate={placement.onRotate} />}
-      {walkPoseRef && <WalkerMarker poseRef={walkPoseRef} visible={view !== 'walk' && !placement} />}
+      {walkPoseRef && <WalkerMarker poseRef={walkPoseRef} visible={view !== 'walk' && !placement && !(scene?.duel && view==='arena')} />}
       {showDimensions && <FieldDimensions3D scene={scene} fromId={dimensionFrom} toId={dimensionTo} />}
       {measurements.some((item) => item.points.length > 0) && <FieldMeasurements3D measurements={measurements} />}
       {!placement && <MarksLayer marks={marks} playheadRef={playheadRef} />}
@@ -1331,7 +1339,7 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
         ? <StandingPlacementCamera walker={walkPoseRef.current} center={placement.center} heading={placement.heading} height={placement.centerHeight} />
         : view === 'walk' && walkPoseRef && walkInputRef
         ? <WalkCameraRig poseRef={walkPoseRef} inputRef={walkInputRef} onWalk={onWalk} scene={scene} enabled={walkControlsEnabled} />
-        : <CameraRig view={view} topH={custom && scene!.pattern === 'grid5' ? 8.4 : 15.5} drone={drone} dragging={dragging} live={live} poseRef={poseRef} highlight={highlight} placementCenter={placement?.center} />}
+        : <CameraRig duel={!!scene?.duel} view={view} topH={custom && scene!.pattern === 'grid5' ? 8.4 : 15.5} drone={drone} dragging={dragging} live={live} poseRef={poseRef} highlight={highlight} placementCenter={placement?.center} />}
     </Canvas>
   );
 }

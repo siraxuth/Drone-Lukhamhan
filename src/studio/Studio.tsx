@@ -4,6 +4,8 @@ import { signOutHere } from '@/lib/sign-out';
 import {effectiveRules} from './flight-rules';
 import {RuleSettings} from './RuleSettings';
 import {MissionBuilder} from './MissionBuilder';
+import { DuelCode } from './DuelCode';
+import { stages } from '@/field/duel';
 import {readMission,surfaceMat,templates,type StudentMission} from './mission-files';
 import { PracticeEquipment, usePracticeKit } from './PracticeEquipment';
 import { kitPayload } from '@/flight/practice-kit';
@@ -605,8 +607,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
   }), [config, model, course, flightRules]);
-  const simulatorConfig = useMemo(() => useCustomDrone ? { ...flightConfig, blueprint }
-    : { ...flightConfig, initialPayload: kitPayload(kit) }, [useCustomDrone, flightConfig, blueprint, kit]);
+  const simulatorConfig = useMemo(() => course?.config.duel ? flightConfig : useCustomDrone ? { ...flightConfig, blueprint }
+    : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, flightConfig, blueprint, kit]);
 
   function toggleSimulator() {
     if (window.matchMedia('(max-width: 767px)').matches) {
@@ -1607,11 +1609,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                   {[...saved,...templates,...practiceCourses].map(c=><StudioOption key={c.slug} value={c.slug}>{c.title}</StudioOption>)}
                 </StudioSelect>
               </label>
+              {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <p className="min-w-40 flex-1">กติกาซ้อม · {stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
+                <DuelCode config={student.config} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
+                {student.slug.startsWith('local-template-') && <Button size="sm" variant="outline" onClick={()=>chooseCourse(student.slug.replace(/(red|blue)$/,student.config.duel!.side==='red'?'blue':'red'))}>สลับเป็นทีม{student.config.duel.side==='red'?'น้ำเงิน':'แดง'}</Button>}
+              </div>}
               <MissionBuilder current={student?{...student,kit}:course?{...templates[6],slug:'local-copy',title:course.title,config:course.config,kit,surface:'amber'}:undefined} save={m=>{
                 const next=[{...m,slug:m.slug.startsWith('local-template-')||m.slug==='local-copy'?'local-'+crypto.randomUUID():m.slug},...saved.filter(item=>item.slug!==m.slug)];
                 localStorage.setItem(missionKey,JSON.stringify(next));setSaved(next);applyKit(m.kit);setUseCustomDrone(false);setCourseId(next[0].slug);
               }}/>
-              {useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
+              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">โดรนฝึก · บอล 20 ลูก · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
                 : <PracticeEquipment kit={kit} apply={applyKit} />}
               <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />

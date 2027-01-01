@@ -1,5 +1,7 @@
 'use client';
 
+import { DuelObject } from './DuelObject';
+import { duelCourses, duelMat, teamColors, type Duel } from './duel';
 import { useFrame, useThree } from '@react-three/fiber';
 import { matRect, type MatSpec } from './practice';
 import { useEffect, useMemo, useRef } from 'react';
@@ -7,7 +9,7 @@ import * as THREE from 'three';
 import { padLabels, cellName, type BaseSpec, type SceneObject, type ScenarioPattern, type StartPoint } from '@/lib/scenarios';
 
 /** ข้อมูลที่ส่งเข้า 3D/2D: ลายสนาม + วัตถุ + เวลาที่แต่ละจุด/ห่วงถูกทำสำเร็จ (มิลลิวินาที จากผลจำลอง) */
-export type SceneSpec = { takeoffHoop?:boolean; mat?: MatSpec; pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
+export type SceneSpec = { duel?:Duel; takeoffHoop?:boolean; mat?: MatSpec; pattern: ScenarioPattern; objects: SceneObject[]; visits: Record<string, number>; start?: StartPoint; base?: BaseSpec };
 
 export function ImageMat({ mat }: { mat: MatSpec }) {
   const invalidate = useThree(state => state.invalidate);
@@ -17,6 +19,25 @@ export function ImageMat({ mat }: { mat: MatSpec }) {
     let disposed = false;
     const texture = new THREE.TextureLoader().load(mat.url, map => {
       if (!mesh.current || disposed) return;
+      if(mat.url===duelMat.url){
+        // The printed outlines stay on the mat. The equipment faces move with their meshes.
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=960;
+        const ctx=canvas.getContext('2d')!;
+        ctx.drawImage(map.image,0,0,960,960);
+        ctx.fillStyle='#192027';
+        for(const o of duelCourses[0].config.objects){
+          const x=480+96*o.x,y=480-96*o.y;
+          if(o.type==='hoop')ctx.fillRect(x-o.size!*48-4,y-26,o.size!*96+8,52);
+          else ctx.fillRect(x-42,y-42,84,84);
+        }
+        for(const [x,color] of [[235,'rgba(255,64,93,.22)'],[725,'rgba(52,183,255,.22)']] as const){
+          const light=ctx.createRadialGradient(x,450,10,x,450,470);
+          light.addColorStop(0,color);light.addColorStop(1,'transparent');
+          ctx.fillStyle=light;ctx.fillRect(0,0,960,960);
+        }
+        (map as THREE.Texture).image=canvas;
+      }
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;
       mesh.current.map = map;
@@ -302,12 +323,21 @@ function Target({ o }: { o: Extract<SceneObject, { type: 'target' }> }) {
   );
 }
 
+function TeamEquipment({o,spec,playheadRef}:{o:Extract<SceneObject,{type:'pad'|'hoop'|'platform'}>;spec:SceneSpec;playheadRef?:React.RefObject<number>}){
+  const register=useVisited(o.id,spec,playheadRef);
+  const label=useLabel(String(o.lane),teamColors[o.team!]);
+  return <><DuelObject printed={spec.mat?.url===duelMat.url} o={o} register={register}/>
+    {o.lane&&<sprite position={p3(o.x,o.y,o.type==='hoop'?((o.zMax??160)/100+.2):.34)} scale={[.22,.22,1]}><spriteMaterial map={label}/></sprite>}
+  </>;
+}
+
 /** วาดวัตถุของโจทย์ฝึกทั้งหมด (จุดผ่าน ห่วง แท่น ลูกโป่ง เป้า) · ถ้าเป็นสนามแข่งจริง วาดเฉพาะจุดผ่านและห่วงที่เพิ่ม */
 export function SceneLayer3D({ spec, popped, playheadRef }: { spec: SceneSpec; popped: string[]; playheadRef?: React.RefObject<number> }) {
   const custom = spec.pattern !== 'standard';
   return (
     <>
       {spec.objects.map((o) => {
+        if(o.team&&(o.type==='hoop'||o.type==='pad'||o.type==='platform')) return <TeamEquipment key={o.id} o={o} spec={spec} playheadRef={playheadRef}/>;
         if (o.type === 'waypoint') return <Waypoint key={o.id} o={o} spec={spec} playheadRef={playheadRef} />;
         if (o.type === 'hoop') return <Hoop key={o.id} o={o} spec={spec} playheadRef={playheadRef} />;
         if (!custom) return null;

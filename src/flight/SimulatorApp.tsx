@@ -27,6 +27,7 @@ import { ScenePreview } from '@/field/ScenePlan';
 import { currentSeason as season } from '@/rules';
 import { LEVELS, maxScore, PATTERNS, type ScenarioView, type SceneObject } from '@/lib/scenarios';
 import { commandsFor } from './commands';
+import { duelMat, duelTag } from '@/field/duel';
 import { relayLoad, relayMat, relayTag } from '@/field/relay';
 import { amberMat } from '@/field/practice';
 import { buildScenarioConfig } from './config';
@@ -308,7 +309,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const {blueprint,update:updateBlueprint,ready:blueprintReady}=useBlueprint();
   const [wantsCustomDrone,setCustomDrone]=useState(qs.get('custom')==='1');
   // Building your own drone is a website feature; a choice saved earlier must not stick in the app.
-  const customDrone=!desktop&&wantsCustomDrone;
+
   useEffect(()=>{if(!blueprintReady)return;if(qs.get('custom')!=='1'&&localStorage.getItem('drone-studio:sim-custom')==='1')setCustomDrone(true);},[blueprintReady]);
   const [settings, setSettings] = useWorkspaceSettings(desktop);
   const locale = settings.interfaceLanguage;
@@ -370,6 +371,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   const latestWorkspace = useRef<{ ready: boolean; data: SimulatorWorkspaceData }>({ ready: workspaceReady, data: { slug, drafts, style: 'any', editorMode, blockPrograms } });
   latestWorkspace.current = { ready: workspaceReady, data: { slug, drafts, style: 'any', editorMode, blockPrograms } };
   const sc = scenarios.find((s) => s.slug === slug) ?? scenarios[0];
+  const customDrone=!desktop&&wantsCustomDrone&&!sc.config.duel;
   const code = drafts[sc.slug] ?? sc.starter;
   const edited = code !== sc.starter;
   const ev = season.events.find((e) => e.id === sc.config.event)!;
@@ -380,14 +382,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
     ...commandsFor('parduino').filter(command => command.insert.startsWith('pArduino->')).map(command => ({ ...command, owner: 'pArduino' })),
     ...keyCommands,
   ] : practiceCommands, [remoteOnly]);
-  const payload = payloads[sc.slug] ?? (sc.config.tags?.includes(relayTag) ? relayLoad : EMPTY_PAYLOAD);
+  const payload = payloads[sc.slug] ?? (sc.config.duel || sc.config.tags?.includes(relayTag) ? relayLoad : EMPTY_PAYLOAD);
   const payloadChannels = countsFor(payload);
   const requestedChannels = countsFor(loadCount);
   const requestedLoadReady = PAYLOAD_CHANNELS.every(channel =>
     payloadChannels[channel] === requestedChannels[channel]
     && (payload.installed ?? payloadChannels)[channel] === requestedChannels[channel]);
   const config = useMemo(() => ({ ...buildScenarioConfig(sc.config), style, initialPayload: payload, ...(customDrone?{blueprint}: {}) }), [sc, style, payload, customDrone, blueprint]);
-  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { mat: sc.config.tags?.includes(relayTag) ? relayMat : sc.slug.startsWith('amber-') ? amberMat : undefined, pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
+  const scene = useMemo(() => (sc.config.pattern !== 'standard' || sc.config.objects.length || sc.config.start ? { duel:sc.config.duel, mat: sc.config.duel ? duelMat : sc.config.tags?.includes(relayTag) ? relayMat : sc.slug.startsWith('amber-') ? amberMat : undefined, pattern: sc.config.pattern, objects: sc.config.objects, start: sc.config.start, base: sc.config.base } : undefined), [sc]);
   const max = maxScore(sc.config);
   const pat = PATTERNS.find((p) => p.id === sc.config.pattern);
 
@@ -462,7 +464,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
   useEffect(() => { document.title = `${remoteOnly ? t("สนามรีโมท", "Remote control field") : t("ตัวจำลองการบิน", "Flight simulator")} · ชมรมโดรน ลือคำหาญฯ`; }, [remoteOnly]);
 
   const onFinish = useCallback((result: Result) => {
-    setPayloads((current) => ({ ...current, [sc.slug]: result.payloadRemaining }));
+    if(!sc.config.duel) setPayloads((current) => ({ ...current, [sc.slug]: result.payloadRemaining }));
     setCanReload(result.landedOnPad);
     if (!result.events.some((event) => event.kind === 'error')) {
       setProgress((current) => {
@@ -655,7 +657,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <Button size="sm" variant="ghost" onClick={()=>projectFileInput.current?.click()}><FolderOpen/>{t("เปิดโปรเจกต์", "Open project")}</Button>{!desktop&&<Button size="sm" variant="ghost" onClick={()=>{const project=createStudioProject({name:sc.title,workspace:{source:code,blockDraft:[],config:defaultConfig,model:setupDefaults,servoTune:defaultServoTuneSettings,mode:'cpp',firmwareSource:{},blueprint}});void packWorkspace(blueprint,project).then(bytes=>downloadArchive(project.name,bytes)).catch(error=>setProjectMessage(String(error)));}}><Download/>{t("เก็บโปรเจกต์", "Save project")}</Button>}
         <input ref={projectFileInput} type="file" accept=".drnx,.droneproj" className="hidden" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;if(file.size>100*1024*1024){const message=t("ไฟล์ใหญ่เกิน 100 MB", "The file exceeds 100 MB.");setProjectMessage(message);toast.add({title:t("เปิดโปรเจกต์ไม่สำเร็จ", "Could not open project"),description:message,type:'error',timeout:0,priority:'high'});return;}void file.arrayBuffer().then(bytes=>unpackWorkspace(new Uint8Array(bytes))).then(archive=>{updateBlueprint(archive.blueprint);setCustomDrone(true);if(archive.studio)setCode(parseStudioProject(JSON.stringify(archive.studio)).workspace.source);setProjectMessage(t("เปิดโปรเจกต์พร้อมโมเดลแล้ว", "Project and model opened"));toast.add({title:t("เปิดโปรเจกต์แล้ว", "Project opened"),description:file.name,type:'success'});}).catch(error=>{const message=error instanceof Error?error.message:String(error);setProjectMessage(message);toast.add({title:t("เปิดโปรเจกต์ไม่สำเร็จ", "Could not open project"),description:message,type:'error',timeout:0,priority:'high'});});}}/>{projectMessage&&<span role="status" className="text-xs">{projectMessage}</span>}
         {!desktop&&<><Link href="/parts?mode=custom" className="min-h-9 px-2 py-2 text-xs">{t("แต่งโดรน", "Customize drone")}</Link>
-        <StudioSelect aria-label={t("โดรนที่ใช้จำลอง", "Drone model")} className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><StudioOption value="lesson">{t("โดรนบทเรียนเดิม", "Standard drone")}</StudioOption><StudioOption value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</StudioOption></StudioSelect></>}
+        <StudioSelect disabled={!!sc.config.duel} aria-label={t("โดรนที่ใช้จำลอง", "Drone model")} className="min-h-9 max-w-64 squircle-xl border border-line bg-canvas px-2 text-xs" value={customDrone?'custom':'lesson'} onChange={e=>{const enabled=e.target.value==='custom';setCustomDrone(enabled);localStorage.setItem('drone-studio:sim-custom',enabled?'1':'0');}}><StudioOption value="lesson">{t("โดรนบทเรียนเดิม", "Standard drone")}</StudioOption><StudioOption value="custom">{blueprint.name} · {Math.round(blueprintMass(blueprint).massKg*1000)} g</StudioOption></StudioSelect></>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden />{t("ตั้งค่า", "Settings")}</Button>
       </nav>
       <header data-simulator-heading className="flex shrink-0 min-w-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2">
@@ -671,7 +673,7 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <section data-simulator-stage data-tour="sim-stage" aria-label={t("สนามจำลอง", "Simulator")} className="order-1 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2 xl:order-2 xl:grid-rows-[auto_auto_auto] xl:overflow-y-auto">
           <div className="min-w-0 squircle-2xl border border-line bg-surface">
             <div className="flex min-w-0 items-center gap-2 px-3 py-2">
-            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{localLevel(sc.level)} · {sc.config.tags?.includes(relayTag) ? relayTag : pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
+            <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-extrabold sm:text-base">{sc.title}</h2><p className="truncate text-xs text-muted-foreground">{localLevel(sc.level)} · {sc.config.duel ? duelTag : sc.config.tags?.includes(relayTag) ? relayTag : pat?.label}</p>{!briefOpen && <p className="rich mt-0.5 line-clamp-2 text-xs leading-5" dangerouslySetInnerHTML={{ __html: objectiveOf(sc.briefHtml) }} />}</div>
               <Button size="sm" variant="outline" className="min-h-9" data-tour="sim-brief-toggle" aria-expanded={briefOpen} aria-controls="sim-mission-brief" onClick={() => setBriefOpen(!briefOpen)}>
                 <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${briefOpen ? 'rotate-180' : ''}`} />
                 {briefOpen ? t("ซ่อนโจทย์", "Hide brief") : t("อ่านโจทย์", "Read brief")}
@@ -679,15 +681,16 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
             </div>
             <div id="sim-mission-brief" inert={!briefOpen} className={`grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none ${briefOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
               <div className="min-h-0 overflow-hidden">
+                {sc.config.duel&&<div className="flex flex-wrap items-center gap-3 px-3 py-1 text-sm"><Button size="sm" variant="outline" onClick={()=>pick('duel-'+sc.config.duel!.stage+'-'+(sc.config.duel!.side==='red'?'blue':'red'))}>สลับเป็นทีม{sc.config.duel.side==='red'?'น้ำเงิน':'แดง'}</Button><Link className="underline" href="/docs/compete/duel" target="_blank">กติกาซ้อมและขนาดสนาม</Link></div>}
                 <div className="rich border-t border-line px-3 py-3 text-sm leading-6 xl:max-h-[25svh] xl:overflow-y-auto" dangerouslySetInnerHTML={{ __html: sc.briefHtml }} />
                 {sc.config.objects.filter((object) => object.type === 'waypoint').length > 1 && <p className="border-t border-line px-3 py-2 text-xs text-muted-foreground">เลขบนจุดใช้ดูตำแหน่งในสนาม เลือกผ่านจุดไหนก่อนก็ได้ ขอให้ผ่านครบตามโจทย์</p>}
               </div>
             </div>
           </div>
           <div data-tour="sim-stage-canvas" className="min-w-0 squircle-2xl border border-line bg-surface p-2 sm:p-3">
-            <FlightRunner event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} simpleControls={!remoteOnly} blockCommandCounts={blockCommandCounts} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen || settingsOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
+            <FlightRunner key={sc.config.duel ? sc.slug : 'default'} event={ev} code={code} config={config} scene={scene} maxPoints={max} bigPlay={false} simpleControls={!remoteOnly} blockCommandCounts={blockCommandCounts} fullHeightField dedicatedRemote={remoteOnly} onRadioModeChange={setRadioMode} controlsBlocked={panel !== null || payloadDialogOpen || tuningOpen || settingsOpen} onResult={onFlightResult} onCommandProgress={setActiveBlockCommand} onStart={() => setCanReload(false)} onFinish={onFinish} />
           </div>
-          {sc.config.requiresPayload && <section ref={payloadPanel} className="grid gap-2 squircle-2xl border border-line bg-surface p-3" aria-label={t("ลูกบอลบนโดรน", "Drone payload")} aria-keyshortcuts="Shift+S"><h2 className="text-sm font-semibold">{t("ใส่ลูกบอลก่อนบิน", "Load balls before flying")}</h2>{payloadControls}</section>}
+          {sc.config.requiresPayload && !sc.config.duel && <section ref={payloadPanel} className="grid gap-2 squircle-2xl border border-line bg-surface p-3" aria-label={t("ลูกบอลบนโดรน", "Drone payload")} aria-keyshortcuts="Shift+S"><h2 className="text-sm font-semibold">{t("ใส่ลูกบอลก่อนบิน", "Load balls before flying")}</h2>{payloadControls}</section>}
           <Dialog open={payloadDialogOpen} onOpenChange={setPayloadDialogOpen}>
             <DialogContent data-payload-dialog overlayClassName="z-[150]" className="z-[151] sm:max-w-md" onKeyDown={event => event.stopPropagation()}>
               <DialogHeader><DialogTitle>{t("ใส่ลูกบอล", "Load balls")}</DialogTitle><DialogDescription>{t("กำหนดจำนวนบอลซ้าย–ขวา แล้วกดใส่บอล", "Select how many balls to load on each side.")}</DialogDescription></DialogHeader>
@@ -785,9 +788,14 @@ export function SimulatorApp({ scenarios, initialWorkspace, signedIn, remoteOnly
         <DialogContent className="max-h-[90svh] w-[96vw] gap-4 overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
           <DialogHeader><DialogTitle className="font-display text-2xl font-extrabold">{t("เลือกภารกิจ", "Choose mission")}</DialogTitle><DialogDescription>เพิ่งเริ่มเขียนโค้ด ให้เริ่มจาก 6 ด่านแรกด้านล่าง หรือค้นหาและกรองจากทั้งหมด กดการ์ดหนึ่งครั้งเพื่อเลือก</DialogDescription></DialogHeader>
           <section className="flex flex-wrap items-center gap-2 squircle-2xl border border-line bg-surface-2 px-3 py-2" aria-label={t("ภารกิจที่เลือกอยู่", "Selected mission")}>
-            <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{sc.config.tags?.includes(relayTag) ? relayTag : pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
+            <p className="min-w-0 flex-1 text-sm"><span className="text-muted-foreground">{t("กำลังใช้", "Active")}</span><b>{sc.title}</b> · {localLevel(sc.level)}<span className="block text-xs text-muted-foreground">{sc.config.duel ? duelTag : sc.config.tags?.includes(relayTag) ? relayTag : pat?.label} · {ev.short}{max !== null ? ` · คะแนนเต็ม ${max}` : ''}{sc.config.pattern === 'grid5' ? ' · ฐาน C3 · 1 ช่อง = 1 เมตร' : ''}</span></p>
             <Button size="sm" className="min-h-9" onClick={() => setPanel(null)}>{t("ใช้ด่านนี้ต่อ", "Continue this mission")}</Button>
           </section>
+          {categories.includes(duelTag) && <div className="flex flex-wrap gap-2">
+            {[duelTag,'ทีมแดง','ทีมน้ำเงิน'].map(tag=><Button key={tag} size="sm" variant={missionType===tag?'default':'outline'} aria-pressed={missionType===tag} onClick={()=>{
+              setMissionLevel('ทุกระดับ');setMissionSearch('');setMissionType(missionType===tag?'ทุกประเภท':tag);
+            }}>{tag===duelTag?'ศึกส่งบอลสองสี · 8 ด่าน':tag}</Button>)}
+          </div>}
           {categories.includes(relayTag) && <Button size="sm" className="justify-self-start" variant={missionType === relayTag ? 'default' : 'outline'}
             aria-pressed={missionType === relayTag} onClick={() => {
               setMissionLevel('ทุกระดับ');

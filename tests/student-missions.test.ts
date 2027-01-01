@@ -5,7 +5,7 @@ import { simulate } from "../src/flight/engine";
 import { buildScenarioConfig } from "../src/flight/config";
 import { emptyKit, kitPayload } from "../src/flight/practice-kit";
 test("student templates survive sharing without source code", () => {
-  assert.equal(templates.length, 15);
+  assert.equal(templates.length, 39);
   for (const m of templates) {
     const parsed = readMission(
       JSON.parse(JSON.stringify({ ...m, code: "private" })),

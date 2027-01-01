@@ -126,8 +126,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     return { ...base, start: extra ? { x: extra.x, y: extra.y } : fullHeightField && base.padAt ? base.padAt : base.start,
       fieldSize: scene?.mat ? { width: scene.mat.width, length: scene.mat.length } : base.fieldSize };
   }, [config, event.id, fullHeightField, scene, launchId]);
-  const launchPads = cfg.platforms.filter(p => p.padRole === 'takeoff');
-  const launchHeight = launchPads.find(p => p.id === launchId)?.height;
+  const flightLimit = cfg.duel ? (cfg.duel.seconds??180)*1000 : TIME_LIMIT_MS;
+  const launchPads = cfg.duel ? [] : cfg.platforms.filter(p => p.padRole === 'takeoff');
+  const launchHeight = cfg.duel ? cfg.platforms.find(p=>p.team===cfg.duel?.side&&p.padRole==='takeoff')?.height : launchPads.find(p => p.id === launchId)?.height;
   const initialPayload = cfg.initialPayload;
   const payloadRef = useRef(initialPayload);
   payloadRef.current = initialPayload;
@@ -145,7 +146,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [result, setResult] = useState<Result | null>(null);
   const [plannedResult, setPlannedResult] = useState<Result | null>(null);
   const [flightSeed, setFlightSeed] = useState(0);
-  const [difficulty, setDifficulty] = useState<FlightDifficulty>('medium');
+  const [difficulty, setDifficulty] = useState<FlightDifficulty>(cfg.duel ? 'easy' : 'medium');
   const [chosenLights, setLights] = useState<FieldLights>(LIGHTS_OFF);
   const [ceilingLights, setCeilingLights] = useState<CeilingLights>(CEILING_LIGHTS_ON);
   const lights = useMemo(() => requiredLights(difficulty, chosenLights), [difficulty, chosenLights]);
@@ -270,12 +271,12 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const environmentOf = useCallback((actions: FlightAction[] = actionsRef.current): FlightEnvironment => ({
     difficulty, lights, ceilingLights, actions, radio: radioRun.current,
     radioUntilMs: Math.max(RADIO_READY_MS + 200, run.current.t + (radioEnding.current ? 10_000 : 1800)),
-    launch: flightLaunch.current, timeLimitMs: TIME_LIMIT_MS - timeCarry, completed: completedRef.current }), [difficulty, lights, ceilingLights, timeCarry]);
+    launch: flightLaunch.current, timeLimitMs: flightLimit - timeCarry, completed: completedRef.current }), [difficulty, lights, ceilingLights, timeCarry, flightLimit]);
   const groundAltitudeAt = useCallback((x: number, y: number) => {
     const pad = cfg.padAt === undefined ? cfg.start : cfg.padAt;
     const onPad = !!pad && Math.abs(x - pad.x) <= cfg.pad.half && Math.abs(y - pad.y) <= cfg.pad.half;
     const platform = cfg.platforms.find(p => insideFootprint(p, x, y));
-    return Math.max(onPad ? REST : LEG, platform ? LEG + (platform.height ?? 20) / 100 : LEG);
+    return Math.max(onPad && !cfg.duel ? REST : LEG, platform ? LEG + (platform.height ?? 20) / 100 : LEG);
   }, [cfg]);
   const openWalkGuide = useCallback(() => {
     if (document.pointerLockElement) document.exitPointerLock();
@@ -423,9 +424,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
   useEffect(() => {
     if (!standby) return;
-    const interval = setInterval(() => setTimeCarry(value => Math.min(TIME_LIMIT_MS, value + 100)), 100);
+    const interval = setInterval(() => setTimeCarry(value => Math.min(flightLimit, value + 100)), 100);
     return () => clearInterval(interval);
-  }, [standby]);
+  }, [standby, flightLimit]);
 
   const fire = useCallback((e: SimEvent, r: Result) => {
     const a = audio.current;
@@ -763,7 +764,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (c.t >= r.duration && (!livePhysics.current || livePhysicsTerminal.current)) {
       setNow(c.t); setDone(true); setPlaying(false);
       const landed = restingLaunch(r, groundAltitudeAt);
-      if (fullHeightField && !replayRef.current && landed) {
+      if (fullHeightField && !cfg.duel && !replayRef.current && landed) {
         setLaunch(landed);
         const pose = { ...toField(landed.x, landed.y), yaw: landed.yaw, alt: groundAltitudeAt(landed.x, landed.y) };
         Object.assign(poseRef.current, pose, { spin: 0, pitch: 0, roll: 0 });
@@ -825,7 +826,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     actionsRef.current = replayActions ? replayActions.map(action => ({ ...action })) : [{ t: 0, type: 'walk', position: { x: walkPoseRef.current.x, y: walkPoseRef.current.y } }];
     const launchPose = replayActions ? flightLaunch.current : launch ?? undefined;
     flightLaunch.current = launchPose;
-    const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: fresh ? TIME_LIMIT_MS : TIME_LIMIT_MS - timeCarry, completed: completedRef.current };
+    const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: fresh ? flightLimit : flightLimit - timeCarry, completed: completedRef.current };
     let r = simulate(code, runConfig, seedRef.current, key, flightEnvironment, selectedTap);
     livePhysics.current?.dispose();livePhysics.current=null;livePhysicsTerminal.current=false;
     if(cfg.blueprint?.profile==='physical'){
@@ -959,7 +960,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const groundedAlt = groundAltitudeAt(capturedX, capturedY);
     const pose = { ...captured, alt: groundedAlt, pitch: 0, roll: 0, spin: 0 };
     setLaunch(null); setNeedsPlacementAfterRecovery(true); poseRef.current = pose; setPose2d({ x: pose.x, y: pose.y, yaw: pose.yaw, alt: groundedAlt });
-    setTimeCarry(value => Math.min(TIME_LIMIT_MS, value + run.current.t)); setStandby(true);
+    setTimeCarry(value => Math.min(flightLimit, value + run.current.t)); setStandby(true);
     keyboardRun.current = false;
     radioRun.current = false;
     setCalibration('idle');
@@ -974,7 +975,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (requiresPickup) { setRescueStatus('เดินไปเก็บโดรนด้วย G ก่อนบินต่อ'); return; }
     if (needsPlacementAfterRecovery && !launch) { setRescueStatus('กด F จัดจุดวางโดรนก่อนบินต่อ'); return; }
 
-    if (timeCarry >= TIME_LIMIT_MS) { setRescueStatus('หมดเวลาภารกิจ · เริ่มเที่ยวบินใหม่'); return; }
+    if (timeCarry >= flightLimit) { setRescueStatus('หมดเวลาภารกิจ · เริ่มเที่ยวบินใหม่'); return; }
     if (resultRef.current && !done) { setRescueStatus(`KEY ${activeKey} ยังรันอยู่ · เข้าใกล้โดรนแล้วกด G เพื่อจับพลิกและวางใหม่`); return; }
     if (remoteManual || (radioMode && !fromManualLanding)) { setRescueStatus(`กด ${e01Manual === null ? 'K1' : 'ปุ่มโหมดบนรีโมต'} กลับโหมดเขียนโค้ดก่อน`); return; }
     const binding = keyBindings.find(item => item.key === key);
@@ -1038,6 +1039,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
   // วัตถุบนสนาม: 3 มิติเปลี่ยนสีตามเวลาเล่นเอง (อ่าน playheadRef) · 2 มิติใช้เฉพาะที่ผ่านแล้วตามเวลา now
   const visitMap = useMemo(() => Object.fromEntries((result?.visits ?? []).map((v) => [v.id, v.t])), [result]);
+  const countdownStart=cfg.duel ? result?.events.find(e=>e.kind==='takeoff')?.t??now : 0;
+  const completedDuel=cfg.duel ? result?.visits.filter(v=>v.t<=now).map(v=>v.id)??[] : [];
+  const progress=cfg.duel ? result?.events.filter(e=>e.t<=now&&e.points)??[] : [];
   const spec3d = useMemo(() => (scene ? { ...scene, visits: visitMap } : undefined), [scene, visitMap]);
   const spec2d = scene ? { ...scene, visits: Object.fromEntries(Object.entries(visitMap).filter(([, t]) => t <= now)) } : undefined;
   const dimensionOptions = useMemo(() => dimensionTargets(scene), [scene]);
@@ -1093,7 +1097,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }, 3000);
   };
   const startRadio = () => {
-    if (!hardwareConnected || !radioMode || flightInProgress || calibration !== 'ready' || !radioCalibrated || timeCarry + RADIO_READY_MS >= TIME_LIMIT_MS) return;
+    if (!hardwareConnected || !radioMode || flightInProgress || calibration !== 'ready' || !radioCalibrated || timeCarry + RADIO_READY_MS >= flightLimit) return;
     if (requiresPickup) return;
     if (placing || needsPlacementAfterRecovery) { setRescueStatus('จัดจุดวางโดรนให้เสร็จก่อน'); return; }
     if (view === 'walk') {
@@ -1325,7 +1329,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const directFlight = simpleControls && !blockCommandCounts && parsedBindings.length === 0;
   const canStartDirect = directCommands.length > 0 && !codeErrors.length && !preparingPhysics &&
     !flightInProgress && !rescued && !radioMode && !remoteManual && !placing && !walkGuideOpen &&
-    !controlsBlocked && timeCarry < TIME_LIMIT_MS && !needsPlacementAfterRecovery;
+    !controlsBlocked && timeCarry < flightLimit && !needsPlacementAfterRecovery;
   const firstCodeError = codeErrors[0];
   const directError = firstCodeError?.line ? t(
     `บรรทัด ${firstCodeError.line} · ${firstCodeError.text}`,
@@ -1333,7 +1337,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   ) : firstCodeError?.text;
   const directStatus = directError
     ?? (flightInProgress ? playing ? t('กำลังบินตามคำสั่ง', 'Flying the program') : t('หยุดชั่วคราว', 'Paused')
-      : timeCarry >= TIME_LIMIT_MS ? t('หมดเวลาแล้ว กดเริ่มเที่ยวใหม่', 'Time is up. Start a new flight.')
+      : timeCarry >= flightLimit ? t('หมดเวลาแล้ว กดเริ่มเที่ยวใหม่', 'Time is up. Start a new flight.')
       : !directCommands.length ? t('เพิ่มคำสั่งในช่องโค้ดเพื่อเริ่มบิน', 'Add a command to start flying.')
       : needsPlacementAfterRecovery ? t('วางโดรนบนสนามก่อนบิน', 'Place the drone on the field first.')
       : '');
@@ -1345,7 +1349,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     : flightInProgress
     ? playing ? t(`กำลังรัน KEY ${activeKey}`, `Running KEY ${activeKey}`) : t('หยุดชั่วคราว', 'Paused')
     : needsPlacementAfterRecovery && !launch ? 'กด F จัดจุดวางโดรนก่อนบินต่อ'
-    : timeCarry >= TIME_LIMIT_MS ? t("หมดเวลา 2 นาที 30 วินาที · เริ่มเที่ยวบินใหม่", "Time limit reached. Start a new flight.")
+    : timeCarry >= flightLimit ? t("หมดเวลา · เริ่มเที่ยวบินใหม่", "Time limit reached. Start a new flight.")
     : codeErrors.length ? codeErrors[0].text
     : keyBindings.length ? t("กดปุ่มที่ขึ้นว่า “พร้อมกด” เพื่อเริ่มบิน", "Select a key marked Ready to start its mission.")
     : t("ยังไม่มีปุ่มพร้อมใช้ ผูกฟังก์ชันใน setup() หรือ loop() เช่น onKey1(runMission);", "Bind a key in setup() or loop(), for example onKey1(runMission).");
@@ -1374,7 +1378,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       }
       keyboardRun.current = true;
       void play(undefined, undefined, false, true);
-    }} disabled={placing || controlsBlocked || preparingPhysics || requiresPickup || needsPlacementAfterRecovery || walkGuideOpen || timeCarry + RADIO_READY_MS >= TIME_LIMIT_MS}>
+    }} disabled={placing || controlsBlocked || preparingPhysics || requiresPickup || needsPlacementAfterRecovery || walkGuideOpen || timeCarry + RADIO_READY_MS >= flightLimit}>
       <Keyboard className="size-4" />{t('ขึ้นบินด้วยคีย์บอร์ด', 'Fly with keyboard')}
     </Button>}
     {flightInProgress && (keyboardFlying || !radioRun.current) && !replaying && <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1449,13 +1453,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           {remoteOpen && <div id="walk-remote" className={`absolute right-3 z-30 grid max-h-[calc(100%-7rem)] w-[min(20rem,calc(100%-1.5rem))] min-w-0 content-start gap-2 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface/95 p-3 text-foreground shadow-xl backdrop-blur lg:hidden ${expanded ? 'top-40 max-sm:max-h-[calc(100%-11rem)] sm:top-24' : 'top-24'}`}>
             <h3 className="text-sm font-bold">รีโมท · {remoteManual ? 'manual' : 'coding'}</h3>
             <p role="status" className="text-xs text-muted-foreground">{remoteStatus}</p>
-            <div className="grid grid-cols-3 gap-1">{keyBindings.map(binding => <Button key={binding.key} type="button" size="sm" variant="outline" disabled={rescued || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => pressKey(binding.key)}>KEY {binding.key}</Button>)}</div>
+            <div className="grid grid-cols-3 gap-1">{keyBindings.map(binding => <Button key={binding.key} type="button" size="sm" variant="outline" disabled={rescued || !!codeErrors.length || timeCarry >= flightLimit} onClick={() => pressKey(binding.key)}>KEY {binding.key}</Button>)}</div>
             <div className="flex flex-wrap gap-1"><Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} disabled={!started || done || rescued} onClick={toggleManual}>{remoteManual ? t("กลับ coding", "Return to coding") : t("เข้า manual", "Manual control")}</Button><Button type="button" size="sm" variant="outline" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand} title="E">{t("ลงฉุกเฉิน", "Emergency land")}</Button>{view === 'walk' && canRecover && <Button type="button" size="sm" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{flightInProgress ? t("จับแล้วพลิก", "Catch and flip") : t("G · เก็บโดรน", "G · Pick up")}</Button>}</div>
             {remoteManual && <div className="flex flex-wrap gap-2"><TouchStick label={t("บังคับแนวราบ", "Horizontal control")} onMove={(x, y) => updateStick({ right: x, forward: y })} /><TouchStick label={t("ขึ้นลงและหมุน", "Altitude and yaw")} onMove={(x, y) => updateStick({ yaw: x, up: y })} /></div>}
           </div>}
           <div className="absolute bottom-3 right-3 z-20 grid w-40 gap-1.5 lg:inset-x-0 lg:bottom-3 lg:w-auto lg:flex lg:justify-center lg:px-3">
             <div className="grid max-h-32 grid-cols-3 gap-1 overflow-y-auto overscroll-contain lg:hidden" role="group" aria-label={t("ปุ่มบนรีโมท", "Remote keys")}>
-              {keyBindings.map(binding => <Button key={binding.key} type="button" size="sm" variant="outline" className="min-h-10 bg-surface/95 px-1 font-mono text-xs" disabled={!launch || rescued || remoteManual || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => pressKey(binding.key)}>KEY {binding.key}</Button>)}
+              {keyBindings.map(binding => <Button key={binding.key} type="button" size="sm" variant="outline" className="min-h-10 bg-surface/95 px-1 font-mono text-xs" disabled={!launch || rescued || remoteManual || !!codeErrors.length || timeCarry >= flightLimit} onClick={() => pressKey(binding.key)}>KEY {binding.key}</Button>)}
             </div>
             {!directFlight && !keyBindings.length && <p className="squircle-xl bg-surface/90 px-2 py-1 text-center text-xs lg:hidden">{blockCommandCounts ? 'Connect commands below a KEY block before flying' : t("ผูก KEY ในโค้ดก่อนบิน", "Bind a key in the sketch before flying.")}</p>}
             <div className="grid grid-cols-2 gap-1 lg:hidden">
@@ -1532,14 +1536,20 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
         {/* HUD เวลา/คะแนน */}
         <div className={`pointer-events-none absolute left-3 flex flex-wrap items-center gap-2 text-white ${expanded ? 'top-14 max-w-[calc(100%-8rem)] sm:top-3 sm:max-w-[calc(100%-17rem)] lg:max-w-[calc(100%-32rem)]' : 'top-3 max-w-[calc(100%-5.75rem)]'}`}>
-          <span className="squircle-sm bg-black/65 px-2.5 py-1 font-mono text-sm">{fmtTime(now + timeCarry)} / {fmtTime(event.durationSec * 1000)}</span>
-          {(done && result || scoreCarry > 0) && <span className="squircle-sm bg-brand-blue px-2.5 py-1 text-sm font-semibold">{t("คะแนน", "Score")}{done && result ? result.score : scoreCarry}</span>}
+          <span className="squircle-sm bg-black/65 px-2.5 py-1 font-mono text-sm">{fmtTime(Math.max(0,now-countdownStart)+timeCarry)} / {fmtTime(cfg.duel?flightLimit:event.durationSec * 1000)}</span>
+          {cfg.duel && <span className="squircle-xl bg-surface/95 px-2 py-1 text-xs text-foreground">
+            {Math.max(0,progress.reduce((n,e)=>n+(e.points??0),0))}/{maxPoints} คะแนน · {progress.at(-1)?.text??'เริ่มที่ RCSA'}
+          </span>}
+          {!cfg.duel && (done && result || scoreCarry > 0) && <span className="squircle-sm bg-brand-blue px-2.5 py-1 text-sm font-semibold">{t("คะแนน", "Score")}{done && result ? result.score : scoreCarry}</span>}
           {fullHeightField && done && launch && !placing && !requiresPickup && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{t("บินต่อจากจุดนี้ · R กลับจุดเริ่มต้น", "Resume here · R to reset")}</span>}
           {!dedicatedRemote && manualActive && !needsPlacementAfterRecovery && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-sm font-semibold">{directFlight ? t("พร้อมบิน", "Ready to fly") : t("พร้อมรอคำสั่ง KEY", "Waiting for a key")}</span>}
           {!dedicatedRemote && !placing && holdingDrone && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{t("ถือโดรนอยู่ · ก้มมองพื้นแล้วกด T หรือกด F จัดจุดวาง", "Holding the drone. Place it to continue.")}</span>}
           {holding && <span className="squircle-sm bg-brand-red px-2.5 py-1 text-sm font-semibold motion-safe:animate-pulse">{t("◎ POSHOLD · หยุดนิ่ง", "◎ Position hold")}</span>}
           {view === 'walk' && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{walkPosition.x.toFixed(1)}, {walkPosition.y.toFixed(1)} ม. · สายตา 1.70 ม.</span>}
           {hazard && <span role="alert" className="squircle-sm bg-destructive px-2.5 py-1 text-xs font-bold text-destructive-foreground">{hazard}</span>}
+          {completedDuel.length>0 && <span className="squircle-xl bg-surface/95 px-2 py-1 text-xs text-foreground">
+            ✓ {completedDuel.join(' · ')}
+          </span>}
           {cfg.platforms.some(p => p.reload) && <span className="squircle-sm bg-surface/95 px-2 py-1 text-xs text-foreground">บอล {loaded.L + loaded.R} ลูก</span>}
           {rescueStatus && <span role="status" className="squircle-sm bg-black/75 px-2.5 py-1 text-xs">{rescueStatus}</span>}
         </div>
@@ -1566,7 +1576,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         {keyPickerOpen && expanded && mode === '3d' && <div id="fullscreen-key-picker" className="absolute inset-0 z-40 grid place-items-center bg-canvas/85 p-3" role="dialog" aria-modal="true" aria-label={t("เลือกปุ่ม KEY", "Choose a key")}>
           <div className="grid max-h-[85dvh] w-full max-w-xl gap-3 overflow-y-auto squircle-3xl border border-line bg-surface p-4 text-foreground shadow-xl sm:p-6">
             <div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Choose a key to run</h3><p className="text-xs text-muted-foreground">คลิกปุ่มด้วยเมาส์ หรือกดเลข 1–9 ได้ทันทีในเต็มจอ</p></div><Button type="button" size="sm" variant="outline" onClick={() => setKeyPickerOpen(false)}>{t("ปิด", "Close")}</Button></div>
-            <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{keyBindings.map(binding => <Button key={binding.key} type="button" variant="outline" className="min-h-16 flex-col items-start gap-0 px-3 text-left" disabled={rescued || remoteManual || !!codeErrors.length || timeCarry >= TIME_LIMIT_MS} onClick={() => { if (!flightInProgress) setKeyPickerOpen(false); pressKey(binding.key); }}><span className="font-bold">KEY {binding.key}</span><span className="max-w-full truncate text-xs opacity-75">{blockCommandCounts ? `${blockCommandCounts[binding.key]} ${blockCommandCounts[binding.key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span></Button>)}</div>
+            <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">{keyBindings.map(binding => <Button key={binding.key} type="button" variant="outline" className="min-h-16 flex-col items-start gap-0 px-3 text-left" disabled={rescued || remoteManual || !!codeErrors.length || timeCarry >= flightLimit} onClick={() => { if (!flightInProgress) setKeyPickerOpen(false); pressKey(binding.key); }}><span className="font-bold">KEY {binding.key}</span><span className="max-w-full truncate text-xs opacity-75">{blockCommandCounts ? `${blockCommandCounts[binding.key]} ${blockCommandCounts[binding.key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span></Button>)}</div>
             {!keyBindings.length && <p className="text-sm text-muted-foreground">{blockCommandCounts ? 'No KEY blocks have commands yet' : t("ยังไม่มี KEY ที่ผูกกับฟังก์ชันในโค้ด", "No keys are bound in the sketch yet.")}</p>}
             <p role="status" className="text-sm text-muted-foreground">{remoteStatus}{(rescueStatus.startsWith('KEY ') || rescueStatus.startsWith(t("เดินไปแท่น", "Walk to pad"))) && <><br />{rescueStatus}</>}</p>
           </div>
@@ -1706,10 +1716,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           const allKeys = remoteKeys ?? Array.from({ length: 12 }, (_, index) => index + 1);
           const renderKey = (key: number) => {
             const binding = keyBindings.find((entry) => entry.key === key);
-            const disabled = !binding || codeErrors.length > 0 || requiresPickup || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= TIME_LIMIT_MS;
+            const disabled = !binding || codeErrors.length > 0 || requiresPickup || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= flightLimit;
             const status = !binding ? (blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound"))
               : rescued ? t("กำลังพลิกโดรน", "Flipping drone")
-              : timeCarry >= TIME_LIMIT_MS ? t("หมดเวลา", "Time expired")
+              : timeCarry >= flightLimit ? t("หมดเวลา", "Time expired")
               : keyboardFlying && !remoteManual ? t('สั่งกลางอากาศ', 'Run in flight')
               : flightInProgress ? t("งานเดิมยังรัน", "Mission running")
               : remoteManual ? t("โหมด manual", "Manual mode")
@@ -1882,7 +1892,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
                 {result.breakdown.length === 0 && <li className="text-muted-foreground">{t("ยังไม่ได้คะแนน", "No points yet")}</li>}
               </ul>
               <p className="text-xs text-muted-foreground">
-                {result.stopTime !== null ? `หยุดเวลาที่ ${fmtTime(timeCarry + result.stopTime)}` : t("ยังไม่ได้หยุดเวลา (ต้องลงจอดบนแท่น Takeoff)", "Land on the takeoff pad to stop the timer.")}
+                {result.stopTime !== null ? `หยุดเวลาที่ ${fmtTime(timeCarry + result.stopTime-countdownStart)}` : t("ยังไม่ได้หยุดเวลา (ต้องลงจอดบนแท่น Takeoff)", "Land on the takeoff pad to stop the timer.")}
                 {result.timedOut ? t(" · หมดเวลา", " · Time expired") : ''}
               </p>
             </div>

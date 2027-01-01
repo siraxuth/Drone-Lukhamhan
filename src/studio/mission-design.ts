@@ -19,7 +19,8 @@ export function moveObject(cfg: ScenarioConfig, id: string, p: Point): ScenarioC
   const coords = place(p);
   if (id === '__start') return { ...cfg, start: { ...startOf(cfg), ...coords } };
   if (id === '__base') return { ...cfg, base: { mode: 'custom', ...coords } };
-  return { ...cfg, objects: cfg.objects.map((o) => (o.id === id ? { ...o, ...coords } : o)) };
+  const movingHome=cfg.duel && cfg.objects.some(o=>o.id===id && o.team===cfg.duel?.side && o.type==='pad' && o.role==='takeoff');
+  return { ...cfg, ...(movingHome?{start:{...startOf(cfg),...coords}}:{}), objects: cfg.objects.map((o) => (o.id === id ? { ...o, ...coords } : o)) };
 }
 export function newItem(cfg: ScenarioConfig, type: Kind, point?: Point, copy?: SceneObject): SceneObject {
   const label = items.find(([key]) => key === type)![1];

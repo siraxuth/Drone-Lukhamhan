@@ -79,6 +79,8 @@ export function MissionInspector({
   const start = startOf(cfg),
     base = baseAt(cfg);
   const position = id === '__start' ? start : id === '__base' ? base : o;
+  const rules=cfg.duel;
+  const rule=(key:'seconds'|'holdMs'|'radius'|'ceiling'|'gatePoints'|'landingPoints',label:string,value:number,min:number,max:number,step=1)=>rules&&<Adjust {...{label,value:rules[key]??value,min,max,step}} onChange={n=>change({...cfg,duel:{...rules,[key]:n}})}/>;
   const standard = cfg.pattern === 'standard';
   const patch = (values: Partial<SceneObject>) =>
     change({ ...cfg, objects: cfg.objects.map((v) => (v === o ? ({ ...v, ...values } as SceneObject) : v)) });
@@ -157,32 +159,34 @@ export function MissionInspector({
               </>
             )}
           </div>
+          {o?.team && !rules && <StudioSelect aria-label="สีอุปกรณ์" value={o.team} onChange={e=>patch({team:e.target.value as typeof o.team})}><StudioOption value="red">แดง</StudioOption><StudioOption value="blue">น้ำเงิน</StudioOption><StudioOption value="green">เขียว</StudioOption></StudioSelect>}
           {o?.type === 'pad' && <>
             <label className="grid gap-1 text-sm">หน้าที่ของฐาน
               <StudioSelect aria-label="หน้าที่ของฐาน" value={o.role} onChange={e => patch({ role: e.target.value as typeof o.role })}>
                 {PAD_ROLES.map(role => <StudioOption key={role} value={role}>{padLabels[role]}</StudioOption>)}
               </StudioSelect>
             </label>
-            <p className="text-xs text-muted-foreground">{o.role === 'takeoff'
+            {o.team && adjust('size','ความกว้างฐาน (ม.)',o.size??.85,.3,3,.05)}
+            <p className="text-xs text-muted-foreground">{o.team && o.role!=='takeoff' ? (o.role==='checkpoint'?'อยู่เหนือฐาน 20–60 ซม. ตามเวลาที่ตั้งไว้':'อยู่เหนือฐานไม่เกิน 40 ซม. ตามเวลาที่ตั้งไว้') : o.role === 'takeoff'
               ? 'เลือกฐานนี้ก่อนขึ้นบิน หรือลงจอดที่นี่เพื่อจบภารกิจ'
               : o.role === 'checkpoint' ? 'บินเหนือผิวฐาน 10–100 ซม. เพื่อรับคะแนนครั้งเดียว'
               : 'บินเหนือผิวฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง'}</p>
             {adjust('height', 'ความสูงฐาน (ซม.)', o.height ?? 20, 5, 150)}
-            {o.role === 'checkpoint' && adjust('points', 'คะแนนเมื่อผ่าน', o.points ?? 10, 0, 100)}
+            {!rules && o.role === 'checkpoint' && adjust('points', 'คะแนนเมื่อผ่าน', o.points ?? 10, 0, 100)}
           </>}
           {o?.type === 'platform' && (
             <>
-              <label className="flex items-center justify-between gap-2">จุดเติมบอล
+              {!rules && <><label className="flex items-center justify-between gap-2">จุดเติมบอล
                 <Switch checked={!!o.reload} onCheckedChange={reload => patch({ reload })} />
               </label>
-              {o.reload ? <p className="text-xs text-muted-foreground">บินเหนือฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง</p> : adjust('requiredBalls', 'ต้องลงกี่ลูก', o.requiredBalls ?? 20, 1, 40)}
+              {o.reload ? <p className="text-xs text-muted-foreground">บินเหนือฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง</p> : adjust('requiredBalls', 'ต้องลงกี่ลูก', o.requiredBalls ?? 20, 1, 40)}</>}
               {adjust('height', 'ความสูงฐาน (ซม.)', o.height ?? 20, 5, 150)}
-              <StudioSelect aria-label="ลายฐาน" value={o.skin ?? 'orbit'} onChange={e => patch({ skin: e.target.value as typeof o.skin })}>
+              {!o.team && <StudioSelect aria-label="ลายฐาน" value={o.skin ?? 'orbit'} onChange={e => patch({ skin: e.target.value as typeof o.skin })}>
                 <StudioOption value="orbit">วงแหวน</StudioOption>
                 <StudioOption value="pulse">เส้นรัศมี</StudioOption>
                 <StudioOption value="sector">วงแบ่งส่วน</StudioOption>
-              </StudioSelect>
-              {adjust('r', 'รัศมีฐาน (ม.)', o.r ?? 0.5, 0.2, 2, 0.05)}
+              </StudioSelect>}
+              {adjust('r', 'รัศมีฐาน (ม.)', o.r ?? 0.5, 0.2, 2, o.team ? 0.005 : 0.05)}
             </>
           )}
           {o?.type === 'balloon' && adjust('z', 'ความสูงลูกโป่ง (ซม.)', o.z ?? 145, 30, 250)}
@@ -192,9 +196,15 @@ export function MissionInspector({
               {adjust('r', 'รัศมีเป้า (ซม.)', o.r ?? 50, 10, 100)}
             </>
           )}
+          {o?.type==='hoop' && !rules && <StudioSelect aria-label="รูปทรงห่วง" value={o.shape??'box'} onChange={e=>{
+            const shape=e.target.value;
+            if(shape==='box')patch({shape:undefined,team:undefined,zMin:55,zMax:150});
+            else if(shape==='circle')patch({shape:'circle',team:o.team??'blue',size:.9,zMin:70,zMax:160});
+            else patch({shape:'arch',team:o.team??'blue',size:1,zMin:0,zMax:80});
+          }}><StudioOption value="box">สี่เหลี่ยม</StudioOption><StudioOption value="circle">วงกลม</StudioOption><StudioOption value="arch">ซุ้มโค้ง</StudioOption></StudioSelect>}
           {o?.type === 'hoop' && (
             <>
-              <Button variant="outline" onClick={() => patch({ zMin: 12, zMax: 100 })}>วางห่วงติดพื้น</Button>
+              {!o.shape && <Button variant="outline" onClick={() => patch({ zMin: 12, zMax: 100 })}>วางห่วงติดพื้น</Button>}
               {adjust('size', 'ความกว้างช่องลอด (ม.)', o.size ?? 1, 0.3, 3, 0.05)}
               {adjust('yaw', 'หมุนห่วง (°)', o.yaw ?? 0, -360, 360)}
             </>
@@ -205,7 +215,10 @@ export function MissionInspector({
               {adjust('r', 'รัศมีจุดตรวจ (ซม.)', o.r ?? 45, 10, 200)}
             </>
           )}
-          {(o?.type === 'hoop' || o?.type === 'waypoint') && (
+          {o?.type==='hoop' && !rules && o.shape && adjust('points','คะแนนเมื่อลอด',o.points??15,0,100)}
+          {o?.type==='hoop' && o.shape==='arch' && adjust('zMax','ความสูงซุ้ม (ซม.)',o.zMax??80,30,250)}
+          {o?.type==='hoop' && o.shape==='circle' && <Adjust label="ความสูงกลางห่วง (ซม.)" value={((o.zMax??160)+(o.zMin??70))/2} min={Math.ceil((o.size??.9)*50)} max={300-Math.ceil((o.size??.9)*50)} step={1} onChange={n=>patch({zMin:n-(o.size??.9)*50,zMax:n+(o.size??.9)*50})}/>}
+          {((o?.type === 'hoop' && !o.shape) || o?.type === 'waypoint') && (
             <>
               {adjust(
                 'zMin',
@@ -241,11 +254,22 @@ export function MissionInspector({
         </>
       ) : (
         <>
+          {rules&&<>
+            <p className="font-semibold">กติกาฝึกสองสี</p>
+            {rule('seconds','เวลาบิน (วินาที)',180,30,300)}
+            {rule('holdMs','เวลาค้างจุดตรวจและเติมบอล (ms)',1000,200,5000,100)}
+            {rule('radius','รัศมีจุดตรวจและเติมบอล (ซม.)',30,10,60)}
+            {rule('ceiling','เพดานบิน (ซม.)',200,80,300)}
+            {rule('gatePoints','คะแนนต่อซุ้มและห่วง',5,0,20)}
+            {rules.stage===8&&rule('landingPoints','คะแนนลงจอด',10,0,50)}
+            <Button variant="outline" onClick={()=>change({...cfg,duel:undefined,base:{mode:'none'}})}>เปลี่ยนเป็นสนามอิสระ</Button>
+            <p className="text-xs text-muted-foreground">โหมดอิสระเก็บตำแหน่งเดิมไว้ ลบหรือเพิ่มของได้ทุกชิ้น และคิดคะแนนแยกตามอุปกรณ์ กดย้อนกลับเพื่อคืนกติกาทีม</p>
+          </>}
           <p className="font-semibold">เริ่มบินและลงจอด</p>
           <Button variant="outline" onClick={() => choose('__start')}>
             ย้ายจุดขึ้นบิน
           </Button>
-          {!standard && (
+          {!standard && !rules && (
             <StudioSelect
               aria-label="ฐานลงจอด"
               value={cfg.base?.mode ?? 'start'}
@@ -268,7 +292,7 @@ export function MissionInspector({
             ต้องลอดห่วงตอนขึ้นบิน
             <Switch
               checked={standard || !!cfg.takeoffHoop}
-              disabled={standard || !base}
+              disabled={standard || !!rules || !base}
               onCheckedChange={(takeoffHoop) => change({ ...cfg, takeoffHoop })}
             />
           </label>

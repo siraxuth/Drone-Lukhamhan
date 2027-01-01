@@ -1,0 +1,93 @@
+'use client';
+import { useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { maxScore, type ScenarioConfig } from '@/lib/scenarios';
+import { buildScenarioConfig } from '@/flight/config';
+import { simulate } from '@/flight/engine';
+import { duelSketch } from './duel-sketch';
+import { parseProgram } from './program';
+import { simulatorSource } from './simulator-adapter';
+
+export function DuelCode({ config, apply }: { config: ScenarioConfig; apply: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const source = useMemo(() => duelSketch(config), [config]);
+  const score = useMemo(() => {
+    if (!source || !open) return null;
+    try {
+      const code = simulatorSource(parseProgram(source), 120, 30);
+      const result = simulate(code, buildScenarioConfig(config), 0, 1);
+      return result.ok ? result.score : null;
+    } catch {
+      return null;
+    }
+  }, [config, source, open]);
+  function download() {
+    if (!source) return;
+    const url = URL.createObjectURL(new Blob([source], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Duel_' + config.duel?.side + '_' + config.duel?.stage + '.ino';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        setConfirm(false);
+      }}
+    >
+      <Button size="sm" onClick={() => setOpen(true)}>
+        โค้ดบิน KEY 1
+      </Button>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>โค้ดบินตามสนามที่เลือก</DialogTitle>
+          <DialogDescription>ใช้ฝึกใน Studio เท่านั้น ระบบจำลองเติมบอลอัตโนมัติ ตรวจเส้นทางอีกครั้งหลังย้ายอุปกรณ์</DialogDescription>
+        </DialogHeader>
+        {source ? (
+          <>
+            <p className="text-sm">
+              {score === null
+                ? 'บินไม่จบ ลองปรับตำแหน่งหรือความสูงห่วง'
+                : 'ผลจำลองเบื้องต้น ' + score + ' / ' + maxScore(config) + ' คะแนน'}
+            </p>
+            <pre className="max-h-[45dvh] overflow-auto squircle-xl bg-surface-2 p-3 text-xs">{source}</pre>
+            {confirm && (
+              <p role="alert" className="text-sm">
+                โค้ดใน Main.ino จะถูกแทนที่ เก็บไฟล์เดิมก่อนหากต้องการใช้ต่อ
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={download}>
+                ดาวน์โหลด .ino
+              </Button>
+              {confirm && (
+                <Button variant="ghost" onClick={() => setConfirm(false)}>
+                  ยกเลิก
+                </Button>
+              )}
+              <Button
+                onClick={() => {
+                  if (!confirm) {
+                    setConfirm(true);
+                    return;
+                  }
+                  apply(source);
+                  setOpen(false);
+                }}
+              >
+                {confirm ? 'ยืนยันแทนที่ Main.ino' : 'เปิดในตัวแก้ไข'}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <p>ตั้งทิศหัวโดรนเป็น 180° และวางฐานให้ครบเพื่อสร้างโค้ด</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

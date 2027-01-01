@@ -169,7 +169,7 @@ export default function ScenarioViewport({ studio,mat,cfg, selected, snap, onSel
           <hemisphereLight args={['#dbe7ff', '#202530', 1]} />
           <directionalLight position={[5, 9, 6]} intensity={2} />
           {mat ? <ImageMat mat={mat}/> : standard ? <Mat low /> : <PlainMat pattern={cfg.pattern} low />}
-          {base && (!standard && cfg.base?.mode === 'custom' ? (
+          {base && !cfg.duel && (!standard && cfg.base?.mode === 'custom' ? (
             <SceneItem id="__base" position={base} selected={selected === '__base'} snap={snap} onSelect={onSelect} onMove={onMove}>
               <Takeoff relay={cfg.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)} color={event?.field.takeoffColor ?? 'green'} hoop={standard || cfg.takeoffHoop} />
             </SceneItem>
@@ -178,7 +178,7 @@ export default function ScenarioViewport({ studio,mat,cfg, selected, snap, onSel
           {standard && event?.field.balloons && <Balloons popped={[]} />}
           {standard && event?.field.targets && <Targets />}
           <SceneItem id="__start" position={start} selected={selected === '__start'} snap={snap} onSelect={onSelect} onMove={onMove}>
-            <group position={[0, base && Math.abs(base.x - start.x) <= 0.75 && Math.abs(base.y - start.y) <= 0.75 ? 0.2702 : 0.0702, 0]} rotation={[0, Math.PI - start.yaw * Math.PI / 180, 0]}>
+            <group position={[0, cfg.duel ? .2202 : base && Math.abs(base.x - start.x) <= 0.75 && Math.abs(base.y - start.y) <= 0.75 ? 0.2702 : 0.0702, 0]} rotation={[0, Math.PI - start.yaw * Math.PI / 180, 0]}>
               <mesh visible={false}><sphereGeometry args={[0.35, 8, 8]} /></mesh>
               <Suspense fallback={null}><DroneModel low={false} />{studio&&<PracticeRig payload={studio.payload} gates={{}}/>}</Suspense>
             </group>
@@ -187,7 +187,7 @@ export default function ScenarioViewport({ studio,mat,cfg, selected, snap, onSel
             <SceneItem key={object.id} id={object.id} position={object} selected={selected === object.id} snap={snap}
               yaw={object.type === 'hoop' ? object.yaw : undefined}
               rotate={rotating && object.id === selected} onRotate={onRotate} onSelect={onSelect} onMove={onMove}>
-              <SceneLayer3D spec={{ pattern: cfg.pattern, objects: [{ ...object, x: 0, y: 0, ...(object.type === 'hoop' ? { yaw: 0 } : {}) }], visits: {} }} popped={[]} />
+              <SceneLayer3D spec={{ mat,pattern: cfg.pattern, objects: [{ ...object, x: 0, y: 0, ...(object.type === 'hoop' ? { yaw: 0 } : {}) }], visits: {} }} popped={[]} />
             </SceneItem>
           ))}
           <CameraView top={studio?.top??top} fit={studio?(mat?.url.includes('amber-grid')?1.24:1):undefined} />

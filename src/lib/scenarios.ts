@@ -1,3 +1,4 @@
+import { duelMax, laneCount, type Duel } from '../field/duel';
 import { z } from 'zod';
 import type { EventId } from '@/rules/types';
 
@@ -13,14 +14,14 @@ export const PATTERNS: Array<{ id: ScenarioPattern; label: string; text: string 
   { id: 'blank', label: 'พื้นว่าง', text: 'พื้นเรียบ มีแค่เส้นบอกระยะทุก 1 เมตร' },
 ];
 
-type Base = { id: string; x: number; y: number };
+type Base = { team?: "red" | "blue" | "green"; lane?: number; id: string; x: number; y: number };
 export const PAD_ROLES = ['takeoff', 'checkpoint', 'reload'] as const;
 export type PadRole = typeof PAD_ROLES[number];
 export const padLabels = { takeoff: 'Takeoff', checkpoint: 'Checkpoint', reload: 'Reload' } as const;
 export type SceneObject =
-  | (Base & { type: 'pad'; role: PadRole; height?: number; points?: number })
+  | (Base & { type: 'pad'; size?: number; role: PadRole; height?: number; points?: number })
   | (Base & { type: 'waypoint'; r?: number; zMin?: number; zMax?: number; points?: number; order?: number })
-  | (Base & { type: 'hoop'; size?: number; yaw?: number; zMin?: number; zMax?: number; points?: number })
+  | (Base & { type: 'hoop'; shape?: 'circle' | 'arch'; size?: number; yaw?: number; zMin?: number; zMax?: number; points?: number })
   | (Base & { type: 'platform'; height?: number; reload?: boolean; skin?: 'orbit' | 'pulse' | 'sector'; r?: number; requiredBalls?: number })
   | (Base & { type: 'balloon'; z?: number })
   | (Base & { type: 'target'; cz?: number; r?: number });
@@ -30,6 +31,7 @@ export type StartPoint = { x: number; y: number; yaw: number };
 /** ฐาน = แท่นที่ลงจอดแล้วหยุดเวลา: start = อยู่ที่จุดเริ่ม · custom = อยู่ตำแหน่งอื่น · none = ไม่มีฐาน (ลงตรงไหนก็จบภารกิจ) */
 export type BaseSpec = { mode: 'start' | 'custom' | 'none'; x?: number; y?: number };
 export type ScenarioConfig = {
+  duel?: Duel;
   takeoffHoop?: boolean;
   pattern: ScenarioPattern;
   event: EventId;
@@ -46,7 +48,7 @@ export type ScenarioConfig = {
 export const DEFAULT_START: StartPoint = { x: 0, y: 0, yaw: 0 };
 export const DEFAULT_BASE: BaseSpec = { mode: 'start' };
 /** ตำแหน่งฐานจริงบนสนาม (เมตร) หรือ null ถ้าไม่มีฐาน · สนามแข่งจริงมีฐานกลางสนามเสมอ */
-export type StartBase = Pick<ScenarioConfig, 'pattern' | 'start' | 'base' | 'takeoffHoop'>;
+export type StartBase = Pick<ScenarioConfig, 'duel' | 'pattern' | 'start' | 'base' | 'takeoffHoop'>;
 export function baseAt(c: StartBase): { x: number; y: number } | null {
   if (c.pattern === 'standard') return { x: 0, y: 0 };
   const st = c.start ?? DEFAULT_START;
@@ -62,16 +64,17 @@ export const OBJECT_LABEL: Record<SceneObject['type'], string> = {
 };
 
 const num = (min: number, max: number) => z.number().min(min).max(max);
-const base = { id: z.string().min(1).max(40), x: num(-5, 5), y: num(-5, 5) };
+const base = { team:z.enum(['red','blue','green']).optional(), lane:num(1,3).int().optional(), id: z.string().min(1).max(40), x: num(-5, 5), y: num(-5, 5) };
 const objectSchema = z.discriminatedUnion('type', [
-  z.object({ ...base, type: z.literal('pad'), role: z.enum(PAD_ROLES), height: num(5, 150).optional(), points: num(0, 100).optional() }),
+  z.object({ ...base, type: z.literal('pad'), size:num(0.3,3).optional(), role: z.enum(PAD_ROLES), height: num(5, 150).optional(), points: num(0, 100).optional() }),
   z.object({ ...base, type: z.literal('waypoint'), r: num(10, 200).optional(), zMin: num(0, 300).optional(), zMax: num(0, 300).optional(), points: num(0, 100).optional(), order: num(1, 99).optional() }),
-  z.object({ ...base, type: z.literal('hoop'), size: num(0.3, 3).optional(), yaw: num(-360, 360).optional(), zMin: num(0, 300).optional(), zMax: num(0, 300).optional(), points: num(0, 100).optional() }),
+  z.object({ ...base, type: z.literal('hoop'), shape:z.enum(['arch','circle']).optional(), size: num(0.3, 3).optional(), yaw: num(-360, 360).optional(), zMin: num(0, 300).optional(), zMax: num(0, 300).optional(), points: num(0, 100).optional() }),
   z.object({ ...base, type: z.literal('platform'), height: num(5, 150).optional(), reload: z.boolean().optional(), skin: z.enum(['orbit', 'pulse', 'sector']).optional(), r: num(0.2, 2).optional(), requiredBalls: z.number().int().min(1).max(40).optional() }),
   z.object({ ...base, type: z.literal('balloon'), z: num(30, 250).optional() }),
   z.object({ ...base, type: z.literal('target'), cz: num(30, 250).optional(), r: num(10, 100).optional() }),
 ]);
 const configSchema = z.object({
+  duel: z.object({side:z.enum(['red','blue']),stage:num(1,8).int(),seconds:num(30,300).int().optional(),holdMs:num(200,5000).int().optional(),radius:num(10,60).optional(),ceiling:num(80,300).optional(),gatePoints:num(0,20).optional(),landingPoints:num(0,50).optional()}).optional(),
   takeoffHoop: z.boolean().optional(),
   pattern: z.enum(['standard', 'grid5', 'blank']),
   event: z.enum(['mission', 'aviation', 'innovation']),
@@ -130,6 +133,10 @@ export const cellName = (x: number, y: number) => `${'ABCDE'[Math.round(x) + 2] 
 
 /** คะแนนเต็มโดยประมาณของโจทย์ฝึกบนสนามอิสระ (ใช้โชว์ "x / เต็ม") */
 export function maxScore(c: ScenarioConfig): number | null {
+  if (c.duel) {
+    const {stage,gatePoints=5,landingPoints=10}=c.duel;
+    return duelMax[stage-1]+(gatePoints-5)*(1+laneCount[stage-1])+(stage===8?landingPoints-10:0);
+  }
   if (c.pattern === 'standard') return null;
   let s = 10; // ลงจอด (บนฐาน หรือที่ไหนก็ได้ถ้าไม่มีฐาน)
   for (const o of c.objects) {

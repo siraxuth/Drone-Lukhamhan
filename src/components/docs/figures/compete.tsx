@@ -1,3 +1,4 @@
+import { DuelPlan, DuelElevation, DuelPractice } from './DuelGuide';
 import type { ComponentType } from 'react';
 import { Arrow, Box, C, Svg, T } from '../svg';
 
@@ -122,5 +123,5 @@ export function CompPrepFlow() {
 }
 
 export const competeFigures: Record<string, ComponentType<Record<string, unknown>>> = {
-  CompField, CompTPath, CompBudget, CompPrepFlow,
+  DuelPlan, DuelElevation, DuelPractice, CompField, CompTPath, CompBudget, CompPrepFlow,
 };

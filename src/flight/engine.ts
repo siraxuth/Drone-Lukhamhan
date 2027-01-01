@@ -1,3 +1,4 @@
+import { hovering, judgeDuel, opening } from './duel-judge';
 import type { DroneBlueprint } from '@/drone/blueprint';
 import type { SimulationCommand, PhysicalRun } from '@/drone/simulation';
 import { launchFrameBars, DRONE_SIZE } from '../field/layout';
@@ -55,11 +56,12 @@ export function insideFootprint(p: { x: number; y: number; r: number; padRole?: 
     return (p.padRole || p.square ? Math.max(dx, dy) : Math.hypot(dx, dy)) <= p.r;
 }
 
-export type Platform = { padRole?: import('../lib/scenarios').PadRole; id: string; x: number; y: number; r: number; gates: Gate; height?: number; reload?: boolean; requiredBalls?: number };
+type TeamObject = {team?: "red"|"blue"|"green";lane?:number};
+export type Platform = TeamObject & { padRole?: import('../lib/scenarios').PadRole; id: string; x: number; y: number; r: number; gates: Gate; height?: number; reload?: boolean; requiredBalls?: number };
 export type Balloon = { id: string; x: number; y: number; z: number };
 export type Board = { id: string; x: number; y: number; cz: number; r: number };
 /** ห่วงอิสระ: ระนาบตั้งฉากกับทิศ yaw (0° = หันไปเหนือ) โดรนต้องผ่านช่องกว้าง size ซม. ที่ความสูงกึ่งกลางโดรน zMin–zMax */
-export type FreeHoop = { id: string; x: number; y: number; size: number; yaw: number; zMin: number; zMax: number; points: number };
+export type FreeHoop = TeamObject & { shape?: "arch"|"circle"; id: string; x: number; y: number; size: number; yaw: number; zMin: number; zMax: number; points: number };
 /** จุดผ่าน: โดรนต้องบินผ่านวงรัศมี r ซม. ที่ความสูง zMin–zMax · order ใช้แสดงหมายเลขเท่านั้น */
 export type Waypoint = { square?: boolean; id: string; x: number; y: number; r: number; zMin: number; zMax: number; points: number; order?: number };
 
@@ -80,6 +82,7 @@ export function breeze(seed: number, t: number, dt: number) {
 }
 
 export type FlightConfig = {
+    duel?: import('../field/duel').Duel;
     fieldSize?: FieldSize;
     requireExit?:boolean;
     blueprint?: DroneBlueprint;
@@ -239,7 +242,7 @@ function evalExtras(frames: Frame[], cfg: FlightConfig, completed: string[] = []
             const u = s0 / (s0 - s1);
             const qx = a.x + (b.x - a.x) * u, qy = a.y + (b.y - a.y) * u, qz = a.z + (b.z - a.z) * u;
             const lateral = (qx - h.x) * ny * -1 + (qy - h.y) * nx; // ระยะเยื้องข้างตามแนวระนาบ
-            if (Math.abs(lateral) <= h.size / 2 && qz >= h.zMin && qz <= h.zMax) {
+            if (h.shape ? opening(h,lateral,qz)>=14 : Math.abs(lateral) <= h.size / 2 && qz >= h.zMin && qz <= h.zMax) {
                 done.add(h.id);
                 visits.push({ id: h.id, kind: "hoop", t: a.t + (b.t - a.t) * u, points: h.points });
             }
@@ -281,14 +284,17 @@ function radioCalls(actions: FlightAction[], timeLimit: number, horizon: number)
 }
 
 export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?: number, environment?: FlightEnvironment, selectedTap: "single" | "double" = "single"): Result {
-    const margin = cfg.fieldSize ? 0 : SIM_MARGIN_CM;
-    const conditions = conditionsFor(seed);
+    // White line at 400 px from centre on the 960 px mat. End when the trailing edge clears it.
+    const margin = cfg.duel ? 400 / 96 * 100 + DRONE_SIZE.w * 50 - (cfg.fieldSize?.width ?? 10) * 50 : cfg.fieldSize ? 0 : SIM_MARGIN_CM;
+    const conditions = conditionsFor(cfg.duel && environment?.difficulty === "easy" ? 0 : seed);
     const difficulty = environment?.difficulty ?? 'medium';
-    const timeLimit = Math.min(TIME_LIMIT_MS, Math.max(0, environment?.timeLimitMs ?? TIME_LIMIT_MS));
+    const limit=cfg.duel?(cfg.duel.seconds??180)*1000:TIME_LIMIT_MS;
+    let timeLimit = Math.min(limit, Math.max(0, environment?.timeLimitMs ?? limit));
+    const timeoutMessage=cfg.duel?'หมดเวลา '+limit/1000+' วินาที โดรนหยุดทำงาน':'หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน';
     const radio = !!environment?.radio;
     // Sample the entire route so a long move across a station also refills the bays.
-    const stations = cfg.platforms.filter(p => p.reload);
-    const dynamic = stations.length > 0 || radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
+    const stations = cfg.platforms.filter(p => p.reload && (!cfg.duel||p.team===cfg.duel.side));
+    const dynamic = !!cfg.duel || stations.length > 0 || radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
     const actions = [...(environment?.actions ?? [])].sort((a, b) => a.t - b.t);
     let actionIndex = 0;
     let player: PlayerPosition = { x: 0, y: -4.5 };
@@ -307,7 +313,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             else if (action.type === 'power') { powerOff = false; emergency = false; manual = false; }
         }
     };
-    const { calls, errors }: { calls: Call[]; errors: SimEvent[] } = radio ? { calls: radioCalls(actions, timeLimit, environment?.radioUntilMs ?? Infinity), errors: [] } : parse(code, cfg.style ?? "any", selectedKey, selectedTap);
+    const { calls, errors }: { calls: Call[]; errors: SimEvent[] } = radio ? { calls: radioCalls(actions, timeLimit + (cfg.duel ? 3000 : 0), environment?.radioUntilMs ?? Infinity), errors: [] } : parse(code, cfg.style ?? "any", selectedKey, selectedTap);
     const events: SimEvent[] = [...errors];
     const commandTimeline: Result["commandTimeline"] = [];
     const padC = cfg.padAt === undefined ? cfg.start : cfg.padAt; // null = ไม่มีฐาน
@@ -316,7 +322,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const platformAt = (px: number, py: number) => cfg.platforms.find(p => insideFootprint(p, px, py));
     const floorAt = (px: number, py: number) => {
         const platform = platformAt(px, py);
-        return LEG_CM + Math.max(onPadAt(px, py) ? PAD_TOP_CM : 0, platform ? platform.height ?? PAD_TOP_CM : 0);
+        return LEG_CM + Math.max(!cfg.duel && onPadAt(px, py) ? PAD_TOP_CM : 0, platform ? platform.height ?? PAD_TOP_CM : 0);
     };
     let x = environment?.launch?.x ?? cfg.start.x,
         y = environment?.launch?.y ?? cfg.start.y,
@@ -324,7 +330,15 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         yaw = environment?.launch?.yaw ?? cfg.startYaw ?? 0,
         t = 0;
     const mag = countsFor(cfg.initialPayload ?? EMPTY_PAYLOAD);
-    const installed = cfg.initialPayload?.installed ?? { ...mag };
+    const installed = { ...(cfg.initialPayload?.installed ?? mag) };
+    if(cfg.duel){
+        let capacity=20;
+        for(const ch of PAYLOAD_CHANNELS){
+            installed[ch]=Math.min(installed[ch],capacity);
+            mag[ch]=Math.min(mag[ch],installed[ch]);
+            capacity-=installed[ch];
+        }
+    }
     const gateCalibration: Partial<Record<PayloadChannel, typeof DEFAULT_GATE>> = {};
     const gatePositions: GatePositions = {};
     const gateDegrees: GatePositions = {};
@@ -364,10 +378,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     let calibStart: number | null = radio ? -CALIB_MS : null; // เวลาที่สั่ง calibration ล่าสุด (null = ยังไม่เคยสั่ง)
     let armedAt: number | null = null; // เวลาที่สั่ง takeOff แต่ยังไม่ยกตัว
     const rpmNow = () => powerOff || (emergency && z <= (floorAt(x, y) + 0.5)) ? 0 : (flying ? 1 : armedAt !== null ? Math.min(1, Math.max(0, (t - armedAt) / SPINUP_MS)) : 0);
-    let insideStation = false;
+    let insideStation = false, enteredStation:number|undefined;
     const push = () => {
         if (stations.length && flying && !emergency && !powerOff && cfg.blueprint?.profile !== 'physical') {
-            const station = stations.find(p => insideFootprint(p, x, y) && z <= (p.height ?? PAD_TOP_CM) + 100);
+            const candidate = stations.find(p => cfg.duel ? hovering(frames.at(-1),{x,y,z,t}) && Math.hypot(x-p.x,y-p.y)<=(cfg.duel.radius??30) && z<=(p.height??15)+40 : insideFootprint(p, x, y) && z <= (p.height ?? PAD_TOP_CM) + 100);
+            if(!candidate) enteredStation=undefined;
+            else enteredStation??=t;
+            const station = !cfg.duel || t-(enteredStation??t)>=(cfg.duel.holdMs??1000) ? candidate : undefined;
             if (station && !insideStation && PAYLOAD_CHANNELS.some(ch => mag[ch] < installed[ch])) {
                 Object.assign(mag, installed);
                 events.push({ t, kind: 'info', id: 'reload', payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
@@ -460,6 +477,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if ((z === floor && velocityZ < 0) || (z === 250 && velocityZ > 0)) velocityZ = 0;
                 if (z === floor && emergency) {
                     flying = false;
+                    if(cfg.duel) stopTime=t;
                     Object.assign(radioBody, radioDynamics());
                     t += dt;
                     push();
@@ -499,6 +517,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             }
             t += dt;
             push();
+            if(cfg.duel && (powerOff||emergency) && z<=floorAt(x,y)){
+                stopTime=t; flying=false; break;
+            }
             if (exact && t >= end - 0.001) velocityZ = 0; // no coasting past the takeoff height
             if (flying && !leftHoop && (Math.abs(x - hoopCenter.x) > cfg.hoop.half || Math.abs(y - hoopCenter.y) > cfg.hoop.half)) {
                 leftHoop = true;
@@ -517,9 +538,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         scanNeedleContacts(firstFrame, line);
         if (t >= timeLimit && (radio || end < t + ms)) {
             timedOut = true;
-            ev({ kind: 'warn', text: 'หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน' });
+            ev({ kind: 'warn', text: timeoutMessage });
         }
-        return !crashed && !timedOut && (!radioCode || t < radioCode.until);
+        return !crashed && !timedOut && !(cfg.duel && stopTime!==null) && (!radioCode || t < radioCode.until);
     }
     /** ตรวจปลายเข็มตัดผิวลูกโป่งตามเส้นทางทุกช่วงเฟรม รวมระยะไหลหลังเบรก */
     const scanNeedleContacts = (firstFrame: number, line: number) => {
@@ -608,6 +629,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     if (Math.abs(along) > BODY + BAR / 2) continue;
                     const lat = (px - h.x) * -ny + (py - h.y) * nx;
                     const half = h.size / 2;
+                    if(h.shape){
+                        const gap=opening(h,lat,pz);
+                        const rim=Math.max(0,gap,-gap-4);
+                        const post=h.shape==='circle' && pz<=h.zMax/2+h.zMin/2 && Math.abs(Math.abs(lat)-half-3)<=BODY+2;
+                        if(post || Math.hypot(rim,along)<=BODY){obstacle='โครงห่วง '+h.id;break;}
+                        continue;
+                    }
                     const bottomBar = Math.max(0, h.zMin - 12 - BAR / 2);
                     const topBar = h.zMax + 12 + BAR / 2;
                     const boxDistance = (side: number, zCenter: number, halfWidth: number, halfHeight: number) => Math.hypot(
@@ -709,7 +737,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         if (obstacleCrash(firstFrame, line)) return false;
         if (k < 1) {
             timedOut = true;
-            ev({ kind: "warn", text: "หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน" });
+            ev({ kind: "warn", text: timeoutMessage });
         }
         return !timedOut;
     };
@@ -817,6 +845,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if (waited >= SPINUP_MS - 1) {
                     armedAt = null;
                     flying = true;
+                    if(cfg.duel) timeLimit+=t;
                     leftHoop = !inHoopBox();
                     const configured = cfg.motionModel?.takeoffHeightCm ?? TAKEOFF_CM;
                     const cap = radio ? Math.min(configured, MANUAL_TAKEOFF_CLIMB_CM) : configured;
@@ -972,7 +1001,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 } else { t += ms * k; push(); }
                 if (k < 1) {
                     timedOut = true;
-                    ev({ kind: "warn", text: "หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน" });
+                    ev({ kind: "warn", text: timeoutMessage });
                 }
                 break;
             }
@@ -1055,7 +1084,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 }
                 flying = false;
                 if (radio) frames[frames.length - 1] = { ...frames[frames.length - 1], z, rpm: 0, pitch: 0, roll: 0 };
-                const finalLanding = !calls.slice(ci + 1).some(q => q.name === "takeOff");
+                if(cfg.duel){
+                    onPad=!!padC && Math.max(Math.abs(x-padC.x),Math.abs(y-padC.y))+11.55<=cfg.pad.half;
+                    stopTime=t;
+                }
+                const finalLanding = !!cfg.duel || !calls.slice(ci + 1).some(q => q.name === "takeOff");
                 if (onPad && !finalLanding) {
                     // แวะลงที่แท่นเขียวระหว่างภารกิจ (เช่น บรรจุสัมภาระรอบใหม่) ยังไม่ใช่การจบภารกิจ
                     ev({
@@ -1098,7 +1131,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     ev({
                         kind: "land",
                         line: c.line,
-                        text: plat?.padRole ? `ลงจอดบนฐาน ${plat.id} · พร้อมบินต่อ` : `ลงจอดที่ (${Math.round(x)}, ${Math.round(y)}) · พร้อมบินต่อ`,
+                        text: cfg.duel ? 'ลงนอกฐาน RCSA จบภารกิจ' : plat?.padRole ? `ลงจอดบนฐาน ${plat.id} · พร้อมบินต่อ` : `ลงจอดที่ (${Math.round(x)}, ${Math.round(y)}) · พร้อมบินต่อ`,
                         at: { x, y, z: surface },
                         ok: false,
                     });
@@ -1246,6 +1279,10 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 const angle = name.includes('angle');
                 const ports = pairs.map(([port,value]) => {const module=cfg.blueprint?.modules.find(m=>m.port===port);return {port,pulse:angle?(module?.minPulse??490)+(value/180)*((module?.maxPulse??2550)-(module?.minPulse??490)):value};});
                 if(ports.some(p=>!Number.isInteger(p.port)||p.port<1||p.port>6||!Number.isFinite(p.pulse)||p.pulse<300||p.pulse>3000)){ev({kind:'error',line:c.line,text:'พอร์ตเซอร์โวต้องเป็น PORT1–PORT6 และพัลส์ 300–3000 µs'});break;}
+                if(cfg.duel && angle){
+                    for(const [port,degrees] of pairs) if(isPayloadChannel(port)) setGate(port,degrees,t);
+                    gateEvent(c.line,t,'เซอร์โวชุดปล่อยบอล');
+                }
                 ev({kind:'servo',line:c.line,text:ports.map(p=>`PORT${p.port} → ${p.pulse} µs`).join(' · '),actuation:{type:'servo',ports}});
                 break;
             }
@@ -1366,7 +1403,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
 
     if (!crashed && !timedOut && armedAt !== null) ev({ kind: "warn", text: "สั่ง takeOff แล้วแต่โปรแกรมจบก่อนโดรนจะยกตัว (ต้อง delay อย่างน้อย 3000 ms หลัง takeOff)" });
     if (!radio && !crashed && !timedOut && flying && !emergency && !powerOff) ev({ kind: "warn", text: "จบโปรแกรมแล้วโดรนยังบินอยู่ อย่าลืม autoLand()" });
-    if (!crashed && !timedOut && !landedOnPad && !flying && calls.length)
+    if (!crashed && !timedOut && !landedOnPad && !flying && calls.length && stopTime===null)
         ev({ kind: "warn", text: "ยังไม่ได้ลงจอดบนแท่น Takeoff จึงยังไม่หยุดเวลา" });
 
     // ---- สรุปคะแนนตามกติกา ----
@@ -1401,9 +1438,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             points: throughHoop ? cfg.points.padThroughHoop : cfg.points.padNoHoop,
         });
 
-    const extra = evalExtras(frames, cfg, environment?.completed?.visits);
+    if(cfg.duel && (timedOut||crashed)) stopTime=t;
+    const extra = cfg.duel ? judgeDuel(cfg,frames,events) : evalExtras(frames, cfg, environment?.completed?.visits);
+    if(cfg.duel) breakdown.length=0;
     breakdown.push(...extra.breakdown);
-    const score = breakdown.reduce((s, b) => s + b.points, 0);
+    const rawScore = breakdown.reduce((s, b) => s + b.points, 0);
+    const score=cfg.duel?Math.max(0,rawScore):rawScore;
 
     // ข้อความแจ้งเตือนใช้ชื่อคำสั่งตามโหมดที่ผู้ใช้เขียน (ชื่อเต็ม/pArduino-> ไม่ให้เห็นตัวย่อ sh, fw)
     const full = cfg.style === "full" || cfg.style === "parduino";

@@ -65,15 +65,31 @@ export function buildScenarioConfig(sc: ScenarioConfig): FlightConfig {
       if (o.type !== 'pad') continue;
       const height = o.height ?? 20;
       if (o.role === 'checkpoint') {
-        cfg.waypoints.push({ id: o.id, x: sx(o.x), y: sy(o.y), r: cfg.pad.half, square: true,
+        cfg.waypoints.push({ id: o.id, x: sx(o.x), y: sy(o.y), r: (o.size??1.5)*50, square: true,
           zMin: height + 10, zMax: height + 100, points: o.points ?? 10 });
       }
-      cfg.platforms.push({ id: o.id, x: sx(o.x), y: sy(o.y), r: cfg.pad.half,
+      cfg.platforms.push({ id: o.id, x: sx(o.x), y: sy(o.y), r: (o.size??1.5)*50,
         height, padRole: o.role, reload: o.role === 'reload', gates: 'any' });
     }
     cfg.balloons = sc.objects.flatMap((o) => (o.type === 'balloon' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), z: o.z ?? 145 }] : []));
     cfg.boards = sc.objects.flatMap((o) => (o.type === 'target' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), cz: o.cz ?? 140, r: o.r ?? 50 }] : []));
   }
-  cfg.hoops = sc.objects.flatMap((o) => (o.type === 'hoop' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), size: (o.size ?? 1) * 100, yaw: o.yaw ?? 0, zMin: o.zMin ?? 55, zMax: o.zMax ?? 150, points: o.points ?? 15 }] : []));
+  cfg.hoops = sc.objects.flatMap((o) => (o.type === 'hoop' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), size: (o.size ?? 1) * 100, shape:o.shape, yaw: o.yaw ?? 0, zMin: o.zMin ?? 55, zMax: o.zMax ?? 150, points: o.points ?? 15 }] : []));
+  if (sc.duel) {
+    cfg.duel=sc.duel;
+    cfg.stopAtFinish=true;
+    cfg.initialPayload={L:10,R:10};
+    const home=sc.objects.find(o=>o.type==='pad'&&o.role==='takeoff'&&o.team===sc.duel?.side);
+    if(home?.type==='pad'){
+      cfg.padAt={x:sx(home.x),y:sy(home.y)};
+      cfg.pad.half=(home.size??0.85)*50;
+    }
+    for(const item of [...cfg.platforms,...(cfg.hoops??[])]){
+      const o=sc.objects.find(o=>o.id===item.id)!;
+      item.team=o.team; item.lane=o.lane;
+      if(o.type==='hoop'&&'size' in item) item.shape=o.shape;
+      if(o.type==='pad'&&'r' in item) item.r=(o.size??0.85)*50;
+    }
+  }
   return cfg;
 }

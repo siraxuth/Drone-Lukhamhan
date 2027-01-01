@@ -1,3 +1,4 @@
+import { duelCourses, deliveryCount, laneCount, type Duel } from '../field/duel';
 import { relayCourses } from '@/field/relay';
 import { practiceCourses } from '@/field/practice';
 import type { ScenarioConfig, SceneObject } from './scenarios';
@@ -192,4 +193,48 @@ for (const [i, { title, slug, config, route }] of relayCourses.entries()) {
     brief: `<p>ส่งบอลฐานละ 20 ลูกให้ครบ ${route.filter(p => p.drop).length} ฐาน ลอดห่วงและผ่านจุดตรวจให้ครบ แล้วกลับลงฐานสีเขียว</p><p>เริ่มที่ฐานสีส้มด้าน${route[0].x < 0 ? 'ซ้าย' : 'ขวา'} บินสูง 80 ซม. จากพื้นสนาม บินเหนือเครื่องหมาย + ไม่เกิน 100 ซม. จากผิวฐานเพื่อเติมบอลอัตโนมัติ</p>`,
     starter: scaffold(title), solution: 'void setup() {\n  ' + lines.join('\n  ') + '\n}\nvoid loop() {}',
   });
+}
+
+
+// Facing south. Positive world X is pilot left. Heights include 15 cm deck and 7 cm legs.
+function duelSolution({side,stage}: Duel) {
+  const sign=side==='red' ? -1 : 1;
+  const lines=['calibration();','delay(3000);','take_off();','delay(3000);','set_height(23);'];
+  let x=208*sign, y=333;
+  function go(nx:number,ny:number) {
+    if(nx!==x) lines.push('move_'+(nx>x?'left':'right')+'('+Math.abs(nx-x)+');');
+    if(ny!==y) lines.push('move_'+(ny>y?'backward':'forward')+'('+Math.abs(ny-y)+');');
+    x=nx; y=ny;
+  }
+  const home=x;
+  go(home,125);
+  lines.push('delay(1300);');
+  const count=laneCount[stage-1];
+  if(count) lines.push('set_height(93);');
+  for(let i=0;i<count;i++){
+    const lane=[208,333,83][i]*sign;
+    go(lane,-333);
+    if(deliveryCount[stage-1]) lines.push('poshold();','drop_all();','delay(1200);');
+    if(i+1<count || stage>=7){
+      go(home,-167);
+      if(deliveryCount[stage-1]) lines.push('set_height(23);','delay(1300);','set_height(93);');
+      go(home,125);
+    } else go(lane,125);
+  }
+  if(stage>=7){
+    go(0,333);
+    lines.push('poshold();','drop_all();','delay(1200);');
+  } else if(count) {
+    go(home,125);
+    lines.push('set_height(23);');
+  }
+  go(home,333);
+  lines.push('auto_land();');
+  return 'void setup() {\n  '+lines.join('\n  ')+'\n}\nvoid loop() {}';
+}
+for(const [index,{slug,title,goal,config}] of duelCourses.entries()){
+  expandedMissions.push({slug,title,config,order:360+index,level:TIERS[Math.floor(index/4)],
+    brief:'<p>'+goal+'</p><p>กติกาซ้อมจากภาพ · เริ่มบน RCSA หันหน้าไปทางซุ้ม บินสูง 45 ซม. จากพื้น ค้างเหนือ Check Point 1 วินาที แล้วขึ้นไปที่ 115 ซม. ห่วงและเป้าเรียงจากขอบเข้ากลาง 1–3 เติมบอลโดยค้างเหนือ Reload สูงจากแท่นไม่เกิน 40 ซม. 1 วินาที</p>',
+    starter:scaffold(title).replace('set_height(100)','set_height(23)').replace('วางแผนเส้นทางและคำสั่งให้ครบตามจุดตรวจ',goal),
+    solution:duelSolution(config.duel!)});
 }
