@@ -1,9 +1,10 @@
 'use client';
 
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, RoundedBox } from '@react-three/drei';
-import { useMemo, useRef, useState } from 'react';
-import { DoubleSide, MathUtils, Shape, type Group } from 'three';
+import { Canvas, useFrame, useLoader } from '@react-three/fiber';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { OrbitControls } from '@react-three/drei';
+import { useRef, useState } from 'react';
+import { DoubleSide, MathUtils, type Group } from 'three';
 import { Button } from '@/components/ui/button';
 import { servoPorts, type ServoPortName } from './servo-ports';
 import { fanLayout, defaultFan, type FanTune, pulseAt, type ServoCurve } from '@/flight/servo-gates';
@@ -20,10 +21,6 @@ function Chute({ x, z, clear, count }: { x: number; z: number; clear: boolean; c
   });
   return (
     <group position={[x, 0, z]}>
-      <mesh position-y={51}>
-        <cylinderGeometry args={[11, 11, 100, 40, 1, true]} />
-        <meshStandardMaterial transparent opacity={0.23} depthWrite={false} side={DoubleSide} color="#98dbff" />
-      </mesh>
       {[2, 98].map((y) => (
         <mesh key={y} position-y={y} rotation-x={Math.PI / 2}>
           <torusGeometry args={[11, 1, 10, 36]} />
@@ -32,7 +29,7 @@ function Chute({ x, z, clear, count }: { x: number; z: number; clear: boolean; c
       ))}
       <group ref={balls}>
         {[0, 1, 2, 3, 4].slice(0, count).map((i) => (
-          <mesh key={i} position-y={11 + i * 20}>
+          <mesh key={i} position-y={7.4 + i * 20}>
             <sphereGeometry args={[10, 24, 16]} />
             <meshStandardMaterial color="#ffcd48" />
           </mesh>
@@ -41,54 +38,30 @@ function Chute({ x, z, clear, count }: { x: number; z: number; clear: boolean; c
     </group>
   );
 }
-function Arm({ angle, radius }: { angle: number; radius: number }) {
-  const blade = useMemo(() => {
-    const shape = new Shape(),
-      a = (38 * Math.PI) / 180,
-      r = radius + 13;
-    shape.moveTo(-5, 0);
-    shape.lineTo(-(r - 5) * Math.sin(a), (r - 5) * Math.cos(a));
-    shape.quadraticCurveTo(-r * Math.sin(a), r * Math.cos(a), -r * Math.sin(a - 5 / r), r * Math.cos(a - 5 / r));
-    shape.absarc(0, 0, r, Math.PI / 2 + a - 5 / r, Math.PI / 2 - a + 5 / r, true);
-    shape.quadraticCurveTo(r * Math.sin(a), r * Math.cos(a), (r - 5) * Math.sin(a), (r - 5) * Math.cos(a));
-    shape.lineTo(5, 0);
-    shape.quadraticCurveTo(0, -6, -5, 0);
-    return shape;
-  }, [radius]);
+function Mechanism({ angle }: { angle: number }) {
+  const [holder, servo, blade] = useLoader(STLLoader, [
+    '/studio/servo/Holder-2x2.stl', '/studio/servo/Mounted-SG90.stl', '/studio/servo/Teal-I2.stl',
+  ]);
   const arm = useRef<Group>(null);
   useFrame(({ invalidate }, dt) => {
     if (!arm.current) return;
-    const target = MathUtils.degToRad(angle);
+    const target = MathUtils.degToRad(-angle);
     arm.current.rotation.y = MathUtils.damp(arm.current.rotation.y, target, 32, Math.min(dt, 0.05));
     if (Math.abs(target - arm.current.rotation.y) > 0.001) invalidate();
   });
   return (
-    <group ref={arm}>
-      <mesh rotation-x={Math.PI / 2} position-y={0.7}>
-        <extrudeGeometry
-          args={[
-            blade,
-            {
-              depth: 1.4,
-              bevelEnabled: true,
-              bevelSize: 0.3,
-              bevelThickness: 0.3,
-              bevelSegments: 3,
-              curveSegments: 36,
-            },
-          ]}
-        />
-        <meshStandardMaterial color="#18a59d" metalness={0.3} transparent opacity={0.72} depthWrite={false} />
+    <group>
+      <mesh geometry={holder} rotation-x={-Math.PI / 2}>
+        <meshStandardMaterial transparent opacity={0.42} depthWrite={false} side={DoubleSide} color="#98dbff" />
       </mesh>
-      <RoundedBox args={[9, 2, 24]} radius={0.9} position={[0, -2, 9]}>
-        <meshStandardMaterial color="#fafafa" />
-      </RoundedBox>
-      {[5, 11, 17].map((z) => (
-        <mesh key={z} position={[0, -3, z]}>
-          <cylinderGeometry args={[0.85, 0.85, 1, 16]} />
-          <meshStandardMaterial color="#18222c" />
+      <mesh geometry={servo} rotation-x={-Math.PI / 2}>
+        <meshStandardMaterial color="#2056c9" />
+      </mesh>
+      <group ref={arm} position-z={38.5}>
+        <mesh geometry={blade} rotation-x={-Math.PI / 2} position-z={-38.5}>
+          <meshStandardMaterial color="#18a59d" />
         </mesh>
-      ))}
+      </group>
     </group>
   );
 }
@@ -113,7 +86,7 @@ export function SingleGate({
   change: (port: ServoPortName, angle: number) => void;
   test: (pulse: number) => void;
 }) {
-  const { radius, tubes, sweep } = fanLayout(angle, fan);
+  const { tubes, sweep } = fanLayout(angle, fan);
   const [bottom, setBottom] = useState(true);
   const output = servoPorts.find((p) => p.name === port)!;
   const pulse = curves ? pulseAt(angle, curves[output.number]) : null;
@@ -121,7 +94,7 @@ export function SingleGate({
     <div className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>
-          ก้านเดียว · {fan.capacity} ลูก · {port} · {angle}° · {pulse ?? '—'} µs
+          I2 · 2×2 · {fan.capacity} ลูก · {port} · {angle}° · {pulse ?? '—'} µs
         </span>
         <Button size="sm" variant="outline" onClick={() => setBottom(!bottom)}>
           {bottom ? 'ดูด้านหน้า' : 'ดูใต้ปล่อง'}
@@ -132,7 +105,7 @@ export function SingleGate({
           key={String(bottom) + fan.capacity}
           frameloop="demand"
           camera={{
-            position: bottom ? [0, -radius * 1.95 - 80, radius * 0.65 + 25] : [15, -32, radius + 215],
+            position: bottom ? [0, -170, 12] : [90, 35, 195],
             fov: 37,
             near: 0.1,
             far: 1000,
@@ -141,25 +114,18 @@ export function SingleGate({
         >
           <hemisphereLight intensity={2.4} groundColor="#c5deff" />
           <directionalLight position={[45, -60, 50]} intensity={2} />
-          <RoundedBox args={[25, 24, 13]} radius={1.1} position={[0, 16, 0]}>
-            <meshStandardMaterial color="#2056c9" />
-          </RoundedBox>
-          <mesh position-y={2}>
-            <cylinderGeometry args={[4, 4, 9, 24]} />
-            <meshStandardMaterial color="#abbfce" />
-          </mesh>
-          <Arm angle={sweep} radius={radius} />
+          <Mechanism angle={sweep} />
           {tubes.map(({ x, z, clear }, i) => (
             <Chute
               key={i}
               x={x}
               z={z}
               clear={clear}
-              count={stock?.[i] ?? (playback && fan.capacity === 30 ? 3 + (i % 3 === 2 ? 1 : 0) : 5)}
+              count={stock?.[i] ?? (fan.capacity === 10 ? 2 + i % 2 : 5)}
             />
           ))}
           <OrbitControls
-            target={bottom ? [0, 0, radius * 0.55] : [0, 40, radius * 0.65]}
+            target={bottom ? [0, 0, 0] : [0, 48, 0]}
             enablePan={false}
             minDistance={80}
             maxDistance={470}
@@ -168,8 +134,8 @@ export function SingleGate({
       </div>
       <div className="flex flex-wrap justify-center gap-2 text-center text-xs font-semibold">
         {tubes.map(({ x, z, clear }, i) => (
-          <span key={x}>
-            {x < 0 ? 'ซ้าย' : 'ขวา'} {i + 1} · {clear ? 'เปิด' : 'ปิด'}
+          <span key={i}>
+            {x < 0 ? 'ซ้าย' : 'ขวา'} {z > 0 ? 'ใกล้เซอร์โว' : 'ไกลเซอร์โว'} · {clear ? 'เปิด' : 'ปิด'}
           </span>
         ))}
       </div>
@@ -191,7 +157,7 @@ export function SingleGate({
                 variant={a === angle ? 'default' : 'outline'}
                 onClick={() => change(port, a)}
               >
-                {['เปิดหมด', 'ขวา', 'ปิด', 'ซ้าย', 'เปิดหมด'][index]} {a}°
+                {['เปิดหมด', 'เปิดขวา', 'ปิด', 'เปิดซ้าย', 'เปิดหมด'][index]} {a}°
               </Button>
             ))}
             <select

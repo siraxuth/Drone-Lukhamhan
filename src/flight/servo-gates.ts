@@ -35,51 +35,42 @@ export function pulseAt(angle: number, curve: ServoCurve) {
     : center + Math.trunc(((a - mid) * (max - center)) / (high - mid));
 }
 
-// Five Ø20 mm balls in each tube. Adjacent centres are 26 mm apart.
+// Five Ø20 mm balls in each tube. Adjacent centres are 24 mm apart.
 export type FanTune = {
-  capacity: 10 | 20 | 30;
+  capacity: 10 | 20;
   left: number;
   right: number;
   closed: number;
   open: number;
   linked: boolean;
 };
-export const defaultFan: FanTune = { capacity: 20, left: 128, right: 52, closed: 90, open: 0, linked: true };
+export const defaultFan: FanTune = { capacity: 20, left: 131, right: 49, closed: 90, open: 0, linked: true };
 export function validFan(f: FanTune) {
   return (
     !!f &&
-    [10, 20, 30].includes(f.capacity) &&
+    [10, 20].includes(f.capacity) &&
     typeof f.linked === 'boolean' &&
     [f.open, f.left, f.right, f.closed].every((a) => Number.isInteger(a) && a >= 0 && a <= 180) &&
     f.open < f.right &&
     f.right < f.closed &&
-    f.closed < f.left &&
+    f.closed < f.left && f.left < 180 &&
     (!f.linked || f.left - f.closed === f.closed - f.right)
   );
 }
 export function fanLayout(angle: number, f = defaultFan) {
-  const n = f.capacity / 5,
-    pitch = 76 / n,
-    rad = Math.PI / 180;
-  const radius = 13 / Math.sin((pitch * rad) / 2);
-  // Calibrate each half independently, preserving intermediate angles for metering.
-  const sweep =
-    angle <= f.open
-      ? -90
-      : angle < f.right
-        ? -90 + (52 * (angle - f.open)) / (f.right - f.open)
-        : angle <= f.closed
-          ? (38 * (angle - f.closed)) / (f.closed - f.right)
-          : angle <= f.left
-            ? (38 * (angle - f.closed)) / (f.left - f.closed)
-            : 38 + (52 * (angle - f.left)) / (180 - f.left);
-  const tubes = Array.from({ length: n }, (_, i) => {
-    const a = (i - (n - 1) / 2) * pitch;
-    return {
-      x: radius * Math.sin(a * rad),
-      z: radius * Math.cos(a * rad),
-      clear: Math.abs(a - sweep) >= 38 + Math.asin(10 / radius) / rad,
-    };
-  });
-  return { radius, tubes, sweep, pitch };
+  // Measured at 1° steps from the I2 mid-plane, Ø20 mm ball projection.
+  // Shaft (0, -38.5), slot end at pivot, cam pre-rotated -9.92°.
+  const sweep = angle <= f.open ? -90
+    : angle < f.right ? -90 + 49 * (angle - f.open) / (f.right - f.open)
+    : angle <= f.closed ? 41 * (angle - f.closed) / (f.closed - f.right)
+    : angle <= f.left ? 41 * (angle - f.closed) / (f.left - f.closed)
+    : 41 + 49 * (angle - f.left) / (180 - f.left);
+  const a = Math.round(sweep);
+  const tubes = [
+    { x: -12, z: 12, clear: a < -82 || a >= 40 },
+    { x: -12, z: -12, clear: a < -47 || a >= 16 },
+    { x: 12, z: 12, clear: a < -33 || a >= 88 },
+    { x: 12, z: -12, clear: a < -20 || a >= 43 },
+  ];
+  return { tubes, sweep };
 }

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { fanLayout, validFan, type FanTune } from '@/flight/servo-gates';
+import { validFan, type FanTune } from '@/flight/servo-gates';
 
 export function FanSettings({
   fan,
@@ -14,13 +14,13 @@ export function FanSettings({
 }) {
   const [draft, setDraft] = useState(fan);
   const valid = validFan(draft);
-  const layout = fanLayout(fan.closed, fan);
+
   return (
     <>
       <fieldset className="grid gap-2">
-        <legend className="mb-2 font-bold">ความจุชุดปล่อย</legend>
-        <div className="grid grid-cols-3 gap-1">
-          {([10, 20, 30] as const).map((capacity) => (
+        <legend className="mb-2 font-bold">จำนวนบอลในชุด 2×2</legend>
+        <div className="grid grid-cols-2 gap-1">
+          {([10, 20] as const).map((capacity) => (
             <Button
               key={capacity}
               variant={capacity === fan.capacity ? 'default' : 'outline'}
@@ -35,11 +35,9 @@ export function FanSettings({
             </Button>
           ))}
         </div>
-        <p>
-          {layout.tubes.length} ปล่อง × 5 ลูก · รัศมีก้าน {(layout.radius + 13).toFixed(1)} มม.
-        </p>
+        <p>4 ปล่อง · สูงสุดปล่องละ 5 ลูก Ø20 มม.</p>
         <p className="text-xs text-muted-foreground">
-          แบบจำลองลูก Ø20 มม. สนามสองสีใช้ได้ไม่เกิน 20 ลูกต่อเที่ยว {fan.capacity === 10 ? 'ชุดนี้ต้องบินเติมบอลเพิ่มเพื่อส่งครบ' : ''}
+          SG90 · รู Ø2 มม. ห่าง 28.5 มม. · ขายึดหนา 2.4 มม. · I2 - Teal cam MG90S ขนาด 34.4 × 54.1 × 2 มม.
         </p>
       </fieldset>
       <label className="flex gap-2">
@@ -88,7 +86,7 @@ export function FanSettings({
           />
         </label>
       ))}
-      {!valid && <p role="alert">ใช้มุม 0–180° เรียงจากน้อยไปมาก เปิดทั้งหมด → ขวา → ปิด → ซ้าย ค่าที่ไม่ครบยังไม่ถูกใช้</p>}
+      {!valid && <p role="alert">ใช้มุม 0–179° เรียงจากน้อยไปมาก เปิดทั้งหมด → ขวา → ปิด → ซ้าย ค่าที่ไม่ครบยังไม่ถูกใช้</p>}
       <p className="text-xs text-muted-foreground">
         เซอร์โวเดียวใช้พอร์ตเดียว เลือกพอร์ตใต้โมเดล ถ้าแยกมอเตอร์ ให้เลือกชุดปล่อยคู่แล้วตั้งพอร์ตซ้ายและขวา
       </p>

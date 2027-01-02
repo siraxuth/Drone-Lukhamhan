@@ -75,6 +75,7 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
         ];
       })
     : [];
+  const fan = item.fan && Number(item.fan.capacity) === 30 ? { ...item.fan, capacity: 20 as const } : item.fan;
   return {
     armId,
     port,
@@ -82,7 +83,7 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
     maximum,
     pulse,
     savedValues,
-    ...(item.fan && validFan(item.fan) ? { fan: item.fan } : {}),
+    ...(fan && validFan(fan) ? { fan } : {}),
     ...(servoPorts.some((p) => p.name === item.singleGate) ? { singleGate: item.singleGate } : {}),
     ...(item.gates && validGates(item.gates) ? { gates: item.gates } : {}),
   };

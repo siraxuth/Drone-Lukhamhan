@@ -352,7 +352,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         }
     }
     const fan=cfg.fan??defaultFan;
-    const tubeCount=fan.capacity/5;
+    const tubeCount=4;
     const stock=Array<number>(tubeCount).fill(0);
     let opened=stock.map(()=>false);
     const fillTubes=()=>{
@@ -363,7 +363,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     };
     if(cfg.singleGate && cfg.duel){
         for(const ch of [1,4] as const){
-            installed[ch]=Math.min(installed[ch],fan.capacity/2);
+            installed[ch]=Math.min(installed[ch],fan.capacity===10?5:10);
             mag[ch]=Math.min(mag[ch],installed[ch]);
         }
         fillTubes();

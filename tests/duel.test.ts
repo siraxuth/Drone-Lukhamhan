@@ -268,7 +268,7 @@ test('blue KEY 2 resumes at KEY 1 checkpoint touchdown with the exact heading', 
 
 test('one horizontal arm switches outlets and full delivery works on a single port', () => {
   assert.deepEqual(
-    [0, 55, 90, 125, 180].map((a) => fanLayout(a, { ...defaultFan, capacity: 10 }).tubes.map((t) => t.clear)),
+    [0, 49, 90, 131, 180].map((a) => fanLayout(a, { ...defaultFan, capacity: 10 }).tubes.filter((_, i) => i % 2 === 0).map((t) => t.clear)),
     [
       [true, true],
       [false, true],
@@ -288,16 +288,17 @@ test('one horizontal arm switches outlets and full delivery works on a single po
   assert.equal(result.score, 100);
 });
 
-test('one port drives 2, 4 or 6 outlets with independent calibration', () => {
-  for (const capacity of [10, 20, 30] as const) {
+test('one port drives four fixed outlets with independent calibration', () => {
+  assert.equal(readServoTuneSettings({fan: {...defaultFan, capacity: 30}}).fan?.capacity, 20);
+  for (const capacity of [10, 20] as const) {
     const fan = { ...defaultFan, capacity, linked: false, left: 134, right: 57, closed: 93, open: 12 };
     assert.deepEqual(readServoTuneSettings({ fan, singleGate: 'PORT6' }).fan, fan);
     for (const angle of [fan.closed, fan.left, fan.right, fan.open]) {
       const { tubes } = fanLayout(angle, fan);
-      assert.equal(tubes.length, capacity / 5);
+      assert.equal(tubes.length, 4);
       for (const tube of tubes)
         assert.equal(tube.clear, angle === fan.open || angle === (tube.x < 0 ? fan.left : fan.right));
-      assert.ok(Math.abs(Math.hypot(tubes[1].x - tubes[0].x, tubes[1].z - tubes[0].z) - 26) < 0.001);
+      assert.ok(Math.abs(Math.hypot(tubes[1].x - tubes[0].x, tubes[1].z - tubes[0].z) - 24) < 0.001);
     }
     const source = duelSketch(red.config, undefined, 6, fan)!;
     assert.ok(source.includes('servoAngle(PORT6, 12)') && source.includes('servoAngle(PORT6, 93)'));
