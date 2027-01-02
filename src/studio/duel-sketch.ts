@@ -4,8 +4,10 @@ import type { ScenarioConfig } from '@/lib/scenarios';
 
 // Studio's preview and C++ parser both understand these DroneEasy commands.
 // Distances are measured along the axes of the south-facing launch pad.
-export function duelSketch(config: ScenarioConfig, gates = defaultGates) {
+export function duelSketch(config: ScenarioConfig, gates = defaultGates, singleGate?: number) {
   if (!validGates(gates)) return null;
+  const gateCommand = (state: 'open' | 'closed') =>
+    singleGate ? `drone.servoAngle(PORT${singleGate}, ${state === 'open' ? 0 : 90});` : dualCommand(gates, state);
   if (!config.duel || config.start?.yaw !== 180) return null;
   const { side, stage, holdMs = 1000 } = config.duel;
   const team = config.objects.filter((o) => o.team === side);
@@ -15,7 +17,7 @@ export function duelSketch(config: ScenarioConfig, gates = defaultGates) {
   const bonus = config.objects.find((o) => o.team === 'green' && o.type === 'platform');
   if (check?.type !== 'pad' || home?.type !== 'pad' || reload?.type !== 'pad' || !bonus) return null;
   const lines = ['drone.calibrateAndDelay(3000);', 'drone.takeOff();', 'drone.wait(3000);', 'drone.sh(30);'];
-  if (deliveryCount[stage - 1]) lines.unshift(dualCommand(gates, 'closed'));
+  if (deliveryCount[stage - 1]) lines.unshift(gateCommand('closed'));
   let x = config.start.x,
     y = config.start.y;
   function move(direction: 'Forward' | 'Backward' | 'Left' | 'Right', cm: number) {
@@ -31,7 +33,7 @@ export function duelSketch(config: ScenarioConfig, gates = defaultGates) {
     y = ny;
   }
   function deliver() {
-    lines.push(dualCommand(gates, 'open'), 'drone.wait(1200);', dualCommand(gates, 'closed'));
+    lines.push(gateCommand('open'), 'drone.wait(1200);', gateCommand('closed'));
   }
   const wait = 'drone.wait(' + (holdMs + 600) + ');';
   const high = (height: number, deck = 15) => 'drone.sh(' + Math.max(30, Math.round(height - deck - 7)) + ');';
@@ -66,7 +68,7 @@ export function duelSketch(config: ScenarioConfig, gates = defaultGates) {
   lines.push('drone.autoLand();');
   return `// Drone Studio · ทีม${teamNames[side]} · ด่าน ${stage} · ใช้กับสนามจำลองเท่านั้น
 // KEY 1 เริ่มบิน / หันหัว 180 องศา / เติมบอลอัตโนมัติในตัวจำลอง
-// ซ้าย PORT${gates.left.port} · ขวา PORT${gates.right.port} · ตรวจพอร์ตและมุมก่อนสั่งงาน
+// ${singleGate ? 'ก้านเดียว PORT' + singleGate : `ซ้าย PORT${gates.left.port} · ขวา PORT${gates.right.port}`} · ตรวจพอร์ตและมุมก่อนสั่งงาน
 #include "DroneEasy.hpp"
 
 void setup() {

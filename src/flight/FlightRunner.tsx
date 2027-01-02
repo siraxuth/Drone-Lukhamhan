@@ -58,6 +58,7 @@ const PAD = 0.2;
 const REST = PAD + LEG;
 const PICKUP_DISTANCE_M = 1.5;
 const LAUNCH_FRAME = launchFrameBars();
+const SingleGate = dynamic(()=>import('@/studio/SingleGate').then(m=>m.SingleGate),{ssr:false});
 const GateAssembly = dynamic(()=>import('@/field/GateAssembly'),{ssr:false});
 const DIFFICULTY_OPTIONS = [
   { id: 'easy', label: ['ง่าย', 'Easy'], tip: ['บินตรงตามระยะที่สั่ง ไม่มีความคลาดสะสมและไม่ไหลต่อหลังหยุด', 'Fly the commanded distance and stop without drift.'] },
@@ -228,6 +229,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [pose2d, setPose2d] = useState(HOME);
   const [holdKey, setHoldKey] = useState(0);
   const [loaded, setLoaded] = useState<Payload>(initialPayload ?? EMPTY_PAYLOAD);
+  const [gateAngle,setGateAngle]=useState(90);
   const [showGates,setShowGates]=useState(false);
   const [gatePositions, setGatePositions] = useState<GatePositions>({});
   const [holding, setHolding] = useState(false);
@@ -381,7 +383,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     shotSequence.current = 0;
     popSequence.current = 0;
     landingSequence.current = 0;
-    setPose2d(HOME); setResult(null); setPlannedResult(null); setPlaying(false); setDone(false); setNow(0); setMarks(NO_MARKS); setHighlight(null); setShotCallout(null); setPopCallout(null); setDropCallout(null); setLandingCallout(null); setLog([]); setHolding(false); setLoaded(payloadRef.current ?? EMPTY_PAYLOAD); setGatePositions({}); setManualActive(true); setActiveKey(null);
+    setPose2d(HOME); setResult(null); setPlannedResult(null); setPlaying(false); setDone(false); setNow(0); setMarks(NO_MARKS); setHighlight(null); setShotCallout(null); setPopCallout(null); setDropCallout(null); setLandingCallout(null); setLog([]); setHolding(false); setLoaded(payloadRef.current ?? EMPTY_PAYLOAD); setGatePositions({}); setGateAngle(90); setManualActive(true); setActiveKey(null);
     activeKeyRef.current = null;
     commandFocusRef.current = null;
     onCommandProgress?.(null);
@@ -473,6 +475,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     else if (e.kind === 'beep') a?.sfx('beep', e.n ?? 1);
     else if (e.kind === 'servo') {
       if (e.gatePositions) setGatePositions(e.gatePositions);
+      if(e.gateDegrees?.[1]!==undefined)setGateAngle(e.gateDegrees[1]);
     }
     else if (e.kind === 'drop') {
       if (e.payload) setLoaded(e.payload);
@@ -766,7 +769,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (c.t >= r.duration && (!livePhysics.current || livePhysicsTerminal.current)) {
       setNow(c.t); setDone(true); setPlaying(false);
       const landed = restingLaunch(r, groundAltitudeAt);
-      if (fullHeightField && !cfg.duel && !replayRef.current && landed) {
+      if (fullHeightField && !replayRef.current && landed) {
         setLaunch(landed);
         const pose = { ...toField(landed.x, landed.y), yaw: landed.yaw, alt: groundAltitudeAt(landed.x, landed.y) };
         Object.assign(poseRef.current, pose, { spin: 0, pitch: 0, roll: 0 });
@@ -868,7 +871,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setNow(0);
     setPose2d(start ? { x: start.x, y: start.y, yaw: launchPose!.yaw, alt: startAlt } : HOME);
     setLoaded(startPayload);
-    setGatePositions({});
+    setGatePositions({}); setGateAngle(90);
     if (flyRadio) {
       setSpeed(1);
       speedRef.current = 1;
@@ -1439,13 +1442,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           <span>{t('สนาม','Field')} {cfg.fieldSize?.width??10} × {cfg.fieldSize?.length??10} {t('ม. รวมขอบ · ในเส้นขาว ≈ 8.33 × 8.33 ม.','m including border · ≈ 8.33 × 8.33 m inside the white line')}</span>
           <Button size="sm" variant="outline" aria-expanded={showGates} onClick={()=>setShowGates(!showGates)}>{t('ชุดปล่อย 3D','3D ball gates')} · {loaded.L} / {loaded.R}</Button>
         </div>
-        {showGates && <div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>}
+        {showGates && (cfg.singleGate?<SingleGate playback port={`PORT${cfg.singleGate}`} angle={gateAngle} curves={cfg.servoCurves??null} live={false} change={()=>{}} test={()=>{}}/>:<div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>)}
       </div>}
       <div className={expanded
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
-          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { heading: placementYaw, centerHeight: groundAltitudeAt(placementCenter.x, placementCenter.y), center: toField(placementCenter.x, placementCenter.y), surface: groundAltitudeAt(placementTarget.x, placementTarget.y) - LEG, target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
+          <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { heading: placementYaw, centerHeight: groundAltitudeAt(placementCenter.x, placementCenter.y), center: toField(placementCenter.x, placementCenter.y), surface: groundAltitudeAt(placementTarget.x, placementTarget.y) - LEG, target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw: Math.round(yaw) % 360 } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
         ) : mode === 'pending' ? (
           <div role="status" className="grid size-full place-items-center text-sm text-muted-foreground">
             {mode === 'pending' ? t('กำลังเตรียมสนาม 3D', 'Loading 3D field') : t('เครื่องนี้เปิดสนาม 3D ไม่ได้', '3D rendering unavailable')}
@@ -1487,6 +1490,17 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
         {placing && draftLaunch && <div className="absolute left-3 bottom-3 sm:bottom-auto sm:top-14 z-40 grid max-h-[calc(100%-4rem)] overflow-y-auto w-[min(20rem,calc(100%-1.5rem))] gap-1.5 squircle-2xl border border-line bg-surface/95 p-2.5 text-sm text-foreground shadow-xl md:w-80" role="dialog" aria-label={t("จัดจุดวางโดรน", "Set drone start position")}>
           <div className="flex items-center justify-between gap-2"><h3 className="font-bold">{t("จัดจุดวางโดรน", "Set drone start position")}</h3><span className="shrink-0 text-xs font-semibold">{t("หัว", "Heading")}{Math.round(draftLaunch.yaw)}°</span></div>
+          <label className="flex items-center justify-between gap-2 text-sm">
+            {t('มุมหัวโดรน (°)', 'Heading (°)')}
+            <input type="number" min={0} max={360} step={1} className="w-24 squircle-lg border border-line bg-canvas px-2 py-1"
+              value={Number(draftLaunch.yaw.toFixed(3))}
+              onFocus={e=>e.currentTarget.select()}
+              onChange={e=>{
+                const yaw=e.currentTarget.valueAsNumber;
+                if(Number.isFinite(yaw)&&yaw>=0&&yaw<=360) setDraftLaunch(current=>current?{...current,yaw}:current);
+              }}/>
+            <Button type="button" variant="outline" size="sm" onClick={()=>setDraftLaunch({...draftLaunch,yaw:180})}>180°</Button>
+          </label>
           <div role="group" aria-label={t("มุมมองจัดวาง", "Placement view")} className="flex items-center gap-1">
             <Button type="button" size="sm" variant={view === 'walk' ? 'default' : 'outline'} aria-pressed={view === 'walk'} className="flex-1" onClick={() => changePlacementView('walk')}><Footprints className="size-4" />{t("มุมคนยืน", "Standing")}</Button>
             <Button type="button" size="sm" variant={view === 'top' ? 'default' : 'outline'} aria-pressed={view === 'top'} className="flex-1" onClick={() => changePlacementView('top')}><Layers className="size-4" />{t("มุมบน", "Overhead")}</Button>

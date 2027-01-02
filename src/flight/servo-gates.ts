@@ -34,3 +34,11 @@ export function pulseAt(angle: number, curve: ServoCurve) {
     ? min + Math.trunc(((a - low) * (center - min)) / (mid - low))
     : center + Math.trunc(((a - mid) * (max - center)) / (high - mid));
 }
+
+// Plan view in mm. Model the bottom ball's projection against the rotating plate.
+export function chuteClear(x: number, angle: number) {
+  const a = ((angle - 90) * Math.PI) / 180;
+  const u = x * Math.cos(a) - 32 * Math.sin(a),
+    v = x * Math.sin(a) + 32 * Math.cos(a);
+  return Math.hypot(Math.max(0, Math.abs(u) - 18), Math.max(0, -v, v - 49)) >= 10;
+}

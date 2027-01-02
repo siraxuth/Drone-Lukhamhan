@@ -20,7 +20,10 @@ export function DuelCode({
 }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const source = useMemo(() => duelSketch(config, flight.servoGates), [config, flight.servoGates]);
+  const source = useMemo(
+    () => duelSketch(config, flight.servoGates, flight.singleGate),
+    [config, flight.servoGates, flight.singleGate],
+  );
   const score = useMemo(() => {
     if (!source || !open) return null;
     try {
@@ -63,7 +66,11 @@ export function DuelCode({
                 ? 'บินไม่จบ ลองปรับตำแหน่งหรือความสูงห่วง'
                 : 'ผลจำลองเบื้องต้น ' + score + ' / ' + maxScore(config) + ' คะแนน'}
             </p>
-            <p className="text-xs text-muted-foreground">ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่</p>
+            <p className="text-xs text-muted-foreground">
+              {flight.singleGate
+                ? 'ก้านเดียว PORT' + flight.singleGate + ' · ปิด 90° เปิด 0°'
+                : 'ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่'}
+            </p>
             <pre className="max-h-[45dvh] overflow-auto squircle-xl bg-surface-2 p-3 text-xs">{source}</pre>
             {confirm && (
               <p role="alert" className="text-sm">

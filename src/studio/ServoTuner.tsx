@@ -1,7 +1,8 @@
 'use client';
 
+import {SingleGate} from './SingleGate';
 import GateAssembly from '@/field/GateAssembly';
-import {defaultGates} from '@/flight/servo-gates';
+import {defaultGates, pulseAt} from '@/flight/servo-gates';
 import { GateTuner } from './GateTuner';
 import type { ServoCurve } from '@/flight/servo-gates';
 import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
@@ -79,7 +80,7 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
   curves: Record<number,ServoCurve>|null;
   settings: ServoTuneSettings;
   onChange: (settings: ServoTuneSettings) => void;
-  onApply: () => void;
+  onApply: (target?:ServoPortName, pulse?:number, angle?:number) => void;
   onDownloadExample: (source: string) => Promise<void>;
   device: Port | null;
   config?: StudioConfig;
@@ -87,6 +88,8 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
   onSessionChange: (session: ServoTuningSession | null) => void;
 }) {
   const t = useStudioLocale();
+  const [single,setSingle]=useState(!settings.gates || !!settings.singleGate);
+  const [singleAngle,setSingleAngle]=useState(90);
   const [showGates,setShowGates]=useState(true);
   const [pair,setPair]=useState(settings.gates??defaultGates);
   const [opening,setOpening]=useState<[number,number]>([0,0]);
@@ -207,13 +210,14 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h3 className="text-lg font-bold">{t("จูนเซอร์โว","Servo tuning")}</h3>
       <div className="flex gap-1">
-        <Button size="sm" variant={showGates?'default':'outline'} onClick={()=>setShowGates(true)}>{t('ชุดปล่อย 3D','3D ball gates')}</Button>
-        <Button size="sm" variant={!showGates?'default':'outline'} onClick={()=>setShowGates(false)}>SG90 · STL</Button>
+        <Button size="sm" variant={single?'default':'outline'} onClick={()=>setSingle(true)}>ก้านเดียว 3D</Button>
+        <Button size="sm" variant={!single&&showGates?'default':'outline'} onClick={()=>{setSingle(false);setShowGates(true)}}>{t('ชุดปล่อย 3D','3D ball gates')}</Button>
+        <Button size="sm" variant={!single&&!showGates?'default':'outline'} onClick={()=>{setSingle(false);setShowGates(false)}}>SG90 · STL</Button>
       </div>
     </div>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.8fr)]">
-      {showGates?<div className="h-[29rem] min-w-0 xl:h-[34rem]"><GateAssembly pair={pair} open={opening} onPreview={setOpening}/></div>:
+      {single?<SingleGate port={port} angle={singleAngle} curves={curves} live={!!session} change={(p,a)=>{setSingleAngle(a);if(p!==port)update({port:p,singleGate:settings.singleGate?p:undefined})}} test={value=>streamRef.current?.setTarget(servoPortNumber(port)!,value,true)}/>:showGates?<div className="h-[29rem] min-w-0 xl:h-[34rem]"><GateAssembly pair={pair} open={opening} onPreview={setOpening}/></div>:
       <div className="relative h-[22rem] overflow-hidden squircle-2xl border border-line bg-surface-2 xl:h-[34rem]" aria-label={t("โมเดล SG90 และก้านเซอร์โวสามมิติ", "3D model of the SG90 servo and horn")}>
         <Canvas frameloop="demand" camera={{ position: [0.09, 0.06, 0.12], fov: 36, near: 0.001, far: 2 }} dpr={[1, 1.5]} fallback={<div className="grid h-full min-h-[18rem] place-items-center p-4 text-center text-sm text-muted-foreground">{t("อุปกรณ์นี้ไม่รองรับการแสดงผล WebGL", "WebGL is unavailable on this device.")}</div>}>
           <color attach="background" args={['#edf3f8']} />
@@ -253,7 +257,13 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
           <p className="text-xs leading-relaxed text-muted-foreground">{t("ชุดปล่อยคู่ส่งค่าจริงเฉพาะเมื่อกดลอง ส่วนแถบเลื่อน SG90 ส่งค่าทันที", "Use Test for paired gates. The SG90 slider sends live pulses.")}</p>
           {!session && <p className="text-xs leading-relaxed text-muted-foreground">{t("ถ้าโค้ดบนบอร์ดยังไม่มีส่วนจูนสด Studio จะคอมไพล์โค้ดภารกิจปัจจุบันพร้อมส่วนจูน แล้วอัปโหลดให้พอร์ตที่เลือกโดยอัตโนมัติ", "If live tuning is missing, Studio compiles and uploads the current sketch with live tuning enabled.")}</p>}
         </div>
-        {showGates?<GateTuner draft={pair} setDraft={setPair} preview={(side,value)=>setOpening(prev=>side==='left'?[value,prev[1]]:[prev[0],value])} curves={curves} saved={settings.gates} live={!!session} save={gates=>onChange({...settings,gates})}
+        {single?<div className="grid gap-3 text-sm"><h3 className="font-bold">แผ่นหมุนร่วมสองปล่อง</h3>
+        <p>เลือกมุมแล้วดูใต้ปล่อง สีส้มคือปิด สีเขียวคือเปิด แผ่นหมุนในแนวราบ ใช้เซอร์โวเพียงตัวเดียว</p>
+        <p>90° ปิดทั้งคู่ · 55° และ 125° สลับปล่อง · 0° หรือ 180° เปิดทั้งคู่</p>
+        <p className="text-xs text-muted-foreground">ใช้มุมตัวอย่างตรวจทิศทางก่อน จูนตามระยะก้านจริงของแต่ละเครื่อง</p>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={settings.singleGate===port} onChange={e=>onChange({...settings,singleGate:e.target.checked?port:undefined})}/>ใช้ก้านเดียว {port} ในสนามสองสีและโค้ด KEY 1</label>
+        <p className="text-xs">เปิดโค้ด KEY 1 ใหม่หลังเปลี่ยนชุดปล่อย</p>
+        <Button disabled={!curves} onClick={()=>{if(curves){const value=pulseAt(singleAngle,curves[servoPortNumber(port)!]);onApply(port,value,singleAngle)}}}>ใส่ค่าก้านเดียวในภารกิจ</Button></div>:showGates?<GateTuner draft={pair} setDraft={setPair} preview={(side,value)=>setOpening(prev=>side==='left'?[value,prev[1]]:[prev[0],value])} curves={curves} saved={settings.gates} live={!!session} save={gates=>onChange({...settings,gates,singleGate:undefined})}
           test={(output,value)=>{setLiveStatus(`กำลังส่ง PORT${output} · ${value} µs`);streamRef.current?.setTarget(output,value,true);}} />:<>
         <label className="grid gap-1.5 text-sm font-semibold">{t("เลือกก้านเซอร์โว", "Servo horn")}<StudioSelect className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <StudioOption key={item.id} value={item.id}>{t(item.label[0], item.label[1])}</StudioOption>)}</StudioSelect>
         </label>
@@ -270,12 +280,12 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
           {[minimum, Math.round((minimum + maximum) / 2), maximum].map((value, index) => <Button key={index} variant="outline" className="min-h-10 px-2 text-xs" onClick={() => changePulse(value)}>{[t("ต่ำสุด", "Minimum"), t("กึ่งกลาง", "Center"), t("สูงสุด", "Maximum")][index]}</Button>)}
         </div>
         <p className="squircle-2xl bg-surface-2 p-3 text-xs leading-relaxed text-muted-foreground">กด “ใส่ค่าจูนในภารกิจ” เพื่อเขียนคำสั่ง `drone.servoRelease(PORTx, pulse)` ลงในโค้ดจริง คำสั่งนี้จะเข้า compile/upload และ export Arduino พร้อมภารกิจ</p>
-        <Button className="min-h-12 text-base" onClick={onApply}>{t("ใส่ค่าจูนในภารกิจ", "Insert position in sketch")}</Button>
+        <Button className="min-h-12 text-base" onClick={()=>onApply()}>{t("ใส่ค่าจูนในภารกิจ", "Insert position in sketch")}</Button>
         <Button className="min-h-11" onClick={() => void onDownloadExample(code)}><Download aria-hidden />{t("ดาวน์โหลดโปรเจกต์ตัวอย่าง Arduino (ZIP)", "Download Arduino example project (ZIP)")}</Button></>}
       </div>
     </div>
 
-    {!showGates&&<details className="max-h-72 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface [scrollbar-width:thin]">
+    {!single&&!showGates&&<details className="max-h-72 overflow-y-auto overscroll-contain squircle-2xl border border-line bg-surface [scrollbar-width:thin]">
       <summary className="cursor-pointer select-none p-3 text-sm font-semibold">{t("ดูโค้ด C++ สำหรับค่าปัจจุบัน", "View C++ for this position")}</summary>
       <pre className="max-h-52 overflow-auto border-t border-line bg-[#10131a] p-4 font-mono text-xs leading-5 text-emerald-200">{code}</pre>
     </details>}

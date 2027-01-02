@@ -600,6 +600,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     try { return servoCurves(config,firmwareSource); } catch { return null; }
   }, [config,firmwareSource]);
   const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
+    singleGate: servoTune.singleGate ? servoPortNumber(servoTune.singleGate) ?? undefined : undefined,
     servoGates: servoTune.gates ?? defaultGates,
     servoCurves: curves ?? undefined,
     servoMoveMs: flightRules.servoDelay + (config.SERVO_MOVE_STEPS + config.SERVO_HOLD_FRAMES)*20,
@@ -614,7 +615,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landApproachCm: flightRules.approachCm,
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
-  }), [config, model, course, flightRules, servoTune.gates, curves]);
+  }), [config, model, course, flightRules, servoTune.gates, servoTune.singleGate, curves]);
   const simulatorConfig = useMemo(() => course?.config.duel ? flightConfig : useCustomDrone ? { ...flightConfig, blueprint }
     : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, flightConfig, blueprint, kit]);
 
@@ -855,12 +856,12 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     edit(printProgram(missions));
   }
 
-  async function applyServoTune() {
-    const port=Number(servoTune.port.replace('PORT',''));try{updateBlueprint({...blueprint,modules:blueprint.modules.map(m=>m.port===port?{...m,minPulse:servoTune.minimum,maxPulse:servoTune.maximum,pulse:servoTune.pulse}:m)});}catch(error){setNotice(String(error));return;}
-    const selectedPort=servoPortNumber(servoTune.port);if(selectedPort===null)return;
+  async function applyServoTune(target=servoTune.port,value=servoTune.pulse,angle?:number) {
+    const port=Number(target.replace('PORT',''));try{updateBlueprint({...blueprint,modules:blueprint.modules.map(m=>m.port===port?{...m,minPulse:servoTune.minimum,maxPulse:servoTune.maximum,pulse:value}:m)});}catch(error){setNotice(String(error));return;}
+    const selectedPort=servoPortNumber(target);if(selectedPort===null)return;
     const before=source;const routine=mission.name&&/^[A-Za-z_]\w*$/.test(mission.name)?mission.name:`key${mission.key}${mission.doubleTap?'Double':''}`;
     setNotice('กำลังใส่ค่าจูนลงใน C++…');
-    try{const result=await insertCppStatement(before,routine,printStep({name:'servoRelease',args:[selectedPort,servoTune.pulse]}));if(latestSource.current!==before)throw new Error('โค้ดเปลี่ยนระหว่างอ่าน · กดใส่ค่าจูนอีกครั้ง');edit(result.source);setStudioCodeFile('Main.ino');setMode('cpp');setNotice(`ใส่ค่าจูน ${servoTune.port}, ${servoTune.pulse} µs ใน ${result.routine} แล้ว · พร้อม compile/upload หรือ export Arduino`);}catch(error){setNotice(error instanceof Error?error.message:String(error));}
+    try{const result=await insertCppStatement(before,routine,printStep({name:angle===undefined?'servoRelease':'servoAngle',args:[selectedPort,angle??value]}));if(latestSource.current!==before)throw new Error('โค้ดเปลี่ยนระหว่างอ่าน · กดใส่ค่าจูนอีกครั้ง');edit(result.source);setStudioCodeFile('Main.ino');setMode('cpp');setNotice(`ใส่ค่าจูน ${target}, ${value} µs ใน ${result.routine} แล้ว · พร้อม compile/upload หรือ export Arduino`);}catch(error){setNotice(error instanceof Error?error.message:String(error));}
   }
 
   function commandStep(name: string) {

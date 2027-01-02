@@ -1,7 +1,8 @@
-import {validGates, type GatePair} from '../flight/servo-gates';
+import { validGates, type GatePair } from '../flight/servo-gates';
 import { servoPorts, type ServoPortName } from './servo-ports';
 export type ServoTuneSettings = {
   gates?: GatePair;
+  singleGate?: ServoPortName;
   armId: 'A1' | 'A2' | 'A3';
   port: ServoPortName;
   minimum: number;
@@ -28,22 +29,14 @@ export const defaultServoTuneSettings: ServoTuneSettings = {
 export function readServoTuneSettings(value: unknown): ServoTuneSettings {
   if (!value || typeof value !== 'object') return defaultServoTuneSettings;
   const item = value as Partial<ServoTuneSettings>;
-  const armId = ['A1', 'A2', 'A3'].includes(item.armId ?? '')
-    ? item.armId!
-    : defaultServoTuneSettings.armId;
-  const port = servoPorts.some((output) => output.name === item.port)
-    ? item.port!
-    : defaultServoTuneSettings.port;
+  const armId = ['A1', 'A2', 'A3'].includes(item.armId ?? '') ? item.armId! : defaultServoTuneSettings.armId;
+  const port = servoPorts.some((output) => output.name === item.port) ? item.port! : defaultServoTuneSettings.port;
   const minimum =
-    Number.isInteger(item.minimum) &&
-    item.minimum! >= 300 &&
-    item.minimum! < (item.maximum ?? 0)
+    Number.isInteger(item.minimum) && item.minimum! >= 300 && item.minimum! < (item.maximum ?? 0)
       ? item.minimum!
       : defaultServoTuneSettings.minimum;
   const maximum =
-    Number.isInteger(item.maximum) &&
-    item.maximum! > minimum &&
-    item.maximum! <= 3000
+    Number.isInteger(item.maximum) && item.maximum! > minimum && item.maximum! <= 3000
       ? item.maximum!
       : defaultServoTuneSettings.maximum;
   const pulse = Number.isInteger(item.pulse)
@@ -62,25 +55,17 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
         )
           return [];
         const savedMinimum =
-          Number.isInteger(value.minimum) &&
-          value.minimum >= 300 &&
-          value.minimum < value.pulse
+          Number.isInteger(value.minimum) && value.minimum >= 300 && value.minimum < value.pulse
             ? value.minimum
             : minimum;
         const savedMaximum =
-          Number.isInteger(value.maximum) &&
-          value.maximum > value.pulse &&
-          value.maximum <= 3000
+          Number.isInteger(value.maximum) && value.maximum > value.pulse && value.maximum <= 3000
             ? value.maximum
             : maximum;
         return [
           {
-            armId: ['A1', 'A2', 'A3'].includes(value.armId)
-              ? value.armId
-              : armId,
-            port: servoPorts.some((output) => output.name === value.port)
-              ? value.port
-              : port,
+            armId: ['A1', 'A2', 'A3'].includes(value.armId) ? value.armId : armId,
+            port: servoPorts.some((output) => output.name === value.port) ? value.port : port,
             angle: value.angle,
             pulse: value.pulse,
             minimum: savedMinimum,
@@ -89,5 +74,14 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
         ];
       })
     : [];
-  return { armId, port, minimum, maximum, pulse, savedValues, ...(item.gates && validGates(item.gates) ? {gates:item.gates} : {}) };
+  return {
+    armId,
+    port,
+    minimum,
+    maximum,
+    pulse,
+    savedValues,
+    ...(servoPorts.some((p) => p.name === item.singleGate) ? { singleGate: item.singleGate } : {}),
+    ...(item.gates && validGates(item.gates) ? { gates: item.gates } : {}),
+  };
 }

@@ -1,4 +1,4 @@
-import { pulseAt, type GatePair, type ServoCurve } from './servo-gates';
+import { chuteClear,pulseAt, type GatePair, type ServoCurve } from './servo-gates';
 import { hovering, judgeDuel, opening } from './duel-judge';
 import type { DroneBlueprint } from '@/drone/blueprint';
 import type { SimulationCommand, PhysicalRun } from '@/drone/simulation';
@@ -88,6 +88,7 @@ export type FlightConfig = {
     requireExit?:boolean;
     blueprint?: DroneBlueprint;
     servoGates?: GatePair;
+    singleGate?: import("./servo-gates").GatePort;
     servoCurves?: Record<number, ServoCurve>;
     servoMoveMs?: number;
     /** โหมดการเขียนโค้ด: any = ง่าย · drone = บังคับ drone. · parduino = บังคับ pArduino-> */
@@ -350,7 +351,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     }
     const gateCalibration: Partial<Record<PayloadChannel, typeof DEFAULT_GATE>> = {};
     const mappedGates = cfg.duel ? cfg.servoGates : undefined;
-    if (mappedGates) {
+    if (mappedGates && !cfg.singleGate) {
         gateCalibration[1] = mappedGates.left;
         gateCalibration[4] = mappedGates.right;
     }
@@ -1314,6 +1315,16 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     const labels:string[] = [];
                     for(const [port,degrees] of pairs) {
+                        if(cfg.singleGate){
+                            if(port!==cfg.singleGate) continue;
+                            for(const ch of [1,4] as const){
+                                const clear=chuteClear(ch===1?-13:13,degrees);
+                                setGate(ch,clear?DEFAULT_GATE.open:DEFAULT_GATE.closed,t);
+                                gateDegrees[ch]=degrees;
+                                labels.push(`PORT${port} · ${degrees}° ${ch===1?'ซ้าย':'ขวา'} ${clear?'เปิด':'ปิด'}`);
+                            }
+                            continue;
+                        }
                         const channel = mappedGates ? port===mappedGates.left.port ? 1 : port===mappedGates.right.port ? 4 : null : port;
                         if(channel === null || !isPayloadChannel(channel)) continue;
                         setGate(channel,degrees,t);

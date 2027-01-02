@@ -239,3 +239,51 @@ test('hard mode repeats every Studio route within 5 cm of the first flight', () 
     }
   }
 });
+
+import { restingLaunch } from '../src/flight/placement';
+import { chuteClear } from '../src/flight/servo-gates';
+
+test('blue KEY 2 resumes at KEY 1 checkpoint touchdown with the exact heading', () => {
+  const config = buildScenarioConfig(courses.find((m) => m.slug === 'duel-8-blue')!.config);
+  const source = `void setup(){drone.beginDefault();}
+ void loop(){drone.onKey1(flyMission);drone.onKey2(key2);}
+ void flyMission(){drone.calibrateAndDelay(3000);drone.takeOff();drone.wait(3000);drone.sh(30);
+ delay(200);drone.moveFastForward(208);drone.posHold();delay(300);drone.autoLand();}
+ void key2(){drone.calibrateAndDelay(3000);drone.takeOff();delay(3000);drone.sh(120);delay(250);
+ drone.moveFastRight(100);drone.posHold();delay(250);drone.moveFastForward(200);drone.posHold();delay(250);
+ drone.moveFastLeft(100);drone.posHold();delay(250);drone.moveFastBackward(200);drone.posHold();delay(250);
+ drone.moveFastLeft(100);drone.posHold();delay(250);drone.moveFastForward(250);drone.posHold();delay(250);
+ drone.moveFastRight(100);drone.posHold();delay(250);drone.autoLand();}`;
+  const code = simulatorSource(parseProgram(source), 120, 30);
+  const env = { difficulty: 'easy' as const, lights: LIGHTS_OFF };
+  const first = simulate(code, config, 0, 1, env);
+  const launch = restingLaunch(first, () => 0.2202);
+  assert.ok(launch);
+  assert.equal(launch.yaw, 180);
+  assert.ok(Math.abs(launch.y - config.start.y - 208) < 0.001);
+  const second = simulate(code, config, 0, 2, { ...env, launch });
+  assert.deepEqual(second.frames[0], { ...first.finalPosition, t: 0 });
+  assert.ok(second.events.some((e) => e.kind === 'takeoff'));
+});
+
+test('one horizontal arm switches outlets and full delivery works on a single port', () => {
+  assert.deepEqual(
+    [0, 55, 90, 125, 180].map((a) => [-13, 13].map((x) => chuteClear(x, a))),
+    [
+      [true, true],
+      [false, true],
+      [false, false],
+      [true, false],
+      [true, true],
+    ],
+  );
+  const code = duelSketch(red.config, undefined, 3)!;
+  assert.ok(!code.includes('servoAngleDual'));
+  const result = simulate(
+    simulatorSource(parseProgram(code), 120, 30),
+    { ...cfg, singleGate: 3, servoMoveMs: 2600 },
+    0,
+    1,
+  );
+  assert.equal(result.score, 100);
+});
