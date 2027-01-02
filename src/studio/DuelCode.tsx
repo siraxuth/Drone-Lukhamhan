@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { maxScore, type ScenarioConfig } from '@/lib/scenarios';
 import type { FlightConfig } from '@/flight/engine';
 import { simulate } from '@/flight/engine';
+import { blueStage8I2Sketch, blueStage8K3DualSketch } from './blue-stage8-i2';
 import { blueStage8Sketch } from './blue-stage8';
 import { duelSketch } from './duel-sketch';
 import { parseProgram } from './program';
@@ -13,17 +14,25 @@ import { simulatorSource } from './simulator-adapter';
 export function DuelCode({
   config,
   flight,
+  fourKeys = false,
   apply,
 }: {
   config: ScenarioConfig;
   flight: FlightConfig;
+  fourKeys?: boolean;
   apply: (text: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const practiceI2 = flight.duelK1K4 && flight.singleGate !== undefined;
+  const practiceKeys = fourKeys ? 'K1–K4' : 'K1–K3';
   const source = useMemo(
-    () => flight.duelK1K4 ? blueStage8Sketch(flight.servoGates) : duelSketch(config, flight.servoGates, flight.singleGate, flight.fan),
-    [config, flight.duelK1K4, flight.servoGates, flight.singleGate, flight.fan],
+    () => {
+      if (practiceI2) return blueStage8I2Sketch(flight.singleGate, flight.fan);
+      if (flight.duelK1K4) return fourKeys ? blueStage8Sketch(flight.servoGates) : blueStage8K3DualSketch(flight.servoGates);
+      return duelSketch(config, flight.servoGates, flight.singleGate, flight.fan);
+    },
+    [config, fourKeys, practiceI2, flight.duelK1K4, flight.servoGates, flight.singleGate, flight.fan],
   );
   const score = useMemo(() => {
     if (!source || !open || flight.duelK1K4) return null;
@@ -40,7 +49,7 @@ export function DuelCode({
     const url = URL.createObjectURL(new Blob([source], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = flight.duelK1K4 ? 'Blue-Stage8-K1-K4.ino' : 'Duel_' + config.duel?.side + '_' + config.duel?.stage + '.ino';
+    link.download = practiceI2 ? 'Blue-Stage8-K3-I2.ino' : flight.duelK1K4 ? (fourKeys ? 'Blue-Stage8-K1-K4.ino' : 'Blue-Stage8-K3-Dual.ino') : 'Duel_' + config.duel?.side + '_' + config.duel?.stage + '.ino';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
@@ -53,7 +62,7 @@ export function DuelCode({
       }}
     >
       <Button size="sm" onClick={() => setOpen(true)}>
-        {flight.duelK1K4 ? 'โค้ดบิน K1–K4' : 'โค้ดบิน KEY 1'}
+        {flight.duelK1K4 ? 'โค้ดบิน ' + practiceKeys : 'โค้ดบิน KEY 1'}
       </Button>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
@@ -63,7 +72,7 @@ export function DuelCode({
         {source ? (
           <>
             <p className="text-sm">
-              {flight.duelK1K4 ? 'เริ่มที่ RCSA หัว 180° กด K1 ถึง K4 ตามลำดับ' : score === null
+              {flight.duelK1K4 ? 'เริ่มที่ RCSA หัว 180° กด ' + practiceKeys + ' ตามลำดับ' : score === null
                 ? 'บินไม่จบ ลองปรับตำแหน่งหรือความสูงห่วง'
                 : 'ผลจำลองเบื้องต้น ' + score + ' / ' + maxScore(config) + ' คะแนน'}
             </p>

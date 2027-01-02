@@ -1,5 +1,5 @@
 import type { FlightConfig } from '@/flight/engine';
-import { defaultGates, dualCommand, type GatePair } from '@/flight/servo-gates';
+import { defaultFan, defaultGates, dualCommand, type GatePair } from '@/flight/servo-gates';
 const standardSketch = `// Drone Studio · ทีมน้ำเงิน ด่าน 8 · เริ่มหัว 180°
 // เซอร์โวสองตัว · ซ้าย PORT1 ขวา PORT4 · เติมที่ Reload
 #include "DroneEasy.hpp"
@@ -146,11 +146,12 @@ void key4() {
 }
 `;
 
-export function blueStage8Practice(flight: FlightConfig): FlightConfig {
+export function blueStage8Practice(flight: FlightConfig, mechanism: 'dual' | 'i2' = 'dual'): FlightConfig {
   return {
     ...flight,
     duelK1K4: true,
-    singleGate: undefined,
+    singleGate: mechanism === 'i2' ? flight.singleGate ?? 3 : undefined,
+    fan: mechanism === 'i2' ? { ...(flight.fan ?? defaultFan), capacity: 20 } : flight.fan,
     initialPayload: { L: 0, R: 0, installed: { 1: 10, 3: 0, 4: 10, 6: 0 } },
     platforms: flight.platforms.map(platform => platform.requiredBalls === undefined
       ? platform : { ...platform, requiredBalls: 10 }),

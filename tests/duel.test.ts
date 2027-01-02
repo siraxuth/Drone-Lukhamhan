@@ -1,5 +1,6 @@
 import { LIGHTS_OFF, type FlightEnvironment } from '../src/flight/environment';
 import { blueStage8Practice, blueStage8Sketch } from '../src/studio/blue-stage8';
+import { blueStage8I2Sketch, blueStage8K3DualSketch } from '../src/studio/blue-stage8-i2';
 import { bankDuelFlight } from '../src/flight/duel-judge';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -352,3 +353,42 @@ test('Studio blue stage 8 K1–K4 refills only at Reload and scores 10 balls per
   assert.deepEqual(completed.balls.map(ball => ball.count), [10, 10, 10, 10]);
   assert.equal(completed.duelScore, 67.5);
 });
+
+for (const mechanism of ['i2', 'dual'] as const) {
+  test('blue stage 8 K3 completes four deliveries using ' + mechanism, () => {
+    const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+    const servoGates = { left: { port: 2, closed: 11, open: 130 }, right: { port: 6, closed: 23, open: 127 } } as const;
+    const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), singleGate: 5, servoGates, servoMoveMs: 2600 }, mechanism);
+    const source = mechanism === 'i2' ? blueStage8I2Sketch(flight.singleGate, flight.fan) : blueStage8K3DualSketch(servoGates);
+    assert.equal(source.includes('servoAngleDual'), mechanism === 'dual');
+    assert.deepEqual([...new Set(source.match(/PORT\d/g))], mechanism === 'i2' ? ['PORT5'] : ['PORT2', 'PORT6']);
+    if (mechanism === 'dual') {
+      assert.ok(source.includes('servoAngle(PORT2, 130)'));
+      assert.ok(source.includes('servoAngle(PORT6, 127)'));
+    }
+    const code = simulatorSource(parseProgram(source), 120, 30);
+    let completed: NonNullable<FlightEnvironment['completed']> = { balls: [], balloons: [], platforms: [], boards: [], visits: [] };
+    let elapsed = 0;
+    let payload = flight.initialPayload;
+    const landings: NonNullable<ReturnType<typeof restingLaunch>>[] = [];
+    for (const key of [1, 2, 3]) {
+      const launch = landings.at(-1);
+      const result = simulate(code, { ...flight, initialPayload: payload }, 0, key, {
+        difficulty: 'easy', lights: LIGHTS_OFF, launch, completed, timeLimitMs: 180_000 - elapsed,
+      });
+      const landing = restingLaunch(result, () => 0.2202);
+      assert.ok(landing);
+      assert.equal(landing.yaw, 180);
+      if (launch) assert.deepEqual(result.frames[0], { ...launch, t: 0, z: 22.02 });
+      const reloads = result.events.filter(event => event.id === 'reload');
+      assert.equal(reloads.length, key === 3 ? 2 : 0);
+      completed = bankDuelFlight(completed, result);
+      payload = result.payloadRemaining;
+      landings.push(landing);
+      elapsed += result.duration - result.events.find(event => event.kind === 'takeoff')!.t;
+    }
+    assert.ok(Math.hypot(landings[2].x - flight.start.x, landings[2].y - flight.start.y) < 0.001);
+    assert.deepEqual(completed.balls, ['น้ำเงิน เป้า 2', 'น้ำเงิน เป้า 1', 'น้ำเงิน เป้า 3', 'โบนัสเขียว'].map(id => ({ id, count: 10 })));
+    assert.equal(completed.duelScore, 67.5);
+  });
+}
