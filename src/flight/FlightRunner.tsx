@@ -1194,8 +1194,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const toggleMute = () => {
     const next = !muted && !needsSoundActivation;
     setMuted(next);
-    const sound = startSound(next);
-    if (!next) sound.testOutput();
+    if (next) snd().setMuted(true);
+    else snd().testOutput(setSoundState);
     try { localStorage.setItem('flight-muted', next ? '1' : '0'); } catch { /* Settings are still applied for this run. */ }
   };
 

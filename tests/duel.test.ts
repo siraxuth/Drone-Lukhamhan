@@ -425,10 +425,10 @@ test('RCSA 2027 keeps the artwork orientation and applies the measured field spa
 });
 
 for (const rig of ['dual', 'i2'] as const) {
-  test(`RCSA 2027 scores reverse crossings and delivers five balls per port to all four targets (${rig})`, () => {
+  test(`RCSA 2027 releases five balls per port at each target without a wait after opening (${rig})`, () => {
     const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
     const flight = blueStage8Practice({
-      ...buildScenarioConfig(mission.config), rcsa2027: true, fieldSize: { width: rcsa2027Mat.width, length: rcsa2027Mat.length }, servoMoveMs: 2600,
+      ...buildScenarioConfig(mission.config), rcsa2027: true, fieldSize: { width: rcsa2027Mat.width, length: rcsa2027Mat.length }, servoMoveMs: rig === 'dual' ? 0 : 2600,
     }, rig);
     const code = simulatorSource(parseProgram(rcsa2027Sketch(flight)), 120, 30);
     let completed: NonNullable<FlightEnvironment['completed']> = { visits: [], balls: [], balloons: [], platforms: [], boards: [] };
@@ -459,6 +459,8 @@ for (const rig of ['dual', 'i2'] as const) {
         assert.deepEqual([payload.L, payload.R], [20, 20]);
       }
       if (key === 3) {
+        const openings = result.events.filter(event => event.kind === 'servo' && event.gatePositions?.[1] === 1 && event.gatePositions?.[4] === 1);
+        assert.equal(openings.length, 4);
         const drops = new Map<string, { L: number; R: number }>();
         for (const event of result.events.filter(event => event.kind === 'drop')) {
           assert.ok(event.id && event.from);
@@ -466,6 +468,11 @@ for (const rig of ['dual', 'i2'] as const) {
           drops.set(event.id, { L: previous.L + event.from.L, R: previous.R + event.from.R });
         }
         assert.deepEqual([...drops], ['น้ำเงิน เป้า 1', 'น้ำเงิน เป้า 2', 'น้ำเงิน เป้า 3', 'โบนัสเขียว'].map(id => [id, { L: 5, R: 5 }]));
+        for (const opening of openings) {
+          const falling = result.events.filter(event => event.kind === 'drop' && event.line === opening.line);
+          assert.equal(falling[0]?.t, opening.t);
+          assert.ok(falling.length > 1 && falling.at(-1)!.t > opening.t);
+        }
         assert.ok(crossesBackward(ring3));
         assert.ok(result.landedOnPad);
         assert.deepEqual([payload.L, payload.R], [0, 0]);

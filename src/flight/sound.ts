@@ -26,6 +26,7 @@ export class FlightAudio {
   private ctx: BaseAudioContext | null = null;
   private liveContext: AudioContext | null = null;
   private onState?: (state: FlightAudioState) => void;
+  private pendingTest = false;
   private master: GainNode | null = null;
   private bus: GainNode | null = null; // ทางเข้าของเอฟเฟกต์ (ผ่านเสียงสะท้อน)
   private motorGain: GainNode | null = null;
@@ -66,9 +67,11 @@ export class FlightAudio {
         this.connect(this.liveContext);
         this.liveContext.onstatechange = () => this.reportState();
       }
+      const context = this.liveContext;
       this.reportState();
-      if (this.liveContext.state !== 'running') {
-        void this.liveContext.resume().then(() => this.reportState(), () => this.reportState());
+      if (context.state !== 'running') {
+        const report = () => { if (this.liveContext === context) this.reportState(); };
+        void context.resume().then(report, report);
       }
     } catch {
       const report = this.onState;
@@ -78,7 +81,14 @@ export class FlightAudio {
   }
 
   private reportState() {
-    if (this.liveContext) this.onState?.(this.liveContext.state === 'running' ? 'running' : 'blocked');
+    if (!this.liveContext) return;
+    const running = this.liveContext.state === 'running';
+    this.onState?.(running ? 'running' : 'blocked');
+    if (running && this.pendingTest) {
+      this.pendingTest = false;
+      this.tone(620, 0.32, { gain: 0.24, attack: 0.018 });
+      this.tone(1240, 0.18, { gain: 0.035, attack: 0.018 });
+    }
   }
 
   private connect(ctx: BaseAudioContext) {
@@ -299,9 +309,12 @@ export class FlightAudio {
     }
   }
 
-  testOutput() {
-    this.tone(620, 0.32, { gain: 0.24, attack: 0.018 });
-    this.tone(1240, 0.18, { gain: 0.035, attack: 0.018 });
+  testOutput(onState: (state: FlightAudioState) => void) {
+    // Retry with a new device connection if the previous context never resumed.
+    if (this.liveContext && this.liveContext.state !== 'running') this.dispose();
+    this.setMuted(false);
+    this.pendingTest = true;
+    this.start(onState);
   }
 
   servo(at = 0) {
@@ -323,6 +336,7 @@ export class FlightAudio {
   stopMotor() { this.motor(0, 0); }
 
   dispose() {
+    this.pendingTest = false;
     [...this.motorOscs, ...this.guardRotors, this.whine].forEach((o) => { try { o?.stop(); } catch { /* หยุดไปแล้ว */ } });
     this.motorOscs = []; this.guardRotors = []; this.motorRatio = [];
     if (this.liveContext) {

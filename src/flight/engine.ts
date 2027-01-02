@@ -1418,7 +1418,6 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     break;
                 }
                 if(cfg.duel || twinRig || cfg.missionRules){
-                    if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     const labels:string[] = [];
                     const pairedRelease = !!(cfg.stage8Rig && cfg.rcsa2027 && mappedGates &&
                         [mappedGates.left, mappedGates.right].every(gate => {
@@ -1427,6 +1426,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                                 ? fanLayout(command.degrees, fan).tubes.some(tube => tube.clear)
                                 : command.degrees === gate.open);
                         }));
+                    if (!pairedRelease && cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     for (const { port, degrees } of commands) {
                         if(cfg.singleGate){
                             if(port!==cfg.singleGate) continue;
@@ -1452,6 +1452,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                                 const clear = layout.tubes.some(tube => tube.clear);
                                 setGate(channel, clear ? gate.open : gate.closed, t,
                                     clear && pairedRelease ? 5 : undefined);
+                                if (pairedRelease && clear) nextBall[channel] = t;
                                 gateDegrees[channel] = degrees;
                                 labels.push(`PORT${port} · ${degrees}°`);
                                 continue;
@@ -1461,6 +1462,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                             ? pairedRelease ? 5 : 10
                             : gate?.drops?.[degrees];
                         setGate(channel, degrees, t, limit);
+                        if (pairedRelease) nextBall[channel] = t;
                         if (limit !== undefined) {
                             labels.push(`PORT${port} · ${degrees}° · สูงสุด ${limit} ลูก`);
                             continue;
@@ -1469,6 +1471,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         labels.push(`PORT${port} · ${channel===1||channel===3?'ซ้าย':'ขวา'} ${degrees}° ${state}`);
                     }
                     if(labels.length) gateEvent(c.line,t,labels.join(' / '));
+                    if (pairedRelease) {
+                        // Start the two chute streams as the gate opens. The servo command
+                        // provides enough time for five balls even with no following wait().
+                        drainOpenGates(t, c.line);
+                        travel(0, 0, 0, 0, Math.max(cfg.servoMoveMs ?? 0, 5 * ballInterval), c.line);
+                    }
                 }
                 ev({kind:'servo',line:c.line,text:ports.map(p=>`PORT${p.port} → ${p.pulse} µs`).join(' · '),actuation:{type:'servo',ports}});
                 break;

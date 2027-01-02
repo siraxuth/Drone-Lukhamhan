@@ -12,7 +12,7 @@ export const rcsaRouteFields = {
   ringBufferCm: { label: 'ระยะออกพ้นแนวห่วง (ซม.)', value: 75, min: 25, max: 150 },
   k2HeightCm: { label: 'ความสูง K2 (ซม. · 0 = ตามห่วง)', value: 0, min: 0, max: 250 },
   k3HeightCm: { label: 'ความสูง K3 (ซม. · 0 = ตามห่วง)', value: 0, min: 0, max: 250 },
-  releaseWaitMs: { label: 'รอหลังเปิดเซอร์โว (ms)', value: 1600, min: 0, max: 6000 },
+  releaseWaitMs: { label: 'รอเพิ่มหลังเปิดเซอร์โว (ms)', value: 0, min: 0, max: 6000 },
 } as const;
 export type RcsaRouteTuning = Partial<Record<keyof typeof rcsaRouteFields, number>>;
 
@@ -90,9 +90,10 @@ export function rcsa2027Sketch(flight: FlightConfig, overrides: RcsaRouteTuning 
     ]),
     ...land,
   ];
+  const releaseWaitMs = value('releaseWaitMs');
   const drop = (index: number) => [
     '// PORT3 ซ้าย 5 ลูก + PORT6 ขวา 5 ลูก',
-    open(index), `drone.wait(${value('releaseWaitMs')});`, closed,
+    open(index), ...(releaseWaitMs ? [`drone.wait(${releaseWaitMs});`] : []), closed,
   ];
   const afterReturn = { x: ring3.x, y: bonus.y };
   const k3 = [
