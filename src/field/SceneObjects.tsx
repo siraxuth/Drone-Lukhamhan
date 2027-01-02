@@ -352,7 +352,7 @@ function TeamEquipment({ o, spec, playheadRef }: { o: Extract<SceneObject, {type
   return <>
     <DuelObject printed={spec.mat?.url === duelMat.url} measured={measured} o={o} register={register} />
     {measured && <MeasuredFootprint object={o} color={color} />}
-    {o.lane && <sprite position={p3(o.x, o.y, o.type === 'hoop' ? (o.zMax ?? 160) / 100 + 0.2 : measured ? 0.51 : 0.34)} scale={[0.22, 0.22, 1]}>
+    {o.lane && !(measured && o.type === 'platform') && <sprite position={p3(o.x, o.y, o.type === 'hoop' ? (o.zMax ?? 160) / 100 + 0.2 : measured ? 0.51 : 0.34)} scale={[0.22, 0.22, 1]}>
       <spriteMaterial map={label} />
     </sprite>}
   </>;

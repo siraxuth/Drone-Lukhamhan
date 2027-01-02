@@ -49,51 +49,77 @@ function BasketNet({ radius, rimHeight, color }: { radius: number; rimHeight: nu
   </group>;
 }
 
-function basketFace(source: THREE.Texture, center: { x: number; y: number }, width: number, color: string, lane?: number) {
+function basketFace(team: keyof typeof teamColors, lane?: number) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
-  const image = source.image as HTMLImageElement;
-  const size = image.width * width / rcsa2027.field;
-  // Keep the original emblem at the centre and redraw the track at full resolution.
-  ctx.drawImage(image, image.width * (0.5 + center.x / rcsa2027.field) - size / 2,
-    image.height * (0.5 - center.y / rcsa2027.field) - size / 2, size, size, 0, 0, 1024, 1024);
+  const color = teamColors[team];
+  ctx.fillStyle = '#101822';
+  ctx.fillRect(0, 0, 1024, 1024);
   ctx.translate(512, 512);
-  ctx.beginPath();
-  ctx.arc(0, 0, 504, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.strokeStyle = '#101822';
-  ctx.lineWidth = 120;
-  ctx.beginPath();
-  ctx.arc(0, 0, 450, 0, Math.PI * 2);
-  ctx.stroke();
+
   ctx.strokeStyle = color;
-  for (const [radius, thickness] of [[490, 8], [445, 4], [403, 3]]) {
+  for (const [radius, thickness] of [[476, 28], [423, 6], [302, 3]]) {
     ctx.lineWidth = thickness;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 8;
   for (let tick = 0; tick < 24; tick++) {
     const angle = tick * Math.PI / 12;
-    const inner = tick % 6 === 0 ? 410 : 458;
+    const inner = tick % 6 === 0 ? 348 : 386;
     ctx.beginPath();
     ctx.moveTo(inner * Math.cos(angle), inner * Math.sin(angle));
-    ctx.lineTo(480 * Math.cos(angle), 480 * Math.sin(angle));
+    ctx.lineTo(414 * Math.cos(angle), 414 * Math.sin(angle));
     ctx.stroke();
   }
-  ctx.font = 'bold 62px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#101822';
-  ctx.fillRect(-119, 317, 238, 70);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 52px sans-serif';
+  ctx.fillText('RCSA 2027', 0, -187);
   ctx.fillStyle = '#f5f7fa';
-  ctx.fillText(lane === undefined ? 'BONUS' : String(lane), 0, 354);
+  ctx.font = lane === undefined ? 'bold 132px sans-serif' : 'bold 288px sans-serif';
+  ctx.fillText(lane === undefined ? 'BONUS' : String(lane), 0, 4);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 52px sans-serif';
+  ctx.fillText({ red: 'RED', blue: 'BLUE', green: 'GREEN' }[team], 0, 190);
+
   const face = new THREE.CanvasTexture(canvas);
   face.colorSpace = THREE.SRGBColorSpace;
   face.anisotropy = 8;
   return face;
+}
+
+function RaisedBasket({ o, team, register }: {
+  o: Extract<SceneObject, { type: 'platform' }>;
+  team: keyof typeof teamColors;
+  register: Props['register'];
+}) {
+  const { lane } = o;
+  const color = teamColors[team];
+  const radius = o.r ?? rcsa2027.targetRadius;
+  const height = (o.height ?? rcsa2027.deckHeight) / 100;
+  const rimWidth = 0.014;
+  const map = useMemo(() => basketFace(team, lane), [team, lane]);
+  useEffect(() => () => map.dispose(), [map]);
+
+  return <group position={[o.x, 0, -o.y]}>
+    <mesh position-y={height / 2}>
+      <cylinderGeometry args={[radius, radius, height, 64, 1, true]} />
+      <meshStandardMaterial color={color} roughness={0.58} />
+    </mesh>
+    <mesh rotation-x={-Math.PI / 2} position-y={height}>
+      <ringGeometry args={[radius - rimWidth, radius, 64]} />
+      <meshBasicMaterial color={color} ref={m => register(m, color)} />
+    </mesh>
+    <mesh rotation-x={-Math.PI / 2} position-y={height}>
+      <circleGeometry args={[radius - rimWidth, 64]} />
+      <meshBasicMaterial map={map} toneMapped={false} />
+    </mesh>
+    <BasketNet radius={radius - rimWidth / 2} rimHeight={height} color={color} />
+  </group>;
 }
 
 function Deck({ o, register, printed, measured }: Props) {
@@ -142,10 +168,6 @@ function Deck({ o, register, printed, measured }: Props) {
           v.lane === o.lane &&
           (v.type !== 'pad' || (o.type === 'pad' && v.role === o.role)),
       ) ?? o;
-    if (measured && o.type === 'platform') {
-      const radius = original.type === 'platform' ? original.r ?? rcsa2027.targetRadius : rcsa2027.targetRadius;
-      return basketFace(source, original, radius * 2, teamColors[o.team!], o.lane);
-    }
     const tex = source.clone();
     tex.colorSpace = THREE.SRGBColorSpace;
     if (measured && o.type === 'pad') {
@@ -167,7 +189,7 @@ function Deck({ o, register, printed, measured }: Props) {
     height = (o.height ?? 15) / 100;
   const round = o.type === 'platform',
     size = round ? (o.r ?? 0.425) * 2 : (o.size ?? 0.85);
-  if (round && (measured || !printed)) {
+  if (round && !printed) {
     const radius = size / 2;
     const wall = 0.02;
     return (
@@ -242,6 +264,7 @@ function Deck({ o, register, printed, measured }: Props) {
 }
 
 export function DuelObject({ o, register, printed, measured }: Props) {
+  if (measured && o.type === 'platform' && o.team) return <RaisedBasket o={o} team={o.team} register={register} />;
   if (o.type !== 'hoop') return <Deck printed={printed} measured={measured} o={o} register={register} />;
   const color = teamColors[o.team!],
     arch = o.shape === 'arch',
