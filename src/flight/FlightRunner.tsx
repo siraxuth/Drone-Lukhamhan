@@ -21,7 +21,7 @@ import type { RuleEvent } from '@/rules/types';
 import { detectQuality } from '@/scene/quality';
 import { DRONE_MODEL, STUDIO_AIRFRAME, DRACO_DECODER_PATH } from '@/lib/drone-assets';
 import { useGLTF, useTexture } from '@react-three/drei';
-import { Box, CircleHelp, Footprints, Keyboard, Gamepad2, Braces, Layers, Lightbulb, Maximize2, Minimize2, Pause, Play, RotateCcw, Ruler, Video, Volume2, VolumeX } from 'lucide-react';
+import { Box, CircleHelp, Footprints, Keyboard, Gamepad2, Braces, Layers, Lightbulb, Maximize2, Minimize2, PanelBottom, Pause, Play, RotateCcw, Ruler, Video, Volume2, VolumeX } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildConfig, toField } from './config';
@@ -45,7 +45,7 @@ import type { CapturePhoneFrame } from './phone-remote';
 import { NEUTRAL_STICK, RADIO_READY_MS } from './radio-physics';
 import { WalkGuide } from './WalkGuide';
 import { localPlacement, placementHeading, placementStep, restingLaunch, type LaunchPose } from './placement';
-import { FlightAudio } from './sound';
+import { FlightAudio, type FlightAudioState } from './sound';
 import { FieldMeasure } from './FieldMeasure';
 import type { Measurement } from './measurements';
 import { dimensionTargets } from '@/field/dimension-targets';
@@ -215,12 +215,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [landingCallout, setLandingCallout] = useState<{ id: number; points: number; target: string } | null>(null);
   const [log, setLog] = useState<SimEvent[]>([]);
   const [muted, setMuted] = useState(false);
+  const [soundState, setSoundState] = useState<FlightAudioState>('idle');
   const [supports3d, setSupports3d] = useState(false);
   const [mode, setMode] = useState<'pending' | '2d' | '3d'>('pending');
   useEffect(() => {
     if (!initialView && !studioMode && scene?.objects.some(o => o.type === 'pad' ? o.role === 'reload' : o.type === 'platform' && o.reload)) setView('arena');
   }, [scene, initialView]);
   const [expanded, setExpanded] = useState(false);
+  const [showMissionDock, setShowMissionDock] = useState(true);
 
   useEffect(() => {
     if (controlsBlocked) walkInputRef.current = { forward: 0, right: 0, lookX: 0, lookY: 0 };
@@ -368,6 +370,12 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   }, [dedicatedRemote, previewKey, walkGuideOpen, lightsOpen, placing, keyPickerOpen, cancelPlacement, closeWalkGuide, fullHeightField, mode, openWalkGuide]);
 
   const snd = () => (audio.current ??= new FlightAudio());
+  const startSound = (silent: boolean) => {
+    const sound = snd();
+    sound.setMuted(silent);
+    if (!silent) sound.start(setSoundState);
+    return sound;
+  };
 
   const reset = useCallback(() => {
     if (pendingKeyTap.current) clearTimeout(pendingKeyTap.current.timer);
@@ -893,6 +901,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       setRescueStatus('วางโดรนก่อนเริ่มบิน');
       return;
     }
+    const a = startSound(muted);
     const generation=++physicsGeneration.current;
     if (!flyRadio) keyboardRun.current = false;
     radioRun.current = flyRadio;
@@ -972,9 +981,6 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const startAlt = launchPose ? groundAltitudeAt(launchPose.x, launchPose.y) : IDLE.alt;
     poseRef.current = { ...IDLE, alt: startAlt, ...(start ? { x: start.x, y: start.y, yaw: launchPose!.yaw } : {}) };
     playheadRef.current = 0;
-    const a = snd();
-    a.setMuted(muted);
-    a.start();
     // นับถอยหลัง 3-2-1 แล้วเริ่มบิน
     setPlaying(true);
     setManualActive(false);
@@ -1097,6 +1103,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (remoteManual || (radioMode && !fromManualLanding)) { setRescueStatus(`กด ${e01Manual === null ? 'K1' : 'ปุ่มโหมดบนรีโมต'} กลับโหมดเขียนโค้ดก่อน`); return; }
     const binding = keyBindings.find(item => item.key === key);
     if (!binding?.doubleFunctionName) { void play(key); return; }
+    startSound(muted);
     const pending = pendingKeyTap.current;
     if (pending && pending.key === key) {
       clearTimeout(pending.timer);
@@ -1136,7 +1143,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const togglePause = () => {
     if (!resultRef.current || reloadPrompt) return;
     if (playing) { clearInterval(run.current.count); cancelAnimationFrame(run.current.raf); audio.current?.motor(0, 0); setPlaying(false); }
-    else { setPlaying(true); run.current.last = performance.now(); run.current.raf = requestAnimationFrame(tick); }
+    else { startSound(muted); setPlaying(true); run.current.last = performance.now(); run.current.raf = requestAnimationFrame(tick); }
   };
 
   const refillRoom = (stock: Payload, channel: 1 | 4) =>
@@ -1160,11 +1167,17 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     run.current.raf = requestAnimationFrame(tick);
   };
 
+  const needsSoundActivation = soundState !== 'running';
+  const soundLabel = muted ? t('เปิดเสียง', 'Unmute')
+    : soundState === 'idle' ? t('เปิดและทดสอบเสียง', 'Enable and test sound')
+    : needsSoundActivation ? t('ลองเปิดเสียงอีกครั้ง', 'Retry audio')
+    : t('ปิดเสียง', 'Mute');
   const toggleMute = () => {
-    const m = !muted;
-    setMuted(m);
-    audio.current?.setMuted(m);
-    try { localStorage.setItem('flight-muted', m ? '1' : '0'); } catch { /* ไม่มี storage ก็ไม่เป็นไร */ }
+    const next = !muted && !needsSoundActivation;
+    setMuted(next);
+    const sound = startSound(next);
+    if (!next) sound.testOutput();
+    try { localStorage.setItem('flight-muted', next ? '1' : '0'); } catch { /* Settings are still applied for this run. */ }
   };
 
   // 2D: ตำแหน่งโดรนบนแผนผังตามเวลา (ใช้เมื่อเครื่องไม่ไหวหรือผู้ใช้เลือก)
@@ -1201,9 +1214,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
   const loadBalls = () => {
     if (!readyLoad || pendingLoad.current) return;
-    const sound = snd();
-    sound.setMuted(muted);
-    sound.start();
+    const sound = startSound(muted);
     if (cfg.rcsa2027) {
       for (let i = 0; i < 12; i++) later(() => sound.ballImpact(false, 0.45), 18 * i);
     } else sound.sfx('load');
@@ -1553,6 +1564,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   </>);
   const displayScore = (raw: number) => cfg.stage8Rig && cfg.duel ? stage8PracticeScore(raw, cfg.duel) : raw;
   const stagePoints = displayScore(scoreCarry + progress.reduce((sum, event) => sum + (event.points ?? 0), 0));
+  const compactDock = studioMode && expanded;
+  const runningWithoutKeyInput = flightInProgress && (!keyboardFlying || remoteManual);
   const flightModeControls = studioMode && cfg.rcsa2027 && !dedicatedRemote && !previewKey && (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('โหมดบิน', 'Flight mode')}>
       {[false, true].map(manual => {
@@ -1581,21 +1594,24 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       {started && <Button size="sm" variant="ghost" className="ml-auto" onClick={reset}>เริ่มใหม่</Button>}
     </div>
   );
-  const missionControls = !dedicatedRemote && !bigPlay && <section className={studioMode ? "grid gap-2 border-t border-line bg-surface px-2 py-2" : directFlight ? "flex flex-wrap items-center gap-2" : "grid gap-2 squircle-2xl border border-line bg-surface p-3"} data-tour={previewKey ? undefined : "sim-keys"} aria-label={directFlight ? t("ควบคุมการบิน", "Flight controls") : t("ปุ่มรีโมต", "Remote keys")}>
+  const missionControls = !dedicatedRemote && !bigPlay && <section className={compactDock ? "flex min-w-0 flex-wrap items-center gap-1.5" : studioMode ? "grid gap-2 border-t border-line bg-surface px-2 py-2" : directFlight ? "flex flex-wrap items-center gap-2" : "grid gap-2 squircle-2xl border border-line bg-surface p-3"} data-tour={previewKey ? undefined : "sim-keys"} aria-label={directFlight ? t("ควบคุมการบิน", "Flight controls") : t("ปุ่มรีโมต", "Remote keys")}>
         {flightModeControls}
         {directFlight ? <div className="flex flex-wrap items-center gap-3">
           <Button className="min-h-10" disabled={!canStartDirect} onClick={startDirect}><Play aria-hidden />{startLabel}</Button>
           {directStatus && <p role="status" className={`text-sm ${codeErrors.length ? "text-destructive" : "text-muted-foreground"}`}>{directStatus}</p>}
         </div> : <>
-        <div>
+        {!compactDock && <div>
           <h3 className="font-bold">{t("ปุ่มรันภารกิจ", "Mission keys")}</h3>
           <p aria-live="polite" className={`text-xs leading-5 ${codeErrors.length && !flightInProgress ? 'text-destructive' : 'text-muted-foreground'}`}>
             {cfg.stage8Rig && keyBindings.length > 0 && !flightInProgress && !codeErrors.length
               ? (loadedOnce ? `ซ้าย ${loaded.L}/20 · ขวา ${loaded.R}/20` : readyLoad ? 'จอดที่ Reload แล้ว' : 'ลงที่ Reload แล้วกด Load เพื่อเติมบอล')
               : remoteStatus}
           </p>
-        </div>
-        {(() => {
+        </div>}
+        {compactDock && runningWithoutKeyInput && <span role="status" className="px-1 text-xs text-muted-foreground">
+          {playing ? activeKey ? t(`กำลังบิน K${activeKey}`, `Flying K${activeKey}`) : t('กำลังบิน', 'Flying') : t('หยุดชั่วคราว', 'Paused')}
+        </span>}
+        {(!compactDock || !runningWithoutKeyInput) && (() => {
           const allKeys = remoteKeys ?? Array.from({ length: 12 }, (_, index) => index + 1);
           const renderKey = (key: number) => {
             const binding = keyBindings.find((entry) => entry.key === key);
@@ -1616,17 +1632,19 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
               : t("พร้อมกด", "Ready");
             return (
               <Button key={key} type="button" variant={disabled || flightInProgress || remoteManual ? 'outline' : 'default'}
-                className="h-auto min-h-11 min-w-0 flex-col items-start gap-0.5 px-1.5 py-1 text-left disabled:border-line disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100"
+                size={compactDock ? 'sm' : 'default'}
+                className={compactDock ? 'min-h-8' : "h-auto min-h-11 min-w-0 flex-col items-start gap-0.5 px-1.5 py-1 text-left disabled:border-line disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100"}
+                title={compactDock ? status : undefined}
                 disabled={disabled} onClick={() => pressKey(key)}>
                 <span className="flex w-full flex-wrap items-center justify-between gap-x-1">
                   <span className="text-xs font-bold">{cfg.stage8Rig && key <= 3 ? `K${key} · ${['จุดตรวจ', 'ลอดห่วง', 'ส่งบอล'][key - 1]}` : `KEY ${key}`}</span>
-                  <span className="text-xs">{status}</span>
+                  {!compactDock && <span className="text-xs">{status}</span>}
                 </span>
-                {binding && <span className="w-full truncate font-mono text-xs font-normal">{blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span>}
+                {!compactDock && binding && <span className="w-full truncate font-mono text-xs font-normal">{blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span>}
               </Button>
             );
           };
-          const gridClass = remoteKeys ? 'grid grid-cols-2 gap-2'
+          const gridClass = compactDock ? 'flex flex-wrap gap-1' : remoteKeys ? 'grid grid-cols-2 gap-2'
             : studioMode && fullHeightField ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,7.5rem),1fr))] gap-1.5'
             : 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 xl:grid-cols-6';
           // ตัวจำลองหลัก: แสดงเฉพาะ KEY ที่ผูกแล้ว ปุ่มที่ว่างพับไว้ ไม่ให้ 10 ช่อง "ยังไม่ผูก" บังตา
@@ -1635,7 +1653,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           const free = allKeys.filter((key) => !bound.includes(key));
           return <>
             {bound.length > 0 && <div className={gridClass}>{bound.map(renderKey)}</div>}
-            {free.length > 0 && !cfg.stage8Rig && (
+            {free.length > 0 && !cfg.stage8Rig && !compactDock && (
               <details className="text-xs text-muted-foreground">
                 <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{t("KEY ที่ยังไม่ผูก", "Unbound keys")} ({free.length}) · {blockCommandCounts ? t('ต่อคำสั่งไว้ใต้บล็อก KEY', 'Connect commands below a KEY block') : t("ผูกเพิ่มได้ใน loop()", "Bind keys in loop()")}</summary>
                 <div className={gridClass + ' mt-1'}>{free.map(renderKey)}</div>
@@ -1644,7 +1662,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           </>;
         })()}
         </>}
-        {cfg.stage8Rig && <div>
+        {cfg.stage8Rig && (!compactDock || !flightInProgress && !loadedOnce) && <div>
           <Button size="sm" variant={readyLoad ? 'default' : 'outline'} disabled={!readyLoad} onClick={loadBalls} title="Shift+S">
             {loadedOnce ? t('โหลดแล้ว', 'Loaded') : t('Load 40 ลูก', 'Load 40 balls')}
           </Button>
@@ -1889,6 +1907,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           {!directFlight && !dedicatedRemote && expanded && fullHeightField && <Button type="button" size="sm" variant={keyPickerOpen ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label={t("เลือกปุ่ม KEY", "Choose a key")} aria-expanded={keyPickerOpen} aria-controls="fullscreen-key-picker" title={remoteManual ? t("สลับกลับ coding ก่อนเลือก KEY", "Switch to coding mode to run a key.") : t("เลือกปุ่ม KEY · K", "Choose a key")} disabled={radioMode || remoteManual || placing} onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setLightsOpen(false); setKeyPickerOpen(current => !current); }}><Keyboard className="size-4" aria-hidden /><span className="hidden lg:inline">KEY</span></Button>}
           {expanded && fullHeightField && <Button type="button" size="sm" variant={lightsOpen ? 'default' : 'ghost'} className="h-9 min-w-9 gap-1 px-2" aria-label={t("ตั้งไฟสนาม", "Field lighting")} aria-expanded={lightsOpen} aria-controls="fullscreen-lights" title={t("ตั้งไฟพื้นและไฟด้านบน", "Adjust floor and overhead lights")} disabled={placing} onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setKeyPickerOpen(false); setLightsOpen(current => !current); }}><Lightbulb aria-hidden /><span className="hidden lg:inline">{t("ไฟสนาม", "Field lights")}</span></Button>}
           {!dedicatedRemote && (!studioMode || view==='walk') && fullHeightField && <Button type="button" size="sm" variant="ghost" className="h-9 min-w-9 gap-1 px-2" aria-label={t("วิธีเดินและบังคับ", "Movement and controls")} title={t("วิธีเดินและบังคับ", "Movement and controls")} onClick={openWalkGuide}><CircleHelp className="size-4" aria-hidden /><span className="hidden lg:inline">{t("วิธีเดิน", "Movement controls")}</span></Button>}
+          {expanded && studioMode && <>
+            <Button type="button" size="icon-sm" variant="ghost" onClick={toggleMute} aria-label={soundLabel} title={soundLabel}>
+              {muted || needsSoundActivation ? <VolumeX aria-hidden /> : <Volume2 aria-hidden />}
+            </Button>
+            <Button type="button" size="icon-sm" variant="ghost" aria-controls="studio-mission-dock" aria-expanded={showMissionDock}
+              aria-label={showMissionDock ? t('ซ่อนแถบภารกิจ', 'Hide mission bar') : t('แสดงแถบภารกิจ', 'Show mission bar')}
+              onClick={() => setShowMissionDock(show => !show)}><PanelBottom aria-hidden /></Button>
+          </>}
           <Button type="button" size="sm" variant="ghost" className="h-9 min-w-9 gap-1 px-2" aria-label={expanded ? t("ย่อสนาม 3 มิติ", "Exit full screen") : t("ขยายสนาม 3 มิติ", "Expand 3D field")} title={expanded ? t("ย่อสนาม", "Exit full screen") : t("ขยายสนาม", "Expand field")} onClick={() => { if (document.pointerLockElement) document.exitPointerLock(); setLightsOpen(false); setExpanded(current => !current); }}>
             {expanded ? <Minimize2 className="size-4" aria-hidden /> : <Maximize2 className="size-4" aria-hidden />}{!expanded && <span className="text-xs sm:hidden">{t("เต็มจอ", "Full screen")}</span>}
           </Button>
@@ -1987,8 +2013,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         )}
       </div>
 
-      {studioMode && (missionControls || quickControls) && (
-        <div className={expanded ? 'max-h-[40dvh] shrink-0 overflow-y-auto bg-surface px-2 pb-2' : 'grid gap-2'}>
+      {studioMode && (missionControls || quickControls) && (!expanded || showMissionDock) && (
+        <div id="studio-mission-dock" className={expanded ? 'flex max-h-[25dvh] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 overflow-y-auto border-t border-line bg-surface px-2 py-1' : 'grid gap-2'}>
           {missionControls}
           {quickControls}
         </div>
@@ -2042,7 +2068,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       {studioMode && !dedicatedRemote && !previewKey && <div className="flex flex-wrap items-center gap-2 text-xs">
         <span>ความเร็ว</span>
         {[1,2,4].map(rate=><Button size="sm" key={rate} variant={rate===speed?'secondary':'ghost'} aria-pressed={rate===speed} onClick={()=>setSpeed(rate)}>{rate}×</Button>)}
-        <Button className="ml-auto" variant="ghost" size="sm" onClick={toggleMute}>{muted?'เปิดเสียง':'ปิดเสียง'}</Button>
+        <Button className="ml-auto" variant="ghost" size="sm" onClick={toggleMute}>{soundLabel}</Button>
+        {soundState === 'blocked' && !muted && <span role="status">{t('กดลองเปิดเสียงอีกครั้ง', 'Select Retry audio to resume sound.')}</span>}
+        {soundState === 'unavailable' && !muted && <span role="status">{t('เปิดระบบเสียงของแอปไม่ได้', 'Could not start audio.')}</span>}
       </div>}
       <details open={!studioMode || dedicatedRemote || !cfg.stage8Rig} className={!studioMode || dedicatedRemote || !cfg.stage8Rig?'contents':'text-sm'}>
       <summary className={!studioMode || dedicatedRemote || !cfg.stage8Rig?'hidden':'cursor-pointer py-1 text-muted-foreground'}>ปุ่มอื่นและการบังคับเอง</summary>
@@ -2088,7 +2116,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
               ))}
             </div>
           )}
-          <Button variant="outline" className="h-10 px-3 text-base" onClick={toggleMute} aria-label={muted ? t("เปิดเสียง", "Unmute") : t("ปิดเสียง", "Mute")}>{muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />} <span className="max-sm:hidden">{muted ? t("เปิดเสียง", "Unmute") : t("ปิดเสียง", "Mute")}</span></Button>
+          <Button variant="outline" className="h-10 px-3 text-base" onClick={toggleMute} aria-label={soundLabel}>{muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />} <span className="max-sm:hidden">{muted ? t("เปิดเสียง", "Unmute") : t("ปิดเสียง", "Mute")}</span></Button>
           {!studioMode && <Button variant="outline" className="h-10 px-3 text-base" onClick={() => {
             if (view === 'walk') chooseView('chase');
             setMode(mode === '3d' ? '2d' : '3d');

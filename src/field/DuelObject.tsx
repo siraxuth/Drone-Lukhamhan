@@ -2,8 +2,10 @@ import { useTexture, RoundedBox } from '@react-three/drei';
 import { useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { duelCourses, duelMat, teamColors } from './duel';
-import { rcsa2027, rcsa2027Mat } from './rcsa-2027';
+import { rcsa2027, rcsa2027Course, rcsa2027Mat } from './rcsa-2027';
 import type { SceneObject } from '@/lib/scenarios';
+
+const measuredArtwork = rcsa2027Course(duelCourses[0].config).objects;
 
 type Props = {
   o: Extract<SceneObject, { type: 'pad' | 'hoop' | 'platform' }>;
@@ -87,7 +89,7 @@ function Deck({ o, register, printed, measured }: Props) {
     }
     const tex = source.clone();
     const original =
-      duelCourses[0].config.objects.find(
+      (measured ? measuredArtwork : duelCourses[0].config.objects).find(
         (v) =>
           v.team === o.team &&
           v.type === o.type &&
@@ -95,10 +97,13 @@ function Deck({ o, register, printed, measured }: Props) {
           (v.type !== 'pad' || (o.type === 'pad' && v.role === o.role)),
       ) ?? o;
     tex.colorSpace = THREE.SRGBColorSpace;
-    if (measured && o.type === 'pad') {
-      const repeat = (o.size ?? rcsa2027.padSize) / rcsa2027.field;
+    if (measured && (o.type === 'pad' || o.type === 'platform')) {
+      const width = original.type === 'platform'
+        ? 2 * (original.r ?? rcsa2027.targetRadius)
+        : original.type === 'pad' ? (original.size ?? rcsa2027.padSize) : rcsa2027.padSize;
+      const repeat = width / rcsa2027.field;
       tex.repeat.set(repeat, repeat);
-      tex.offset.set(0.5 + o.x / rcsa2027.field - repeat / 2, 0.5 + o.y / rcsa2027.field - repeat / 2);
+      tex.offset.set(0.5 + original.x / rcsa2027.field - repeat / 2, 0.5 + original.y / rcsa2027.field - repeat / 2);
     } else {
       tex.repeat.set(0.085, 0.085);
       tex.offset.set(0.5 + original.x / 10 - 0.0425, 0.5 + original.y / 10 - 0.0425);
@@ -119,6 +124,10 @@ function Deck({ o, register, printed, measured }: Props) {
     return (
       <group position={[o.x, 0, -o.y]}>
         <mesh position-y={wall / 2}><cylinderGeometry args={[radius, radius, wall, 64]}/><meshStandardMaterial color="#202936" /></mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={wall + 0.001}>
+          <circleGeometry args={[radius - wall, 64]} />
+          <meshBasicMaterial map={map} toneMapped={false} />
+        </mesh>
         <mesh position-y={height / 2}>
           <cylinderGeometry args={[radius, radius, height, 64, 1, true]}/>
           <meshStandardMaterial color={color} roughness={0.45} />

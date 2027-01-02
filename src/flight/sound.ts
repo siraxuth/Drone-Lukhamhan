@@ -3,7 +3,8 @@
  * เสียงมอเตอร์และเสียงกระทบประกอบจากคลื่นสังเคราะห์กับสัญญาณรบกวน
  * ต้องเรียก start() จากการกดปุ่มของผู้ใช้ก่อน (เบราว์เซอร์ไม่อนุญาตให้เล่นเสียงเอง)
  */
-const VOLUME = 0.32;
+const VOLUME = 0.50;
+export type FlightAudioState = "idle" | "running" | "blocked" | "unavailable";
 // โน้ตเพนทาโทนิก: ติ๊งต่อเนื่องแล้วฟังไม่ขัดหู
 const PENTA = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093];
 
@@ -24,6 +25,7 @@ type RotorSound = {
 export class FlightAudio {
   private ctx: BaseAudioContext | null = null;
   private liveContext: AudioContext | null = null;
+  private onState?: (state: FlightAudioState) => void;
   private master: GainNode | null = null;
   private bus: GainNode | null = null; // ทางเข้าของเอฟเฟกต์ (ผ่านเสียงสะท้อน)
   private motorGain: GainNode | null = null;
@@ -47,12 +49,36 @@ export class FlightAudio {
 
   get ready() { return !!this.ctx; }
 
-  start() {
-    if (this.ctx) { void this.liveContext?.resume(); return; }
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    this.liveContext = new AC();
-    this.connect(this.liveContext);
+  start(onState?: (state: FlightAudioState) => void) {
+    if (onState) this.onState = onState;
+    if (this.ctx && !this.liveContext) return;
+
+    try {
+      if (this.liveContext?.state === 'closed') {
+        const report = this.onState;
+        this.dispose();
+        this.onState = report;
+      }
+      if (!this.liveContext) {
+        const Context = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Context) { this.onState?.('unavailable'); return; }
+        this.liveContext = new Context();
+        this.connect(this.liveContext);
+        this.liveContext.onstatechange = () => this.reportState();
+      }
+      this.reportState();
+      if (this.liveContext.state !== 'running') {
+        void this.liveContext.resume().then(() => this.reportState(), () => this.reportState());
+      }
+    } catch {
+      const report = this.onState;
+      this.dispose();
+      report?.('unavailable');
+    }
+  }
+
+  private reportState() {
+    if (this.liveContext) this.onState?.(this.liveContext.state === 'running' ? 'running' : 'blocked');
   }
 
   private connect(ctx: BaseAudioContext) {
@@ -68,8 +94,9 @@ export class FlightAudio {
     comp.ratio.value = 3;
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : VOLUME;
-    this.rotorPosition = ctx.createStereoPanner();
-    this.rotorPosition.connect(this.master);
+    this.rotorPosition = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    const rotorOutput = this.rotorPosition ?? this.master;
+    this.rotorPosition?.connect(this.master);
     this.master.connect(soften).connect(comp).connect(ctx.destination);
 
     // เสียงสะท้อนบางๆ ให้เสียงนุ่ม (หน่วง 0.16 วิ ย้อนกลับ 25% ตัดเสียงสูงทุกรอบ)
@@ -140,7 +167,7 @@ export class FlightAudio {
       this.motorRatio.push(ratio);
     }
     jitter.start();
-    voices.connect(this.motorFilter).connect(body).connect(this.motorGain).connect(this.rotorPosition);
+    voices.connect(this.motorFilter).connect(body).connect(this.motorGain).connect(rotorOutput);
 
     // เสียงหวีดของมอเตอร์ (ความถี่สูง เบามาก)
     this.whine = ctx.createOscillator();
@@ -148,7 +175,7 @@ export class FlightAudio {
     this.whine.frequency.value = 2600;
     this.whineGain = ctx.createGain();
     this.whineGain.gain.value = 0;
-    this.whine.connect(this.whineGain).connect(this.rotorPosition);
+    this.whine.connect(this.whineGain).connect(rotorOutput);
     this.whine.start();
 
     // เสียงลมตีใบพัด: กว้างตั้งแต่ย่านกลางถึงสูง
@@ -164,7 +191,7 @@ export class FlightAudio {
     this.airFilter.Q.value = 0.5;
     this.airGain = ctx.createGain();
     this.airGain.gain.value = 0;
-    air.connect(airHp).connect(this.airFilter).connect(this.airGain).connect(this.rotorPosition);
+    air.connect(airHp).connect(this.airFilter).connect(this.airGain).connect(rotorOutput);
     air.start();
   }
 
@@ -272,6 +299,11 @@ export class FlightAudio {
     }
   }
 
+  testOutput() {
+    this.tone(620, 0.32, { gain: 0.24, attack: 0.018 });
+    this.tone(1240, 0.18, { gain: 0.035, attack: 0.018 });
+  }
+
   servo(at = 0) {
     this.noise(0.14, { from: 1400, to: 680, gain: 0.055, q: 2.7, at });
     this.tone(183, 0.035, { to: 88, gain: 0.045, attack: 0.003, at: at + 0.12 });
@@ -293,7 +325,11 @@ export class FlightAudio {
   dispose() {
     [...this.motorOscs, ...this.guardRotors, this.whine].forEach((o) => { try { o?.stop(); } catch { /* หยุดไปแล้ว */ } });
     this.motorOscs = []; this.guardRotors = []; this.motorRatio = [];
-    void this.liveContext?.close();
+    if (this.liveContext) {
+      this.liveContext.onstatechange = null;
+      if (this.liveContext.state !== 'closed') void this.liveContext.close().catch(() => {});
+    }
+    this.onState = undefined;
     this.liveContext = null;
     this.ctx = null;
   }
