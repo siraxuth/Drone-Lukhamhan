@@ -32,6 +32,7 @@ export type FlightEnvironment = {
   launch?: { x: number; y: number; yaw: number }; // engine centimetres
   timeLimitMs?: number;
   completed?: {
+    duelScore?: number;
     balls: Array<{ id: string; count: number }>;
     balloons: string[];
     platforms: string[];

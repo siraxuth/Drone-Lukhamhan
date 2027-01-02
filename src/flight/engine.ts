@@ -84,6 +84,7 @@ export function breeze(seed: number, t: number, dt: number) {
 
 export type FlightConfig = {
     duel?: import('../field/duel').Duel;
+    duelK1K4?: boolean;
     fieldSize?: FieldSize;
     requireExit?:boolean;
     blueprint?: DroneBlueprint;
@@ -142,6 +143,7 @@ export type SimEvent = {
     ok?: boolean;
     id?: string;
     points?: number;
+    creditedBalls?: number;
     /** จำนวนบอลที่ปล่อย/บรรจุ (ใช้ซิงก์เสียงและภาพ) */ n?: number;
     /** ระยะเวลาของเหตุการณ์ (มิลลิวินาที) */ dur?: number;
     /** จำนวนบอลที่ปล่อยจากแต่ละชุด */ from?: { L: number; R: number };
@@ -1516,7 +1518,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         });
 
     if(cfg.duel && (timedOut||crashed)) stopTime=t;
-    const extra = cfg.duel ? judgeDuel(cfg,frames,events) : evalExtras(frames, cfg, environment?.completed?.visits);
+    const extra = cfg.duel ? judgeDuel(cfg, frames, events, environment?.completed) : evalExtras(frames, cfg, environment?.completed?.visits);
     if(cfg.duel) breakdown.length=0;
     breakdown.push(...extra.breakdown);
     const rawScore = breakdown.reduce((s, b) => s + b.points, 0);

@@ -1,4 +1,5 @@
 import { deliveryCount, laneCount } from '../field/duel';
+import type { FlightEnvironment } from './environment';
 import type { FlightConfig, Frame, FreeHoop, Result, SimEvent } from './engine';
 
 // Allow hover drift up to 10 cm/s but exclude a fly-through or an ongoing climb.
@@ -13,16 +14,18 @@ export function opening(h: FreeHoop, lateral: number, z: number) {
   return half - Math.hypot(lateral, z - (h.zMin + h.zMax) / 2);
 }
 
-export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]) {
+export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[], completed?: FlightEnvironment['completed']) {
+  const prior = cfg.duelK1K4 ? completed : undefined;
+  const perTarget = cfg.duelK1K4 ? 10 : 20;
   const { side, stage, radius = 30, holdMs = 1000, ceiling = 200, gatePoints = 5, landingPoints = 10 } = cfg.duel!;
   const visits: Result['visits'] = [];
   const breakdown: Result['breakdown'] = [];
   const gates = cfg.hoops?.filter((h) => h.team === side) ?? [];
   const check = cfg.platforms.find((p) => p.team === side && p.padRole === 'checkpoint');
-  const unlocked = new Set<number>();
-  const counts = new Map<string, number>();
-  let arch = false,
-    checked = false,
+  const unlocked = new Set(gates.flatMap(gate => gate.lane && prior?.visits.includes(gate.id) ? [gate.lane] : []));
+  const counts = new Map(prior?.balls.map(({ id, count }) => [id, count]));
+  let arch = gates.some(gate => gate.shape === 'arch' && prior?.visits.includes(gate.id)),
+    checked = !!check && !!prior?.visits.includes(check.id),
     since: number | undefined,
     opposite = false,
     high = false;
@@ -31,10 +34,15 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     if (points) breakdown.push({ label: text, points });
   };
   const drops = events.filter((e) => e.kind === 'drop').sort((a, b) => a.t - b.t);
+  const teamTargets = cfg.platforms.filter(p => p.team === side && p.lane);
+  const priorBalls = teamTargets.reduce((sum, p) => sum + (counts.get(p.id) ?? 0), 0);
+  const priorBonus = cfg.platforms.filter(p => p.team === 'green').reduce((sum, p) => sum + (counts.get(p.id) ?? 0), 0);
+  const teamQuota = cfg.duelK1K4 ? teamTargets.length * perTarget : 60;
   let next = 0,
-    balls = 0,
-    bonus = 0,
+    balls = priorBalls,
+    bonus = priorBonus,
     returned = false;
+  if (prior?.duelScore) breakdown.push({ label: 'คะแนนจากเที่ยวก่อน', points: prior.duelScore });
   function deliver(e: SimEvent) {
     const p = cfg.platforms.find((p) => p.id === e.id);
     e.points = 0;
@@ -43,8 +51,8 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     const reason = green
       ? stage < 7
         ? 'ด่านนี้ไม่มีโบนัส'
-        : balls < 60
-          ? 'ยังส่งบอลไม่ครบ 60 ลูก'
+        : balls < teamQuota
+          ? 'ยังส่งบอลไม่ครบ ' + teamQuota + ' ลูก'
           : !returned
             ? 'ต้องบินกลับผ่านห่วงก่อนรับโบนัส'
             : ''
@@ -56,7 +64,7 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
             ? 'ยังไม่ลอดห่วงหมายเลขนี้'
             : '';
     const before = counts.get(p.id) ?? 0;
-    const n = Math.min(e.n ?? 0, 20 - before, green ? 20 - bonus : deliveryCount[stage - 1] * 20 - balls);
+    const n = Math.min(e.n ?? 0, perTarget - before, green ? perTarget - bonus : deliveryCount[stage - 1] * perTarget - balls);
     if (reason || n <= 0) {
       e.ok = false;
       e.text = reason || 'ครบจำนวนแล้ว ไม่คิดคะแนนเพิ่ม';
@@ -66,8 +74,9 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     if (green) bonus += n;
     else balls += n;
     e.points = n * (green ? 1 : 0.75);
-    e.text = p.id + ' · ' + (before + n) + '/20 ลูก';
-    if (before + n === 20) visits.push({ id: p.id, t: e.t, kind: 'waypoint', points: 0 });
+    if (cfg.duelK1K4) e.creditedBalls = n;
+    e.text = p.id + ' · ' + (before + n) + '/' + perTarget + ' ลูก';
+    if (before + n === perTarget) visits.push({ id: p.id, t: e.t, kind: 'waypoint', points: 0 });
   }
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1],
@@ -89,7 +98,7 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
       if (opening(h, lat, a.z + (b.z - a.z) * u) < 14) continue;
       const t = a.t + (b.t - a.t) * u;
       if (start >= 0) {
-        if (h.shape === 'circle' && balls >= 60) returned = true;
+        if (h.shape === 'circle' && balls >= teamQuota) returned = true;
         else if (h.shape === 'circle' && !unlocked.has(h.lane!)) note(t, 'ย้อนทาง · ลอดไปทาง Reload เพื่อเปิดเป้า');
         continue;
       }
@@ -121,8 +130,8 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     }
   }
   while (next < drops.length) deliver(drops[next++]);
-  if (balls) breakdown.push({ label: 'ส่งบอลประจำทีม ' + balls + ' ลูก', points: balls * 0.75 });
-  if (bonus) breakdown.push({ label: 'โบนัสเขียว ' + bonus + ' ลูก', points: bonus });
+  if (balls > priorBalls) breakdown.push({ label: 'ส่งบอลประจำทีม ' + (balls - priorBalls) + ' ลูก', points: (balls - priorBalls) * 0.75 });
+  if (bonus > priorBonus) breakdown.push({ label: 'โบนัสเขียว ' + (bonus - priorBonus) + ' ลูก', points: bonus - priorBonus });
   for (const e of events) {
     if (e.kind === 'land' && e.id === 'pad') {
       e.points = stage === 8 ? landingPoints : 0;
@@ -135,4 +144,19 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     }
   }
   return { visits, breakdown };
+}
+
+
+export function bankDuelFlight(prior: NonNullable<FlightEnvironment['completed']>, result: Result) {
+  const balls = new Map(prior.balls.map(({ id, count }) => [id, count]));
+  for (const event of result.events) {
+    if (event.kind === 'drop' && event.ok && event.id && event.creditedBalls)
+      balls.set(event.id, (balls.get(event.id) ?? 0) + event.creditedBalls);
+  }
+  return {
+    ...prior,
+    balls: Array.from(balls, ([id, count]) => ({ id, count })),
+    visits: [...new Set([...prior.visits, ...result.visits.map(({ id }) => id)])],
+    duelScore: result.score,
+  };
 }

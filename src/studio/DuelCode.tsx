@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { maxScore, type ScenarioConfig } from '@/lib/scenarios';
 import type { FlightConfig } from '@/flight/engine';
 import { simulate } from '@/flight/engine';
+import { blueStage8Sketch } from './blue-stage8';
 import { duelSketch } from './duel-sketch';
 import { parseProgram } from './program';
 import { simulatorSource } from './simulator-adapter';
@@ -21,11 +22,11 @@ export function DuelCode({
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const source = useMemo(
-    () => duelSketch(config, flight.servoGates, flight.singleGate, flight.fan),
-    [config, flight.servoGates, flight.singleGate, flight.fan],
+    () => flight.duelK1K4 ? blueStage8Sketch(flight.servoGates) : duelSketch(config, flight.servoGates, flight.singleGate, flight.fan),
+    [config, flight.duelK1K4, flight.servoGates, flight.singleGate, flight.fan],
   );
   const score = useMemo(() => {
-    if (!source || !open) return null;
+    if (!source || !open || flight.duelK1K4) return null;
     try {
       const code = simulatorSource(parseProgram(source), 120, 30);
       const result = simulate(code, flight, 0, 1);
@@ -39,7 +40,7 @@ export function DuelCode({
     const url = URL.createObjectURL(new Blob([source], { type: 'text/plain' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'Duel_' + config.duel?.side + '_' + config.duel?.stage + '.ino';
+    link.download = flight.duelK1K4 ? 'Blue-Stage8-K1-K4.ino' : 'Duel_' + config.duel?.side + '_' + config.duel?.stage + '.ino';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
@@ -52,7 +53,7 @@ export function DuelCode({
       }}
     >
       <Button size="sm" onClick={() => setOpen(true)}>
-        โค้ดบิน KEY 1
+        {flight.duelK1K4 ? 'โค้ดบิน K1–K4' : 'โค้ดบิน KEY 1'}
       </Button>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
@@ -62,7 +63,7 @@ export function DuelCode({
         {source ? (
           <>
             <p className="text-sm">
-              {score === null
+              {flight.duelK1K4 ? 'เริ่มที่ RCSA หัว 180° กด K1 ถึง K4 ตามลำดับ' : score === null
                 ? 'บินไม่จบ ลองปรับตำแหน่งหรือความสูงห่วง'
                 : 'ผลจำลองเบื้องต้น ' + score + ' / ' + maxScore(config) + ' คะแนน'}
             </p>

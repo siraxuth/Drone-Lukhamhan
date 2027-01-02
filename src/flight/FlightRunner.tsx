@@ -28,6 +28,7 @@ import { buildConfig, toField } from './config';
 import { flightMotion } from './visual-pose';
 import { MatControls } from '@/field/MatControls';
 import type { MatSpec } from '@/field/practice';
+import { bankDuelFlight } from './duel-judge';
 import { edgeDistance } from './engine';
 import { baseAt } from '@/lib/scenarios';
 import type { FlightConfig } from './engine';
@@ -813,6 +814,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       carryMarksRef.current = NO_MARKS;
       setScoreCarry(0); setTimeCarry(0); setRescued(false); setRemoteManual(false);
     }
+    const wasReplaying = replayRef.current;
     replayRef.current = !!replayActions;
     setReplaying(!!replayActions);
     if (replayActions) setView('top');
@@ -820,12 +822,22 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     cancelAnimationFrame(run.current.raf);
     timers.current.forEach(clearTimeout); timers.current = [];
     if (!seedRef.current) seedRef.current = Math.max(1, Math.floor(Math.random() * 2_147_483_647));
+    const previousFlight = cfg.duelK1K4 && done && !fresh && !replayActions ? resultRef.current : null;
+    let carriedTime = fresh ? 0 : timeCarry;
+    if (previousFlight && !wasReplaying) {
+      completedRef.current = bankDuelFlight(completedRef.current, previousFlight);
+      const liftoff = previousFlight.events.find(event => event.kind === 'takeoff');
+      if (liftoff) carriedTime += previousFlight.duration - liftoff.t;
+      setTimeCarry(carriedTime);
+      setScoreCarry(previousFlight.score);
+    }
     const available = cfg.initialPayload ?? EMPTY_PAYLOAD;
     const previousRemaining = remainingPayloadRef.current;
     const availableChannels = countsFor(available);
     const previousChannels = previousRemaining && countsFor(previousRemaining);
     const replaying = (replayActions || fresh || (bigPlay && done)) && previousChannels && PAYLOAD_CHANNELS.every(channel => availableChannels[channel] === previousChannels[channel]);
     const startPayload = replaying ? (replayPayloadRef.current ?? available)
+      : previousFlight && !wasReplaying ? previousFlight.payloadRemaining
       : available.equipment && !fresh && !done && previousRemaining ? previousRemaining : available;
     replayPayloadRef.current = startPayload;
     remainingPayloadRef.current = null;
@@ -833,7 +845,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     actionsRef.current = replayActions ? replayActions.map(action => ({ ...action })) : [{ t: 0, type: 'walk', position: { x: walkPoseRef.current.x, y: walkPoseRef.current.y } }];
     const launchPose = replayActions ? flightLaunch.current : launch ?? undefined;
     flightLaunch.current = launchPose;
-    const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: fresh ? flightLimit : flightLimit - timeCarry, completed: completedRef.current };
+    const flightEnvironment = { ...environmentOf(), radioUntilMs: RADIO_READY_MS + 1200, launch: launchPose, timeLimitMs: Math.max(0, flightLimit - carriedTime), completed: completedRef.current };
     let r = simulate(code, runConfig, seedRef.current, key, flightEnvironment, selectedTap);
     livePhysics.current?.dispose();livePhysics.current=null;livePhysicsTerminal.current=false;
     if(cfg.blueprint?.profile==='physical'){
@@ -842,7 +854,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       catch(error){setRescueStatus(`จำลองลำที่แต่งไม่สำเร็จ: ${String(error)}`);setPreparingPhysics(false);return;}
       finally{setPreparingPhysics(false);}
     }
-    const planned = flyRadio ? null : simulate(code, runConfig, 0, key, { difficulty: 'easy', lights: LIGHTS_OFF, ceilingLights, launch: launchPose, timeLimitMs: flightEnvironment.timeLimitMs }, selectedTap);
+    const planned = flyRadio ? null : simulate(code, runConfig, 0, key, { difficulty: 'easy', lights: LIGHTS_OFF, ceilingLights, launch: launchPose, timeLimitMs: flightEnvironment.timeLimitMs, completed: completedRef.current }, selectedTap);
     setFlightSeed(seedRef.current);
     resultRef.current = r;
     finishedResultRef.current = null;
@@ -1563,7 +1575,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         <div className={`pointer-events-none absolute left-3 flex flex-wrap items-center gap-2 text-white ${expanded ? 'top-14 max-w-[calc(100%-8rem)] sm:top-3 sm:max-w-[calc(100%-17rem)] lg:max-w-[calc(100%-32rem)]' : 'top-3 max-w-[calc(100%-5.75rem)]'}`}>
           <span className="squircle-sm bg-black/65 px-2.5 py-1 font-mono text-sm">{fmtTime(Math.max(0,now-countdownStart)+timeCarry)} / {fmtTime(cfg.duel?flightLimit:event.durationSec * 1000)}</span>
           {cfg.duel && <span className="squircle-xl bg-surface/95 px-2 py-1 text-xs text-foreground">
-            {Math.max(0,progress.reduce((n,e)=>n+(e.points??0),0))}/{maxPoints} คะแนน · {progress.at(-1)?.text??'เริ่มที่ RCSA'}
+            {Math.max(0, (cfg.duelK1K4 ? scoreCarry : 0) + progress.reduce((n,e)=>n+(e.points??0),0))}/{maxPoints} คะแนน · {progress.at(-1)?.text??'เริ่มที่ RCSA'}
           </span>}
           {!cfg.duel && (done && result || scoreCarry > 0) && <span className="squircle-sm bg-brand-blue px-2.5 py-1 text-sm font-semibold">{t("คะแนน", "Score")}{done && result ? result.score : scoreCarry}</span>}
           {fullHeightField && done && launch && !placing && !requiresPickup && <span className="squircle-sm bg-black/65 px-2.5 py-1 text-xs">{t("บินต่อจากจุดนี้ · R กลับจุดเริ่มต้น", "Resume here · R to reset")}</span>}

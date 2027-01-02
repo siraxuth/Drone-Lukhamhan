@@ -7,6 +7,7 @@ import {MissionBuilder} from './MissionBuilder';
 import { servoCurves } from './gate-profile';
 import { defaultGates } from '@/flight/servo-gates';
 import { DuelCode } from './DuelCode';
+import { blueStage8Practice } from './blue-stage8';
 import { stages } from '@/field/duel';
 import {readMission,surfaceMat,templates,type StudentMission} from './mission-files';
 import { PracticeEquipment, usePracticeKit } from './PracticeEquipment';
@@ -584,6 +585,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const unsupportedPreview = useMemo(() => simShown ? [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))] : [], [simShown, previewMissions, model.takeoffHeight]);
   const [kit,applyKit] = usePracticeKit(storage);
   const [courseId, setCourseId] = useState('');
+  const [practiceK1K4, setPracticeK1K4] = useState(true);
   const [saved,setSaved]=useState<StudentMission[]>([]);
   const missionKey=storage+':missions-v1';
   useEffect(()=>{try{setSaved(JSON.parse(localStorage.getItem(missionKey)??'[]').map(readMission))}catch{setSaved([])}},[missionKey]);
@@ -618,8 +620,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
   }), [config, model, course, flightRules, servoTune.gates, servoTune.singleGate,servoTune.fan, curves]);
-  const simulatorConfig = useMemo(() => course?.config.duel ? flightConfig : useCustomDrone ? { ...flightConfig, blueprint }
-    : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, flightConfig, blueprint, kit]);
+  const canUseK1K4 = course?.slug === 'local-template-duel-8-blue';
+  const useK1K4 = canUseK1K4 && practiceK1K4;
+  const simulatorConfig = useMemo(() => course?.config.duel ? (useK1K4 ? blueStage8Practice(flightConfig) : flightConfig) : useCustomDrone ? { ...flightConfig, blueprint }
+    : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, useK1K4, flightConfig, blueprint, kit]);
 
   function toggleSimulator() {
     if (window.matchMedia('(max-width: 767px)').matches) {
@@ -1620,18 +1624,22 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                   {[...saved,...templates,...practiceCourses].map(c=><StudioOption key={c.slug} value={c.slug}>{c.title}</StudioOption>)}
                 </StudioSelect>
               </label>
+              {canUseK1K4 && <label className="mb-2 flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={practiceK1K4} onChange={event => setPracticeK1K4(event.currentTarget.checked)} />
+                <span>K1–K4 · 10 ลูกต่อบ่อ<br /><span className="text-xs text-muted-foreground">เริ่มถังเปล่า · เติมที่ Reload ได้ 20 ลูก · ใช้เซอร์โวคู่</span></span>
+              </label>}
               {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                <p className="min-w-40 flex-1">กติกาซ้อม · {stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
-                <DuelCode config={student.config} flight={flightConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
+                <p className="min-w-40 flex-1">กติกาซ้อม · {useK1K4 ? 'ส่งครบ 3 บ่อ บ่อละ 10 ลูก เพื่อเปิดโบนัสเขียว' : stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
+                <DuelCode config={student.config} flight={simulatorConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
                 {student.slug.startsWith('local-template-') && <Button size="sm" variant="outline" onClick={()=>chooseCourse(student.slug.replace(/(red|blue)$/,student.config.duel!.side==='red'?'blue':'red'))}>สลับเป็นทีม{student.config.duel.side==='red'?'น้ำเงิน':'แดง'}</Button>}
               </div>}
               <MissionBuilder current={student?{...student,kit}:course?{...templates[6],slug:'local-copy',title:course.title,config:course.config,kit,surface:'amber'}:undefined} save={m=>{
                 const next=[{...m,slug:m.slug.startsWith('local-template-')||m.slug==='local-copy'?'local-'+crypto.randomUUID():m.slug},...saved.filter(item=>item.slug!==m.slug)];
                 localStorage.setItem(missionKey,JSON.stringify(next));setSaved(next);applyKit(m.kit);setUseCustomDrone(false);setCourseId(next[0].slug);
               }}/>
-              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">โดรนฝึก · บอล {servoTune.singleGate?Math.min(20,servoTune.fan?.capacity??20):20} ลูก · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
+              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">{useK1K4 ? 'เริ่ม 0 ลูก · เติมได้ 20 ลูกที่ Reload' : `โดรนฝึก · บอล ${servoTune.singleGate?Math.min(20,servoTune.fan?.capacity??20):20} ลูก`} · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
                 : <PracticeEquipment kit={kit} apply={applyKit} />}
-              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={course ? maxScore(course.config) : undefined}
+              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}:${useK1K4}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={useK1K4 ? 67.5 : course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />
             </div>
           </section>
