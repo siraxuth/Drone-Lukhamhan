@@ -1,19 +1,37 @@
 /**
  * เสียงทั้งหมดสังเคราะห์ด้วย Web Audio (ไม่มีไฟล์เสียง → ไม่เพิ่มขนาดเว็บ ไม่ต้องโหลด)
- * ออกแบบให้ "สบายหู": คลื่นไซน์/สามเหลี่ยมเท่านั้น ไม่มีเสียงแหลมคม ตัดความถี่สูง และมีเสียงสะท้อนบางๆ
+ * เสียงมอเตอร์และเสียงกระทบประกอบจากคลื่นสังเคราะห์กับสัญญาณรบกวน
  * ต้องเรียก start() จากการกดปุ่มของผู้ใช้ก่อน (เบราว์เซอร์ไม่อนุญาตให้เล่นเสียงเอง)
  */
 const VOLUME = 0.32;
 // โน้ตเพนทาโทนิก: ติ๊งต่อเนื่องแล้วฟังไม่ขัดหู
 const PENTA = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093];
 
+const SPEED_OF_SOUND = 343; // m/s, approximate at 20 °C
+const ROTOR_BLADES = 2;
+
+export function bladePassingHz(rpm: number, blades = ROTOR_BLADES) {
+  return blades * rpm / 60;
+}
+
+type RotorSound = {
+  guarded?: boolean;
+  radialSpeed?: number; // m/s, positive while moving away from the listener
+  climb?: number; // m/s, positive while going up
+  at?: number; // Web Audio time, used for offline rendering
+};
+
 export class FlightAudio {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
+  private liveContext: AudioContext | null = null;
   private master: GainNode | null = null;
   private bus: GainNode | null = null; // ทางเข้าของเอฟเฟกต์ (ผ่านเสียงสะท้อน)
   private motorGain: GainNode | null = null;
   private motorOscs: OscillatorNode[] = [];
   private motorRatio: number[] = [];
+  private guardRotors: OscillatorNode[] = [];
+  private guardGain: GainNode | null = null;
+  private rotorPosition: StereoPannerNode | null = null;
   private whine: OscillatorNode | null = null;
   private whineGain: GainNode | null = null;
   private motorFilter: BiquadFilterNode | null = null;
@@ -23,13 +41,21 @@ export class FlightAudio {
   private tingStep = 0;
   muted = false;
 
+  constructor(offline?: OfflineAudioContext) {
+    if (offline) this.connect(offline);
+  }
+
   get ready() { return !!this.ctx; }
 
   start() {
-    if (this.ctx) { void this.ctx.resume(); return; }
+    if (this.ctx) { void this.liveContext?.resume(); return; }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
-    const ctx = new AC();
+    this.liveContext = new AC();
+    this.connect(this.liveContext);
+  }
+
+  private connect(ctx: BaseAudioContext) {
     this.ctx = ctx;
 
     // ปลายทาง: ตัดเสียงสูง → คอมเพรสเซอร์เบาๆ → ลำโพง
@@ -42,6 +68,8 @@ export class FlightAudio {
     comp.ratio.value = 3;
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : VOLUME;
+    this.rotorPosition = ctx.createStereoPanner();
+    this.rotorPosition.connect(this.master);
     this.master.connect(soften).connect(comp).connect(ctx.destination);
 
     // เสียงสะท้อนบางๆ ให้เสียงนุ่ม (หน่วง 0.16 วิ ย้อนกลับ 25% ตัดเสียงสูงทุกรอบ)
@@ -66,42 +94,53 @@ export class FlightAudio {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;
 
-    // เสียงโดรนควอดคอปเตอร์จริง: มอเตอร์ 4 ตัวหมุนไม่เท่ากันเล็กน้อย (จึงมีเสียงหึ่งแกว่งเป็นจังหวะ)
-    // แต่ละตัวเป็นคลื่นฟันเลื่อยที่มีฮาร์มอนิกของใบพัดครบชุด → ผ่านฟิลเตอร์ที่เปิด/ปิดตามรอบ
-    // ซ้อนด้วยเสียงลมตีใบพัด (สัญญาณรบกวนย่านกลาง-สูง) กับเสียงหวีดมอเตอร์ไฟฟ้าบางๆ
-    const FINE = [1, 1.012, 0.991, 1.021]; // อัตราส่วนรอบของมอเตอร์แต่ละตัว
+    // Blade loading is periodic at the blade-pass frequency. The guard ribs
+    // disturb the flow near the tips and add sharper pulses at its harmonics.
+    const FINE = [1, 1.019, 0.985, 1.035];
+    const rotorWave = ctx.createPeriodicWave(new Float32Array(7), Float32Array.from([0, 1, 0.43, 0.22, 0.12, 0.06, 0.03]));
+    const guardWave = ctx.createPeriodicWave(
+      Float32Array.from([0, 0.11, 0.58, 0.82, 0.76, 0.58, 0.43, 0.32, 0.21, 0.13, 0.08, 0.04]),
+      new Float32Array(12),
+    );
     this.motorFilter = ctx.createBiquadFilter();
     this.motorFilter.type = 'lowpass';
     this.motorFilter.frequency.value = 900;
     this.motorFilter.Q.value = 0.8;
-    const body = ctx.createBiquadFilter(); // ตัวเครื่อง/โครงสะท้อนเสียงย่านกลาง
+    const body = ctx.createBiquadFilter();
     body.type = 'peaking';
     body.frequency.value = 780;
     body.Q.value = 1.1;
-    body.gain.value = 5;
+    body.gain.value = 3;
     this.motorGain = ctx.createGain();
     this.motorGain.gain.value = 0;
+    this.guardGain = ctx.createGain();
+    this.guardGain.gain.value = 0;
+    this.guardGain.connect(this.motorFilter);
     const voices = ctx.createGain();
     voices.gain.value = 0.22;
-    // รอบสั่นเล็กน้อย (ลมปะทะ/ระบบคุมการทรงตัวปรับรอบตลอดเวลา)
     const jitter = ctx.createOscillator();
     jitter.frequency.value = 7.3;
     const jitterDepth = ctx.createGain();
-    jitterDepth.gain.value = 14; // เซ็นต์
+    jitterDepth.gain.value = 14;
     jitter.connect(jitterDepth);
-    for (const k of FINE) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = 200 * k;
-      o.detune.value = 0;
-      jitterDepth.connect(o.detune);
-      o.connect(voices);
-      o.start();
-      this.motorOscs.push(o);
-      this.motorRatio.push(k);
+    for (const ratio of FINE) {
+      const rotor = ctx.createOscillator();
+      const interaction = ctx.createOscillator();
+      rotor.setPeriodicWave(rotorWave);
+      interaction.setPeriodicWave(guardWave);
+      rotor.frequency.value = interaction.frequency.value = 200 * ratio;
+      jitterDepth.connect(rotor.detune);
+      jitterDepth.connect(interaction.detune);
+      rotor.connect(voices);
+      interaction.connect(this.guardGain);
+      rotor.start();
+      interaction.start();
+      this.motorOscs.push(rotor);
+      this.guardRotors.push(interaction);
+      this.motorRatio.push(ratio);
     }
     jitter.start();
-    voices.connect(this.motorFilter).connect(body).connect(this.motorGain).connect(this.master);
+    voices.connect(this.motorFilter).connect(body).connect(this.motorGain).connect(this.rotorPosition);
 
     // เสียงหวีดของมอเตอร์ (ความถี่สูง เบามาก)
     this.whine = ctx.createOscillator();
@@ -109,7 +148,7 @@ export class FlightAudio {
     this.whine.frequency.value = 2600;
     this.whineGain = ctx.createGain();
     this.whineGain.gain.value = 0;
-    this.whine.connect(this.whineGain).connect(this.master);
+    this.whine.connect(this.whineGain).connect(this.rotorPosition);
     this.whine.start();
 
     // เสียงลมตีใบพัด: กว้างตั้งแต่ย่านกลางถึงสูง
@@ -125,7 +164,7 @@ export class FlightAudio {
     this.airFilter.Q.value = 0.5;
     this.airGain = ctx.createGain();
     this.airGain.gain.value = 0;
-    air.connect(airHp).connect(this.airFilter).connect(this.airGain).connect(this.master);
+    air.connect(airHp).connect(this.airFilter).connect(this.airGain).connect(this.rotorPosition);
     air.start();
   }
 
@@ -134,20 +173,34 @@ export class FlightAudio {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : VOLUME, this.ctx.currentTime, 0.04);
   }
 
-  /** level 0..1 (0 = ดับ), speed 0..1 (ความเร็วบิน) */
-  motor(level: number, speed: number) {
+  /** Rotor level is simulated throttle, rather than measured RPM. */
+  motor(level: number, speed: number, pan = 0, distance = 1, properties: RotorSound = {}) {
     if (!this.ctx || !this.motorGain || !this.motorFilter || !this.airGain || !this.airFilter) return;
-    const now = this.ctx.currentTime;
-    // รอบเครื่อง: ลอยนิ่ง (level ~0.7) ราว 290 Hz · เร่งตอนบินเร็วแล้วเสียงสูงขึ้นเล็กน้อย
-    const f = 110 + level * 260 + speed * 70;
-    this.motorOscs.forEach((o, i) => o.frequency.setTargetAtTime(f * this.motorRatio[i], now, 0.12));
-    this.motorFilter.frequency.setTargetAtTime(500 + level * 1500 + speed * 700, now, 0.15);
-    this.motorGain.gain.setTargetAtTime(level * (0.2 + speed * 0.05), now, 0.2);
-    this.airFilter.frequency.setTargetAtTime(1200 + level * 2600 + speed * 1400, now, 0.2);
-    this.airGain.gain.setTargetAtTime(level * (0.04 + speed * 0.05), now, 0.25);
+    const now = properties.at ?? this.ctx.currentTime;
+    const radialSpeed = Math.max(-25, Math.min(25, properties.radialSpeed ?? 0));
+    const doppler = SPEED_OF_SOUND / (SPEED_OF_SOUND + radialSpeed);
+    const proximity = 1 / Math.max(0.65, distance);
+    const throttle = Math.max(0, Math.min(1, level));
+    const climb = Math.max(-1, Math.min(2, properties.climb ?? 0));
+    // Small two-bladed quad operating point. Actual RPM depends on battery,
+    // propeller and controller. The reference revs are an audio calibration.
+    const rpm = 1800 + throttle * (9900 + speed * 2300 + climb * 1100);
+    const f = bladePassingHz(rpm) * doppler;
+    const pressure = throttle ** 1.8 * (0.72 + 0.36 * speed + 0.10 * climb);
+    const guards = properties.guarded ? 1 : 0;
+    this.rotorPosition?.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.06);
+    for (const [i, rotor] of this.motorOscs.entries()) {
+      rotor.frequency.setTargetAtTime(f * this.motorRatio[i], now, 0.06);
+      this.guardRotors[i].frequency.setTargetAtTime(f * this.motorRatio[i], now, 0.06);
+    }
+    this.guardGain?.gain.setTargetAtTime(guards * (0.19 + speed * 0.08), now, 0.065);
+    this.motorFilter.frequency.setTargetAtTime((850 + throttle * 3200 + guards * 1050) / (1 + 0.055 * distance), now, 0.12);
+    this.motorGain.gain.setTargetAtTime(proximity * pressure * 0.43, now, 0.10);
+    this.airFilter.frequency.setTargetAtTime((1250 + throttle * 2900 + guards * 720) / (1 + 0.075 * distance), now, 0.15);
+    this.airGain.gain.setTargetAtTime(proximity * pressure * (0.053 + speed * 0.035 + guards * 0.052), now, 0.13);
     if (this.whine && this.whineGain) {
-      this.whine.frequency.setTargetAtTime(1900 + level * 1700 + speed * 400, now, 0.15);
-      this.whineGain.gain.setTargetAtTime(level * 0.006, now, 0.2);
+      this.whine.frequency.setTargetAtTime(14 * rpm / 60 * doppler, now, 0.10);
+      this.whineGain.gain.setTargetAtTime(proximity * pressure * 0.011, now, 0.12);
     }
   }
 
@@ -219,12 +272,29 @@ export class FlightAudio {
     }
   }
 
+  servo(at = 0) {
+    this.noise(0.14, { from: 1400, to: 680, gain: 0.055, q: 2.7, at });
+    this.tone(183, 0.035, { to: 88, gain: 0.045, attack: 0.003, at: at + 0.12 });
+  }
+
+  ballImpact(inBasket: boolean, strength = 1, at = 0) {
+    const f = inBasket ? 460 + Math.random() * 145 : 230 + Math.random() * 90;
+    this.noise(0.058, { from: f * 3, to: f * 1.4, gain: 0.09 * strength, q: 1.15, at });
+    this.tone(f, 0.062, { to: f * 0.7, gain: 0.046 * strength, attack: 0.004, at });
+  }
+
+  contact(hard = false, at = 0) {
+    this.noise(hard ? 0.32 : 0.12, { from: hard ? 1900 : 840, to: 230, gain: hard ? 0.32 : 0.14, q: 0.85, at });
+    this.tone(hard ? 135 : 98, 0.15, { to: 49, gain: hard ? 0.27 : 0.115, attack: 0.004, at });
+  }
+
   stopMotor() { this.motor(0, 0); }
 
   dispose() {
-    [...this.motorOscs, this.whine].forEach((o) => { try { o?.stop(); } catch { /* หยุดไปแล้ว */ } });
-    this.motorOscs = []; this.motorRatio = [];
-    void this.ctx?.close();
+    [...this.motorOscs, ...this.guardRotors, this.whine].forEach((o) => { try { o?.stop(); } catch { /* หยุดไปแล้ว */ } });
+    this.motorOscs = []; this.guardRotors = []; this.motorRatio = [];
+    void this.liveContext?.close();
+    this.liveContext = null;
     this.ctx = null;
   }
 }

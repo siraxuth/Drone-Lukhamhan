@@ -29,7 +29,7 @@ import { flightMotion } from './visual-pose';
 import { MatControls } from '@/field/MatControls';
 import type { MatSpec } from '@/field/practice';
 import { loadStage8 } from '@/studio/blue-stage8';
-import { bankDuelFlight } from './duel-judge';
+import { bankDuelFlight, stage8PracticeScore } from './duel-judge';
 import { edgeDistance, RCSA_LEGS_CM } from './engine';
 import { baseAt } from '@/lib/scenarios';
 import type { FlightConfig } from './engine';
@@ -261,6 +261,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const completedRef = useRef<NonNullable<FlightEnvironment['completed']>>({ balls: [], balloons: [], platforms: [], boards: [], visits: [] });
   const actionHistoryRef = useRef<FlightAction[][]>([]);
   const carryMarksRef = useRef<Marks>(NO_MARKS);
+  const ballSounds = useRef<{ at: number; basket: boolean; gain: number }[]>([]);
   const lastRecomputeRef = useRef(0);
   const replayRef = useRef(false);
   const playheadRef = useRef(0);
@@ -403,6 +404,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     completedRef.current = { balls: [], balloons: [], platforms: [], boards: [], visits: [] };
     actionHistoryRef.current = [];
     carryMarksRef.current = NO_MARKS;
+    ballSounds.current = [];
     stickRef.current = { forward: 0, right: 0, up: 0, yaw: 0 };
     const startY = -Math.min(4.45, (scene?.mat?.length ?? 10) / 2 - 0.28);
     walkPoseRef.current = { x: 0, y: startY, yaw: 0, pitch: -14 };
@@ -451,7 +453,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     if (e.kind === 'takeoff') { run.current.airborne = true; a?.sfx('takeoff'); }
     else if (e.kind === 'land') {
       run.current.airborne = false;
-      a?.sfx('land');
+      if (cfg.rcsa2027) a?.contact();
+      else a?.sfx('land');
       if (e.ok && e.points) {
         a?.ting(0);
         const id = ++landingSequence.current;
@@ -486,12 +489,56 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }
     else if (e.kind === 'beep') a?.sfx('beep', e.n ?? 1);
     else if (e.kind === 'servo') {
+      if (cfg.rcsa2027 && e.actuation?.type === 'servo') a?.servo();
       if (e.gatePositions) setGatePositions(e.gatePositions);
       if(e.gateDegrees?.[4]!==undefined)setRightAngle(e.gateDegrees[4]);
       if(e.gateDegrees?.[1]!==undefined)setGateAngle(e.gateDegrees[1]);
     }
     else if (e.kind === 'drop') {
       if (e.payload) setLoaded(e.payload);
+      if (cfg.rcsa2027 && e.at) {
+        const platform = cfg.platforms.find(pad => pad.id === e.id);
+        const origin = toField(e.at.x, e.at.y);
+        const center = platform ? toField(platform.x, platform.y) : origin;
+        const height = platform ? 0.02 : 0;
+        const releaseHeight = Math.max(height, e.at.z / 100 - 0.04);
+        const yaw = frameAt(r.frames, e.t).yaw * Math.PI / 180;
+        const fallMs = Math.sqrt(2 * (releaseHeight - height) / 9.81) * 1000;
+        const count = e.n ?? 1;
+        const step = Math.min(30, (e.dur ?? 80) / count);
+        const balls = Array.from({ length: count }, (_, i) => {
+          const angle = (i + e.t) * 2.399963;
+          const radius = (platform ? platform.r / 100 - 0.04 : 0.3) * (0.22 + 0.66 * ((i % 11) / 10));
+          const side = i < (e.from?.L ?? 0) ? -1 : 1;
+          return {
+            x: center.x + Math.cos(angle) * radius,
+            y: center.y + Math.sin(angle) * radius,
+            height,
+            fall: {
+              x: origin.x + 0.11 * side * Math.cos(yaw),
+              y: origin.y - 0.11 * side * Math.sin(yaw),
+              height: releaseHeight,
+              at: e.t + i * step,
+              ms: fallMs,
+            },
+          };
+        });
+        setMarks(m => ({ ...m, balls: [...m.balls, ...balls] }));
+        for (const [index, ball] of balls.entries()) {
+          const at = ball.fall.at + fallMs;
+          ballSounds.current.push({ at, basket: !!platform, gain: count > 4 ? 0.68 : 1 });
+          if (index % 3 === 0) ballSounds.current.push({ at: at + 130, basket: !!platform, gain: 0.33 });
+        }
+        ballSounds.current.sort((left, right) => left.at - right.at);
+        if (e.ok && platform) {
+          later(() => {
+            const id = ++dropSequence.current;
+            setDropCallout({ id, points: e.points ?? 0, balls: count, target: platform.id });
+            later(() => setDropCallout(current => current?.id === id ? null : current), 1300 / sp);
+          }, (fallMs + (count - 1) * step) / sp);
+        }
+        return;
+      }
       if (!e.ok || !e.at) { a?.sfx('miss'); return; }
       // ปล่อยบอลทีละลูกตลอดช่วงเวลาที่ปล่อย: ลูกละหนึ่ง "ติ๊ง" ไล่โน้ตขึ้น (ค่อยๆ เบาเมื่อลูกเยอะ)
       const p = cfg.platforms.find((q) => q.id === e.id);
@@ -547,8 +594,11 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           }]
         }));
       }
-    } else if (e.kind === 'error') a?.sfx('error');
-  }, [cfg.platforms]);
+    } else if (e.kind === 'error') {
+      if (cfg.rcsa2027 && e.at) { a?.contact(true); later(() => a?.contact(), Math.max(0, r.duration - e.t) / sp); }
+      else a?.sfx('error');
+    }
+  }, [cfg.platforms, cfg.rcsa2027]);
 
   useEffect(() => {
     if (done && result && finishedResultRef.current !== result) {
@@ -741,6 +791,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const motion = flightMotion(r.frames, c.t);
     const { frame: f, speed: sp } = motion;
     const p = poseRef.current;
+    const listener = walkPoseRef.current;
+    const distanceFromListener = (pose: LivePose) => view === 'walk'
+      ? Math.hypot(pose.x - listener.x, pose.y - listener.y, pose.alt - 1.6)
+      : view === 'chase' ? 0.8
+      : view === 'top' ? Math.hypot(pose.x, pose.y, 10 - pose.alt)
+      : Math.hypot(pose.x, pose.y - 5.5, 2.5 - pose.alt);
+    const previousDistance = distanceFromListener(p);
+    const previousAltitude = p.alt;
     const k = 1 - Math.exp(-dt * 14);
     p.x = motion.x; p.y = motion.y; p.alt = motion.alt; p.yaw = motion.yaw;
     p.pitch += (motion.pitch - p.pitch) * k; p.roll += (motion.roll - p.roll) * k;
@@ -756,7 +814,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       setRescueStatus('ลงจอดแล้ว ใบพัดหยุด · เดินเข้าใกล้โดรนแล้วกด G หรือปุ่มจับแล้วพลิก');
     }
     c.speed += (clamp(sp / 1.2, 0, 1) - c.speed) * (1 - Math.exp(-dt * 4));
-    audio.current?.motor(c.spin, c.speed);
+    const distance = distanceFromListener(p);
+    const simulatedStep = Math.max(0.001, dt * speedRef.current);
+    const pan = view === 'chase' ? 0 : view === 'walk' ? (p.x - listener.x) / 4 : p.x / 5;
+    audio.current?.motor(c.spin, c.speed, pan, distance, {
+      guarded: !cfg.blueprint || cfg.blueprint.modules.some(module => module.kind === 'guard'),
+      radialSpeed: (distance - previousDistance) / simulatedStep,
+      climb: (p.alt - previousAltitude) / simulatedStep,
+    });
 
     while (c.fired < r.events.length && r.events[c.fired].t <= c.t) {
       const e = r.events[c.fired++];
@@ -793,6 +858,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         onCommandProgress?.(focus);
       }
     }
+    while (ballSounds.current.length && ballSounds.current[0].at <= c.t) {
+      const impact = ballSounds.current.shift()!;
+      audio.current?.ballImpact(impact.basket, impact.gain);
+    }
     if (c.t >= r.duration && (!livePhysics.current || livePhysicsTerminal.current)) {
       setNow(c.t); setDone(true); setPlaying(false);
       const landed = restingLaunch(r, groundAltitudeAt);
@@ -816,7 +885,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       return;
     }
     c.raf = requestAnimationFrame(tick);
-  }, [fire, onCommandProgress, onFinish, rescued, emergencyRequested, emergencyLanded, fullHeightField, difficulty, flightSeed, cfg, recompute, groundAltitudeAt]);
+  }, [fire, onCommandProgress, onFinish, rescued, emergencyRequested, emergencyLanded, fullHeightField, difficulty, flightSeed, cfg, recompute, groundAltitudeAt, view]);
 
   const play = useCallback(async (key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false, selectedTap: 'single' | 'double' = 'single') => {
     if (preparingPhysics || physicsPending.current || placing || reloadPrompt) return;
@@ -836,6 +905,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       completedRef.current = { balls: [], balloons: [], platforms: [], boards: [], visits: [] };
       actionHistoryRef.current = [];
       carryMarksRef.current = NO_MARKS;
+    ballSounds.current = [];
       setScoreCarry(0); setTimeCarry(0); setRescued(false); setRemoteManual(false);
     }
     const wasReplaying = replayRef.current;
@@ -897,6 +967,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     onCommandProgress?.(null);
     Object.assign(run.current, { t: 0, fired: 0, spin: 0, speed: 0, uiAt: 0, airborne: false });
     audio.current?.resetTing();
+    ballSounds.current = [];
     const start = launchPose ? toField(launchPose.x, launchPose.y) : null;
     const startAlt = launchPose ? groundAltitudeAt(launchPose.x, launchPose.y) : IDLE.alt;
     poseRef.current = { ...IDLE, alt: startAlt, ...(start ? { x: start.x, y: start.y, yaw: launchPose!.yaw } : {}) };
@@ -996,7 +1067,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const visitScore = c.visits.reduce((sum, id) => sum + (cfg.waypoints?.find(item => item.id === id)?.points ?? cfg.hoops?.find(item => item.id === id)?.points ?? 0), 0);
     setScoreCarry(ballScore + c.balloons.length * cfg.points.balloon + c.platforms.length * cfg.points.platformLanding + c.boards.reduce((sum, item) => sum + item.points, 0) + visitScore);
     actionHistoryRef.current.push([...actionsRef.current, { t: run.current.t, type: 'power' }]);
-    carryMarksRef.current = marks;
+    carryMarksRef.current = { ...marks, balls: marks.balls.map(({ fall: _fall, ...ball }) => ball) };
     actionsRef.current = [];
     cancelAnimationFrame(run.current.raf); clearInterval(run.current.count); timers.current.forEach(clearTimeout); timers.current = [];
     audio.current?.stopMotor();
@@ -1130,6 +1201,12 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
 
   const loadBalls = () => {
     if (!readyLoad || pendingLoad.current) return;
+    const sound = snd();
+    sound.setMuted(muted);
+    sound.start();
+    if (cfg.rcsa2027) {
+      for (let i = 0; i < 12; i++) later(() => sound.ballImpact(false, 0.45), 18 * i);
+    } else sound.sfx('load');
     pendingLoad.current = readyLoad;
     setLoaded(readyLoad);
     setTubeStock(readyLoad.stage8Tubes);
@@ -1465,7 +1542,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }} disabled={placing || controlsBlocked || preparingPhysics || requiresPickup || needsPlacementAfterRecovery || walkGuideOpen || timeCarry + RADIO_READY_MS >= flightLimit}>
       <Keyboard className="size-4" />{t('ขึ้นบินด้วยคีย์บอร์ด', 'Fly with keyboard')}
     </Button>}
-    {flightInProgress && (keyboardFlying || !radioRun.current) && !replaying && <div className="flex flex-wrap items-center gap-2 text-xs">
+    {flightInProgress && !cfg.rcsa2027 && (keyboardFlying || !radioRun.current) && !replaying && <div className="flex flex-wrap items-center gap-2 text-xs">
       <Button size="sm" variant="outline" disabled={!playing || rescued || emergencyRequested || (keyboardFlying && !radioReady)} onClick={changeFlightMode}>
         {remoteManual ? t('M · กลับไปโหมดโค้ด', 'M · Switch to code') : t('M · บังคับเอง', 'M · Fly manually')}
       </Button>
@@ -1474,7 +1551,28 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       {keyboardFlying && !dedicatedRemote && <Button size="sm" disabled={!radioReady} onClick={() => landRadio()}>ลงจอด</Button>}
     </div>}
   </>);
-  const stagePoints = Math.max(0, scoreCarry + progress.reduce((sum,e)=>sum+(e.points??0),0));
+  const displayScore = (raw: number) => cfg.stage8Rig && cfg.duel ? stage8PracticeScore(raw, cfg.duel) : raw;
+  const stagePoints = displayScore(scoreCarry + progress.reduce((sum, event) => sum + (event.points ?? 0), 0));
+  const flightModeControls = studioMode && cfg.rcsa2027 && !dedicatedRemote && !previewKey && (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('โหมดบิน', 'Flight mode')}>
+      {[false, true].map(manual => {
+        const active = (flightInProgress ? remoteManual : radioMode) === manual;
+        return <Button key={String(manual)} size="sm" variant={active ? 'default' : 'ghost'} aria-pressed={active}
+          disabled={placing || preparingPhysics || controlsBlocked || rescued || flightInProgress && (!playing || emergencyRequested || (keyboardFlying && !radioReady))}
+          onClick={() => {
+            if (active) return;
+            if (flightInProgress) changeFlightMode();
+            else switchRadioMode(manual);
+          }}>
+          {manual ? t('บังคับเอง', 'Manual') : t('บินตามโค้ด', 'Coding')}
+        </Button>;
+      })}
+      {radioMode && !flightInProgress && keyboardControls}
+      {flightInProgress && keyboardFlying && <Button size="sm" variant="outline" disabled={!radioReady} onClick={() => landRadio()}>
+        {t('ลงจอด', 'Land')}
+      </Button>}
+    </div>
+  );
   const quickControls = studioMode && !dedicatedRemote && !previewKey && !placing && view !== 'walk' && (
     <div className="flex flex-wrap items-center gap-1.5">
       {cfg.practiceI2 && <span className="text-xs">I2 · ซ้าย {loaded.L}/20 · ขวา {loaded.R}/20</span>}
@@ -1483,7 +1581,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       {started && <Button size="sm" variant="ghost" className="ml-auto" onClick={reset}>เริ่มใหม่</Button>}
     </div>
   );
-  const missionControls = !dedicatedRemote && !bigPlay && <section className={studioMode ? "grid gap-2 border-b border-line bg-surface px-1 py-2" : directFlight ? "flex flex-wrap items-center gap-2" : "grid gap-2 squircle-2xl border border-line bg-surface p-3"} data-tour={previewKey ? undefined : "sim-keys"} aria-label={directFlight ? t("ควบคุมการบิน", "Flight controls") : t("ปุ่มรีโมต", "Remote keys")}>
+  const missionControls = !dedicatedRemote && !bigPlay && <section className={studioMode ? "grid gap-2 border-t border-line bg-surface px-2 py-2" : directFlight ? "flex flex-wrap items-center gap-2" : "grid gap-2 squircle-2xl border border-line bg-surface p-3"} data-tour={previewKey ? undefined : "sim-keys"} aria-label={directFlight ? t("ควบคุมการบิน", "Flight controls") : t("ปุ่มรีโมต", "Remote keys")}>
+        {flightModeControls}
         {directFlight ? <div className="flex flex-wrap items-center gap-3">
           <Button className="min-h-10" disabled={!canStartDirect} onClick={startDirect}><Play aria-hidden />{startLabel}</Button>
           {directStatus && <p role="status" className={`text-sm ${codeErrors.length ? "text-destructive" : "text-muted-foreground"}`}>{directStatus}</p>}
@@ -1502,9 +1601,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             const binding = keyBindings.find((entry) => entry.key === key);
             const needsBalls = cfg.stage8Rig && key === 3 && (!loadedOnce || loaded.L + loaded.R === 0);
             const disabled = (studioMode && (placing || controlsBlocked || preparingPhysics || flightInProgress && !keyboardFlying))
+              || (cfg.rcsa2027 && studioMode && (flightInProgress ? remoteManual : radioMode))
               || needsBalls || !binding || codeErrors.length > 0 || requiresPickup || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= flightLimit;
-            const status = !binding ? (blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound"))
-              : needsBalls ? t("ต้องโหลดบอล", "Load balls first")
+            const status = (cfg.rcsa2027 && studioMode && (flightInProgress ? remoteManual : radioMode)) ? t('โหมด Manual', 'Manual mode') : !binding ? (blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound"))
+              : needsBalls ? loadedOnce ? t("บอลหมด", "No balls left") : t("ต้องโหลดบอล", "Load balls first")
               : rescued ? t("กำลังพลิกโดรน", "Flipping drone")
               : timeCarry >= flightLimit ? t("หมดเวลา", "Time expired")
               : keyboardFlying && !remoteManual ? t('สั่งกลางอากาศ', 'Run in flight')
@@ -1535,7 +1635,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           const free = allKeys.filter((key) => !bound.includes(key));
           return <>
             {bound.length > 0 && <div className={gridClass}>{bound.map(renderKey)}</div>}
-            {free.length > 0 && (
+            {free.length > 0 && !cfg.stage8Rig && (
               <details className="text-xs text-muted-foreground">
                 <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{t("KEY ที่ยังไม่ผูก", "Unbound keys")} ({free.length}) · {blockCommandCounts ? t('ต่อคำสั่งไว้ใต้บล็อก KEY', 'Connect commands below a KEY block') : t("ผูกเพิ่มได้ใน loop()", "Bind keys in loop()")}</summary>
                 <div className={gridClass + ' mt-1'}>{free.map(renderKey)}</div>
@@ -1610,9 +1710,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         </div>
         {showGates && (cfg.singleGate?<SingleGate playback fan={cfg.fan} stock={tubeStock} port={`PORT${cfg.singleGate}`} angle={gateAngle} curves={cfg.servoCurves??null} live={false} change={()=>{}} test={()=>{}}/>:<div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>)}
       </div>}
-      {studioMode && !expanded && missionControls}
-      <div className={expanded
-        ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
+      <div className={expanded ? 'fixed inset-0 z-[100] flex h-dvh w-screen flex-col overflow-hidden bg-surface' : 'contents'}>
+      <div data-flight-arena className={expanded
+        ? 'relative min-h-0 flex-1 overflow-hidden'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
         {mode === '3d' ? (
           <Field3D event={event} capturePhone={dedicatedRemote && !studioMode ? capturePhone : undefined} drone={{ ...pose2d }} onDrone={placing ? movePlacementDrone : () => { }} view={view} shot={null} low={low} live={live} animate={playing} poseRef={poseRef} playheadRef={playheadRef} marks={marks} highlight={highlight} dartInventory={{ front: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'front').length), back: Math.max(0, 2 - marks.darts.filter((item) => item.mount === 'back').length) }} holdKey={holdKey} statusKey={activeKey} ledRgb={ledRgb} loaded={loaded} gatePositions={gatePositions} mountedI2={mountedI2} scene={spec3d} measurements={measurements} showDimensions={!previewKey && showDimensions} dimensionFrom={dimensionFrom.id} dimensionTo={dimensionTo?.id} lights={fullHeightField ? lights : undefined} ceilingLights={fullHeightField ? ceilingLights : undefined} walkPoseRef={fullHeightField ? walkPoseRef : undefined} walkInputRef={fullHeightField ? walkInputRef : undefined} walkControlsEnabled={(!dedicatedRemote || !flightInProgress) && !controlsBlocked && !walkGuideOpen && !keyPickerOpen} onWalk={fullHeightField ? onWalk : undefined} placement={placing ? { heading: placementYaw, centerHeight: groundAltitudeAt(placementCenter.x, placementCenter.y), center: toField(placementCenter.x, placementCenter.y), surface: groundAltitudeAt(placementTarget.x, placementTarget.y) - bottom, target: toField(placementTarget.x, placementTarget.y), aligned: placementAligned, onRotate: yaw => setDraftLaunch(current => current ? { ...current, yaw: Math.round(yaw) % 360 } : current) } : undefined} dropPreview={dropPreview} carryingDrone={holdingDrone && !placing} rescuePose={rescued ? rescuePose : null} />
@@ -1621,10 +1721,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             {mode === 'pending' ? t('กำลังเตรียมสนาม 3D', 'Loading 3D field') : t('เครื่องนี้เปิดสนาม 3D ไม่ได้', '3D rendering unavailable')}
           </div>
         ) : (
-          <FieldPlan2D event={event} drone={pose2d} interactive={false} className="size-full p-2" scene={spec2d} measurements={measurements} />
+          <FieldPlan2D event={event} drone={pose2d} interactive={false} className="size-full p-2" scene={spec2d} measurements={measurements} balls={marks.balls} time={now} />
         )}
 
-        {expanded && !placing && fullHeightField && !previewKey && view !== 'walk' && (keyboardFlying || (flightInProgress && !radioRun.current) || (!hardwareConnected && !flightInProgress)) &&
+        {expanded && !flightModeControls && !placing && fullHeightField && !previewKey && view !== 'walk' && (keyboardFlying || (flightInProgress && !radioRun.current) || (!hardwareConnected && !flightInProgress)) &&
           <div className={`absolute left-3 z-30 max-w-[calc(100%-1.5rem)] squircle-xl bg-surface/95 p-2 ${dedicatedRemote ? 'bottom-24 sm:bottom-20' : 'bottom-12'}`}>{keyboardControls}</div>}
         {!dedicatedRemote && !placing && fullHeightField && mode === '3d' && view === 'walk' && <>
           <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-2 -translate-x-1/2 -translate-y-1/2 squircle-xl border border-foreground bg-surface/60" />
@@ -1762,16 +1862,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           </DialogContent>
         </Dialog>
 
-        {expanded && (quickControls || studioMode && missionControls) && (
-          <div className="absolute inset-x-3 bottom-3 z-40 mx-auto grid max-w-xl gap-2 rounded-xl bg-surface p-2 shadow-lg">
-            {studioMode && missionControls}
-            {quickControls}
-          </div>
-        )}
         {/* HUD เวลา/คะแนน */}
         <div className={`pointer-events-none absolute left-3 flex flex-wrap items-center gap-2 text-white ${studioMode && !expanded && mode==='3d' ? 'top-16' : expanded ? 'top-14 max-w-[calc(100%-8rem)] sm:top-3 sm:max-w-[calc(100%-17rem)] lg:max-w-[calc(100%-32rem)]' : 'top-3 max-w-[calc(100%-5.75rem)]'}`}>
           <span className="squircle-sm bg-black/65 px-2.5 py-1 font-mono text-sm">{fmtTime(Math.max(0,now-countdownStart)+timeCarry)} / {fmtTime(cfg.duel?flightLimit:event.durationSec * 1000)}</span>
-          {cfg.stage8Rig ? <span className="rounded-md bg-black/65 px-2 py-1 text-xs">{stagePoints}/{maxPoints} คะแนน</span> : cfg.duel && <span className="squircle-xl bg-surface/95 px-2 py-1 text-xs text-foreground">
+          {cfg.stage8Rig ? <span className="rounded-md bg-black/65 px-2 py-1 text-xs">{stagePoints}/100 คะแนน</span> : cfg.duel && <span className="squircle-xl bg-surface/95 px-2 py-1 text-xs text-foreground">
             {Math.max(0, (cfg.duelK1K4 ? scoreCarry : 0) + progress.reduce((n,e)=>n+(e.points??0),0))}/{maxPoints} คะแนน · {progress.at(-1)?.text??'เริ่มที่ RCSA'}
           </span>}
           {!cfg.duel && (done && result || scoreCarry > 0) && <span className="squircle-sm bg-brand-blue px-2.5 py-1 text-sm font-semibold">{t("คะแนน", "Score")}{done && result ? result.score : scoreCarry}</span>}
@@ -1893,7 +1987,13 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         )}
       </div>
 
-      {!expanded && quickControls}
+      {studioMode && (missionControls || quickControls) && (
+        <div className={expanded ? 'max-h-[40dvh] shrink-0 overflow-y-auto bg-surface px-2 pb-2' : 'grid gap-2'}>
+          {missionControls}
+          {quickControls}
+        </div>
+      )}
+      </div>
       {dedicatedRemote && cfg.stage8Rig && readyLoad && (
         <Button size="sm" onClick={loadBalls} title="Shift+S">{t('Load 40 ลูก', 'Load 40 balls')}</Button>
       )}
@@ -2013,7 +2113,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       {!previewKey && (done || events.length > 0) && (
         <details className="min-w-0 max-h-[min(48svh,32rem)] overflow-y-auto overscroll-contain squircle-xl border border-line bg-surface">
           <summary className="sticky top-0 z-10 cursor-pointer border-b border-line bg-surface px-3 py-2 text-sm font-semibold hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brand-blue">
-            {done && flightError ? t("ดูข้อผิดพลาดของเที่ยวบิน", "View flight errors") : done && result ? `ดูผลเที่ยวบิน · ${result.score} คะแนน` : t("ดูบันทึกการบิน", "View flight log")}
+            {done && flightError ? t("ดูข้อผิดพลาดของเที่ยวบิน", "View flight errors") : done && result ? `ดูผลเที่ยวบิน · ${displayScore(result.score)} คะแนน` : t("ดูบันทึกการบิน", "View flight log")}
           </summary>
           <div className="grid min-w-0 gap-3 border-t border-line p-3">
       {!previewKey && done && result && plannedResult && (() => {
@@ -2081,9 +2181,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           </ul>
           {done && result && (
             <div className="grid content-start gap-2 squircle-xl border border-line bg-surface p-4" role="status">
-              <div className="flex items-baseline justify-between"><span className="font-display text-lg font-semibold">{t("สรุปคะแนน", "Score summary")}</span><Badge>{result.score}{cap !== null ? ` / ${cap}` : ' คะแนน'}</Badge></div>
+              <div className="flex items-baseline justify-between"><span className="font-display text-lg font-semibold">{t("สรุปคะแนน", "Score summary")}</span><Badge>{displayScore(result.score)}{cfg.stage8Rig ? ' / 100' : cap !== null ? ` / ${cap}` : ' คะแนน'}</Badge></div>
               {requiredWaypoints.length > 0 && <p className={`text-sm font-semibold ${requiredWaypoints.every((point) => visitedWaypointIds.has(point.id)) ? 'text-emerald-500' : 'text-amber-500'}`}>{t("จุดที่ต้องผ่าน", "Checkpoints")}{visitedWaypointIds.size}/{requiredWaypoints.length} · {requiredWaypoints.every((point) => visitedWaypointIds.has(point.id)) ? t("ผ่านครบแล้ว", "All checkpoints reached") : `ยังขาด ${requiredWaypoints.filter((point) => !visitedWaypointIds.has(point.id)).map((point) => point.order ? `จุด ${point.order}` : point.id).join(', ')}`}
               </p>}
+              {cfg.stage8Rig && <p className="text-xs text-muted-foreground">{t('คะแนนดิบตามรายการด้านล่าง', 'Raw points appear in the breakdown below.')} · {result.score}</p>}
               <ul className="grid gap-1 text-sm">
                 {result.breakdown.map((b) => <li key={b.label} className="flex justify-between gap-3"><span className="text-muted-foreground">{b.label}</span><span className="font-medium">{b.points > 0 ? '+' : ''}{b.points}</span></li>)}
                 {result.breakdown.length === 0 && <li className="text-muted-foreground">{t("ยังไม่ได้คะแนน", "No points yet")}</li>}

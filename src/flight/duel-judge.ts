@@ -8,10 +8,22 @@ export function hovering(a: Frame | undefined, b: Pick<Frame, 'x' | 'y' | 'z' | 
 }
 
 // Signed clearance in the plane of the gate, in cm. The arch is a half ellipse.
-export function opening(h: FreeHoop, lateral: number, z: number) {
+export function opening(h: FreeHoop, lateral: number, z: number, measured = false) {
   const half = h.size / 2;
+  if (measured) {
+    const tube = 1.5;
+    const radius = half - 2 * tube;
+    if (h.shape === 'arch') return radius - Math.hypot(lateral, Math.max(0, z - (h.zMax - half)));
+    return radius - Math.hypot(lateral, z - (h.zMin + h.zMax) / 2);
+  }
   if (h.shape === 'arch') return (1 - Math.hypot(lateral / half, z / h.zMax)) * Math.min(half, h.zMax);
   return half - Math.hypot(lateral, z - (h.zMin + h.zMax) / 2);
+}
+
+/** Present the reduced-payload practice as a score out of 100. The judge banks raw points between flights. */
+export function stage8PracticeScore(raw: number, duel: NonNullable<FlightConfig['duel']>) {
+  const rawMaximum = 4 * (duel.gatePoints ?? 5) + 5 + 30 * 0.75 + 10 + (duel.landingPoints ?? 10);
+  return Math.round(1000 * Math.max(0, Math.min(1, raw / rawMaximum))) / 10;
 }
 
 export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[], completed?: FlightEnvironment['completed']) {
@@ -95,11 +107,11 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
       if (start < 0 === end < 0) continue;
       const u = start / (start - end);
       const lat = (a.x + (b.x - a.x) * u - h.x) * Math.cos(theta) + (a.y + (b.y - a.y) * u - h.y) * Math.sin(theta);
-      if (opening(h, lat, a.z + (b.z - a.z) * u) < 14) continue;
+      if (opening(h, lat, a.z + (b.z - a.z) * u, cfg.rcsa2027) < 14) continue;
       const t = a.t + (b.t - a.t) * u;
-      if (start >= 0) {
-        if (h.shape === 'circle' && balls >= teamQuota) returned = true;
-        else if (h.shape === 'circle' && !unlocked.has(h.lane!)) note(t, 'ย้อนทาง · ลอดไปทาง Reload เพื่อเปิดเป้า');
+      if (start >= 0 && h.shape === 'circle' && balls >= teamQuota) returned = true;
+      if (start >= 0 && !(cfg.rcsa2027 && cfg.stage8Rig)) {
+        if (h.shape === 'circle' && !returned && !unlocked.has(h.lane!)) note(t, 'ย้อนทาง · ลอดไปทาง Reload เพื่อเปิดเป้า');
         continue;
       }
       if (h.shape === 'arch') {

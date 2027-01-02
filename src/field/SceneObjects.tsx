@@ -1,5 +1,6 @@
 'use client';
 
+import { rcsa2027Mat } from './rcsa-2027';
 import { DuelObject } from './DuelObject';
 import { duelCourses, duelMat, teamColors, type Duel } from './duel';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -323,11 +324,37 @@ function Target({ o }: { o: Extract<SceneObject, { type: 'target' }> }) {
   );
 }
 
-function TeamEquipment({o,spec,playheadRef}:{o:Extract<SceneObject,{type:'pad'|'hoop'|'platform'}>;spec:SceneSpec;playheadRef?:React.RefObject<number>}){
-  const register=useVisited(o.id,spec,playheadRef);
-  const label=useLabel(String(o.lane),teamColors[o.team!]);
-  return <><DuelObject printed={spec.mat?.url===duelMat.url} o={o} register={register}/>
-    {o.lane&&<sprite position={p3(o.x,o.y,o.type==='hoop'?((o.zMax??160)/100+.2):.34)} scale={[.22,.22,1]}><spriteMaterial map={label}/></sprite>}
+function MeasuredFootprint({ object, color }: { object: Extract<SceneObject, { type: 'pad' | 'hoop' | 'platform' }>; color: string }) {
+  const depth = object.type === 'hoop' ? 0.5 : 1;
+  const geometry = useMemo(() => {
+    const positions: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const x = -0.45 + i * 0.18;
+      for (const side of [-1, 1]) {
+        positions.push(x - 0.05, 0, side * depth / 2, x + 0.05, 0, side * depth / 2);
+        positions.push(side * 0.5, 0, (x - 0.05) * depth, side * 0.5, 0, (x + 0.05) * depth);
+      }
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  }, [depth]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <lineSegments geometry={geometry} position={p3(object.x, object.y, 0.004)}
+    rotation-y={object.type === 'hoop' ? -(object.yaw ?? 0) * Math.PI / 180 : 0}>
+    <lineBasicMaterial color={color} transparent opacity={0.6} />
+  </lineSegments>;
+}
+
+function TeamEquipment({ o, spec, playheadRef }: { o: Extract<SceneObject, {type: 'pad' | 'hoop' | 'platform'}>; spec: SceneSpec; playheadRef?: React.RefObject<number> }) {
+  const register = useVisited(o.id, spec, playheadRef);
+  const color = teamColors[o.team!];
+  const label = useLabel(String(o.lane), color);
+  const measured = spec.mat?.url === rcsa2027Mat.url;
+  return <>
+    <DuelObject printed={spec.mat?.url === duelMat.url} measured={measured} o={o} register={register} />
+    {measured && <MeasuredFootprint object={o} color={color} />}
+    {o.lane && <sprite position={p3(o.x, o.y, o.type === 'hoop' ? (o.zMax ?? 160) / 100 + 0.2 : measured ? 0.51 : 0.34)} scale={[0.22, 0.22, 1]}>
+      <spriteMaterial map={label} />
+    </sprite>}
   </>;
 }
 

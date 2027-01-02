@@ -1,4 +1,5 @@
 import { duelCourses, duelMat, duelTag } from '@/field/duel';
+import { rcsa2027Course, rcsa2027Mat } from '@/field/rcsa-2027';
 import { z } from 'zod';
 import { parseConfigStrict, baseAt, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
 import { emptyKit, kitSchema } from '@/flight/practice-kit';
@@ -7,6 +8,7 @@ import { amberMat } from '@/field/practice';
 
 export const surfaces = {
   duel: duelTag,
+  duel2027: 'ศึกส่งบอลสองสี · 10 × 10 ม.',
   runway: 'รันเวย์จับเวลา',
   blueprint: 'พิมพ์เขียวสามระดับ',
   circuit: 'วงจรสลับแนว',
@@ -20,6 +22,7 @@ export const surfaces = {
 };
 export function surfaceMat(id: keyof typeof surfaces) {
   if (['runway', 'blueprint', 'circuit', 'ice'].includes(id)) return { ...duelMat, url: '/field/' + id + '.svg' };
+  if (id === 'duel2027') return rcsa2027Mat;
   if (id === 'duel') return duelMat;
   if (id === 'relay') return relayMat;
   return id === 'plain' ? undefined : id === 'amber' ? amberMat : { ...amberMat, url: '/field/' + id + '.webp' };
@@ -34,6 +37,7 @@ const schema = z.object({
     'circuit',
     'ice',
     'duel',
+    'duel2027',
     'plain',
     'relay',
     'amber',
@@ -129,8 +133,8 @@ for (const { slug, title, config } of duelCourses) {
     format: 'studio-mission-v1',
     slug: 'local-template-' + slug,
     title,
-    config,
-    surface: 'duel',
+    config: rcsa2027Course(config),
+    surface: 'duel2027',
     kit: { ...emptyKit, frame: 'C', bays: 1 },
   });
 }

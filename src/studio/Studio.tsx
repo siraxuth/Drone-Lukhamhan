@@ -16,7 +16,7 @@ import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, Pencil, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, List, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
+import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, ChevronDown, Cloud, Pencil, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, List, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2, Upload } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
@@ -39,6 +39,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { currentSeason } from '@/rules';
 import { buildScenarioConfig } from '@/flight/config';
 import { maxScore } from '@/lib/scenarios';
+import { rcsa2027 } from '@/field/rcsa-2027';
 import { amberMat, practiceCourses } from '@/field/practice';
 import type { SceneSpec } from '@/field/SceneObjects';
 import { readEditedConfig, readExtra, tuneFiles } from './firmware-profiles';
@@ -181,6 +182,11 @@ function portLabel(port: Port) {
   return `${label} · USB ${hex(info.usbVendorId)}:${hex(info.usbProductId ?? 0)}`;
 }
 
+function samePort(left: Port, right: Port) {
+  const path = left.getPath?.();
+  return left === right || (!!path && path === right.getPath?.());
+}
+
 type Profile = { id: string; title: string };
 const initialProfiles: Profile[] = [{ id: 'default', title: 'ภารกิจหลัก' }];
 
@@ -293,7 +299,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const [config, setConfig] = useState<StudioConfig>(defaultConfig);
   const [simShown, setSimShown] = useState(false);
   const [fieldSettings,setFieldSettings] = useState(false);
-  const [boardOpen,setBoardOpen] = useState(false);
   const [useCustomDrone, setUseCustomDrone] = useState(false);
   const workspaceHost = useRef<HTMLDivElement>(null);
   const [mobileTab, setMobileTab] = useState<'code' | 'blocks' | 'simulator'>('code');
@@ -364,8 +369,14 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   // The remote view stays as the user left it, so a plugged-in remote connects without choosing again.
   useEffect(() => { setRemoteSim(localStorage.getItem('drone-studio:remote-sim') === '1'); }, []);
   const [usbSupported, setUsbSupported] = useState(false);
-  const [ports, setPorts] = useState<Port[]>([]);
-  const [portIndex, setPortIndex] = useState('');
+  const [serialPorts, setSerialPorts] = useState<{ ports: Port[]; selected: Port | null }>({ ports: [], selected: null });
+  const { ports, selected: selectedPort } = serialPorts;
+  const portIndex = selectedPort ? String(ports.indexOf(selectedPort)) : '';
+  const setPortIndex = (index: string) => setSerialPorts(current => ({
+    ...current, selected: index === '' ? null : current.ports[Number(index)] ?? null,
+  }));
+  const portRequest = useRef(0);
+  const [refreshingPorts, setRefreshingPorts] = useState(false);
   const [progress, setProgress] = useState(0);
   const [terminalLogs, setTerminalLogs] = useState<string[]>([]);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -482,34 +493,44 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       if (typeof saved?.job === 'string' && typeof saved?.hex === 'string') setArtifact(saved);
     } catch { /* A broken or unavailable draft must not prevent Studio from opening. */ }
 
-    const serial = serialApi();
-    setUsbSupported(Boolean(serial));
-    if (serial) {
-      const showPortError = (error: unknown) => {
-        setPorts([]);
-        setPortIndex('');
-        setNotice(`อ่านรายการพอร์ตจากระบบไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
-      };
-      const refresh = () => {
-        void serial.getPorts().then(found => {
-          setPorts(found);
-          setPortIndex(current => current && Number(current) < found.length ? current : found.length ? '0' : '');
-          setNotice(current => current.startsWith('อ่านรายการพอร์ตจากระบบไม่สำเร็จ:') ? '' : current);
-        }).catch(showPortError);
-      };
-      void serial.getPorts().then(found => { setPorts(found); if (found.length) setPortIndex('0'); }).catch(showPortError);
-      serial.addEventListener('connect', refresh);
-      serial.addEventListener('disconnect', refresh);
-      window.addEventListener('focus', refresh);
-      setReady(true);
-      return () => {
-        serial.removeEventListener('connect', refresh);
-        serial.removeEventListener('disconnect', refresh);
-        window.removeEventListener('focus', refresh);
-      };
-    }
     setReady(true);
   }, [storage, user]);
+
+  const refreshPorts = useCallback(async (serial: NonNullable<ReturnType<typeof serialApi>>, granted?: Port) => {
+    const request = ++portRequest.current;
+    try {
+      const found = await serial.getPorts();
+      if (request !== portRequest.current) return;
+      setSerialPorts(current => {
+        const target = granted ?? current.selected;
+        return { ports: found, selected: target ? found.find(port => samePort(port, target)) ?? null : null };
+      });
+      return found;
+    } catch (error) {
+      if (request !== portRequest.current) return;
+      setSerialPorts({ ports: [], selected: null });
+      throw error;
+    }
+  }, []);
+
+  useEffect(() => {
+    const serial = serialApi();
+    setUsbSupported(Boolean(serial));
+    if (!serial) return;
+    const refresh = () => {
+      void refreshPorts(serial).catch(() => {});
+    };
+    refresh();
+    serial.addEventListener('connect', refresh);
+    serial.addEventListener('disconnect', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      portRequest.current++;
+      serial.removeEventListener('connect', refresh);
+      serial.removeEventListener('disconnect', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [refreshPorts]);
 
   useEffect(() => {
     if (!ready) return;
@@ -583,7 +604,6 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const job = useMemo(() => JSON.stringify({ firmwareRevision: 'studio-cpp-servo-frame-v3', sourceKind: 'cpp', source, config, ...(firmwareSource ? { firmwareSource } : {}) }), [source, config, firmwareSource]);
   const latestJob = useRef(job);
   latestJob.current = job;
-  const selectedPort = portIndex === '' ? null : ports[Number(portIndex)] ?? null;
   const unsupportedPreview = useMemo(() => simShown ? [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))] : [], [simShown, previewMissions, model.takeoffHeight]);
   const [kit,applyKit] = usePracticeKit(storage);
   const [courseId, setCourseId] = useState('');
@@ -609,6 +629,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }, [config,firmwareSource]);
   const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
     ...(course?.config.duel && servoTune.singleGate && servoTune.fan?.capacity===10 ? {initialPayload:{L:5,R:5}} : {}),
+    ...(student?.surface === 'duel2027' ? { rcsa2027: true, fieldSize: { width: rcsa2027.field, length: rcsa2027.field } } : {}),
     fan:servoTune.fan,
     singleGate: servoTune.singleGate ? servoPortNumber(servoTune.singleGate) ?? undefined : undefined,
     servoGates: servoTune.gates ?? defaultGates,
@@ -625,7 +646,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landApproachCm: flightRules.approachCm,
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
-  }), [config, model, course, flightRules, servoTune.gates, servoTune.singleGate,servoTune.fan, curves]);
+  }), [config, model, course, student?.surface, flightRules, servoTune.gates, servoTune.singleGate,servoTune.fan, curves]);
   const canUseK1K4 = course?.slug === 'local-template-duel-8-blue';
   const useK1K4 = canUseK1K4 && practiceK1K4;
   const simulatorConfig = useMemo(() => {
@@ -929,25 +950,35 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     setToolOpen(false);
   }
 
+  async function reloadPorts() {
+    const serial = serialApi();
+    if (!serial || refreshingPorts) return;
+    setRefreshingPorts(true);
+    try {
+      const found = await refreshPorts(serial);
+      if (found) toast.add({ title: found.length
+        ? t(`พบพอร์ต ${found.length} รายการ`, `Ports found: ${found.length}`)
+        : t('ยังไม่พบพอร์ต USB ของบอร์ด', 'No board USB ports found') });
+    } catch (error) {
+      toast.add({ title: t('รีโหลดพอร์ตไม่สำเร็จ', 'Could not refresh ports'), description: String(error), type: 'error' });
+    } finally {
+      setRefreshingPorts(false);
+    }
+  }
+
   async function choosePort() {
     const serial = serialApi();
-    if (!serial) { toast.add({ title: t('เบราว์เซอร์นี้ไม่รองรับพอร์ต USB', 'USB serial is unavailable in this browser'), type: 'error' }); return; }
+    if (!serial) return;
     try {
       const granted = await serial.requestPort();
-      const found = await serial.getPorts();
-      const info = granted.getInfo?.();
-      const path = granted.getPath?.();
-      const index = found.findIndex(port => port === granted || (path && port.getPath?.() === path)
-        || (info && port.getInfo?.().usbVendorId === info.usbVendorId && port.getInfo?.().usbProductId === info.usbProductId));
-      if (index < 0) {
-        setPorts(found);
-        setPortIndex('');
+      const found = await refreshPorts(serial, granted);
+      if (!found) return;
+      const port = found.find(item => samePort(item, granted));
+      if (!port) {
         toast.add({ title: t('พอร์ตนี้ใช้กับบอร์ดโดรนไม่ได้', 'Unsupported board port'), type: 'error' });
         return;
       }
-      setPorts(found);
-      setPortIndex(String(index));
-      toast.add({ title: t('เลือกพอร์ตแล้ว', 'Port selected'), description: portLabel(found[index]), type: 'success' });
+      toast.add({ title: t('เลือกพอร์ตแล้ว', 'Port selected'), description: portLabel(port), type: 'success' });
     } catch (error) {
       if ((error as Error).name !== 'NotFoundError') toast.add({ title: t('เปิดพอร์ตไม่สำเร็จ', 'Could not open port'), description: (error as Error).message, type: 'error' });
     }
@@ -1471,28 +1502,51 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           onClick={() => void compileOnly()}>
           <Check aria-hidden /> {busy === 'compile' ? t('กำลังตรวจโค้ด…', 'Compiling…') : t('ตรวจโค้ด', 'Verify')}
         </Button>
-        <Button size="sm" variant="outline" disabled={!!busy} onClick={()=>setBoardOpen(true)}><Cable/>{selectedPort ? t('บอร์ดเชื่อมต่อแล้ว','Board selected') : t('เชื่อมต่อบอร์ด','Connect board')}</Button>
-        <Dialog open={boardOpen} onOpenChange={setBoardOpen}>
-          <DialogContent data-studio-chrome={chrome} className="sm:max-w-md">
-            <DialogHeader><DialogTitle>{t('เชื่อมต่อบอร์ด','Connect board')}</DialogTitle><DialogDescription>{t('เลือกพอร์ต Arduino Nano ก่อนอัปโหลดโค้ด','Select an Arduino Nano port before uploading.')}</DialogDescription></DialogHeader>
-        <div className="flex min-w-28 flex-1 items-center gap-1 sm:max-w-[22rem]">
-          {selectedPort && <span className="size-2 shrink-0 rounded-full bg-emerald-500" title={t('พบพอร์ตที่เลือก', 'Port detected')} />}
-          <StudioSelect id="studio-board-port" aria-label={t('พอร์ต Arduino Nano', 'Arduino Nano port')} className="h-9 min-w-0 flex-1 truncate squircle-xl border border-line bg-canvas px-2 text-sm"
-            value={portIndex} onChange={event => setPortIndex(event.target.value)} disabled={!ports.length || !!busy}>
-            <StudioOption value="">{!usbSupported ? t('ไม่รองรับพอร์ต USB', 'USB port unavailable') : ports.length ? t('เลือกพอร์ต', 'Select port') : t('ยังไม่พบพอร์ต', 'No port found')}</StudioOption>
-            {ports.map((port, index) => <StudioOption key={`${index}-${portLabel(port)}`} value={String(index)}>{portLabel(port)}</StudioOption>)}
-          </StudioSelect>
-          <Button type="button" size="sm" variant="ghost" onClick={choosePort} disabled={!usbSupported || !!busy} title={t('ค้นหาพอร์ต USB ของ Arduino Nano', 'Find the Arduino Nano USB port')} aria-label={t('ค้นหาพอร์ต', 'Find port')}>
-            <RefreshCw aria-hidden /><span className="hidden lg:inline">{t('ค้นหาพอร์ต', 'Find port')}</span>
+        <div role="group" aria-label={t('พอร์ตและอัปโหลด', 'Port and upload')} className="flex min-w-0 items-center gap-1.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger aria-label={t('พอร์ต Arduino Nano', 'Arduino Nano port')}
+              title={selectedPort ? portLabel(selectedPort) : t('เลือกพอร์ต Arduino Nano', 'Select an Arduino Nano port')}
+              render={<Button type="button" size="sm" variant="outline" className="min-h-9 max-w-36 sm:max-w-60" />}
+              disabled={!!busy || !!liveServoSession}>
+              <Cable data-icon="inline-start" aria-hidden />
+              <span className="truncate">{selectedPort ? selectedPort.getPath?.() ?? portLabel(selectedPort) : t('เลือกพอร์ต', 'Select port')}</span>
+              <ChevronDown data-icon="inline-end" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent data-studio-chrome={chrome} align="start" className="w-max max-w-[min(24rem,90vw)] min-w-52">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{t('พอร์ต Arduino Nano', 'Arduino Nano ports')}</DropdownMenuLabel>
+                {!ports.length && <DropdownMenuItem disabled>{usbSupported
+                  ? t('ยังไม่พบพอร์ต', 'No ports found')
+                  : t('ระบบนี้ไม่รองรับ USB Serial', 'USB serial unavailable')}</DropdownMenuItem>}
+              </DropdownMenuGroup>
+              {ports.length > 0 && <DropdownMenuRadioGroup value={portIndex} onValueChange={setPortIndex}>
+                {ports.map((port, index) => <DropdownMenuRadioItem key={port.getPath?.() ?? index} value={String(index)}>
+                  <span className="truncate">{portLabel(port)}</span>
+                </DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>}
+              {usbSupported && !desktopMode && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => void choosePort()}>
+                    <Cable aria-hidden />{t('อนุญาตพอร์ต USB…', 'Grant access to a USB port…')}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button type="button" size="icon-lg" variant="outline"
+            aria-label={t('รีโหลดพอร์ต', 'Refresh ports')} title={t('รีโหลดรายการพอร์ต USB', 'Refresh USB port list')}
+            onClick={() => void reloadPorts()} disabled={!usbSupported || !!busy || !!liveServoSession || refreshingPorts}>
+            <RefreshCw aria-hidden className={refreshingPorts ? 'animate-spin' : undefined} />
           </Button>
+          <span title={canUpload ? undefined : t('เลือกพอร์ตและตรวจโค้ดให้พร้อมก่อนอัปโหลด', 'Select a port and make sure the sketch is ready')}>
+            <Button type="button" size="sm" className="min-h-9" disabled={!canUpload} onClick={() => void upload()}
+              title={`${t('คอมไพล์แล้วเขียนโค้ดลงบอร์ดที่เลือก', 'Compile and write the code to the selected board')} (${desktopSettings.shortcuts.upload})`}>
+              <Upload data-icon="inline-start" aria-hidden />
+              {busy === 'flash' ? t(`อัปโหลด ${progress}%`, `Uploading ${progress}%`) : t('อัปโหลด', 'Upload')}
+            </Button>
+          </span>
         </div>
-        <span title={canUpload ? undefined : t('เลือกพอร์ตและตรวจโค้ดให้พร้อมก่อนอัปโหลด', 'Select a port and make sure the sketch is ready')}>
-          <Button type="button" size="sm" className="min-h-9" disabled={!canUpload}
-            title={`${t('คอมไพล์แล้วเขียนโค้ดลงบอร์ดที่เลือก', 'Compile and write the code to the selected board')} (${desktopSettings.shortcuts.upload})`}
-            onClick={() => {setBoardOpen(false); void upload()}}><Cable aria-hidden /> {busy === 'flash' ? t(`กำลังอัปโหลด ${progress}%`, `Uploading ${progress}%`) : t('อัปโหลดลงบอร์ด', 'Upload')}</Button>
-        </span>
-          </DialogContent>
-        </Dialog>
         <div className="ml-auto flex items-center gap-1">
           <Button type="button" size="sm" variant={simShown ? "default" : "ghost"} className="hidden md:inline-flex" aria-pressed={simShown} title={t('เปิดหรือปิดสนามจำลอง', 'Toggle the simulator')} onClick={toggleSimulator}><Gamepad2 aria-hidden /> {t('จำลอง', 'Simulator')}</Button>
           <Button type="button" size="sm" variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" aria-pressed={terminalOpen}
@@ -1719,7 +1773,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
               </details>
                 </DialogContent>
               </Dialog>
-              <FlightRunner key={`${profileId}:studio-simulator:${attachment}:${remoteSim}:${courseId}:${useK1K4 ? practiceMechanism + linkedGates : 'standard'}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={useK1K4 ? 67.5 : course ? maxScore(course.config) : undefined}
+              <FlightRunner key={`${profileId}:studio-simulator:${attachment}:${courseId}:${useK1K4 ? practiceMechanism + linkedGates : 'standard'}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={useK1K4 ? 100 : course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />
             </div>
           </section>

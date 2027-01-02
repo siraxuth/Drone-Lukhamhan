@@ -39,7 +39,10 @@ export type ShotHighlight = { id: number; from: [number, number, number]; to: [n
 /** ท่าโดรนขณะเล่นการบินจำลอง (เมตร/องศา) — เขียนจากนอก Canvas ทุกเฟรมโดยไม่ผ่าน React state */
 export type LivePose = { x: number; y: number; alt: number; yaw: number; pitch: number; roll: number; spin: number };
 /** สิ่งที่เปลี่ยนบนสนามระหว่างบิน (เปลี่ยนเฉพาะตอนเกิดเหตุการณ์) */
-export type Marks = { popped: string[]; balls: Array<{ x: number; y: number; height?: number }>; darts: Array<NonNullable<Shot>> };
+export type BallMark = { x: number; y: number; height?: number; fall?: {
+  x: number; y: number; height: number; at: number; ms: number;
+} };
+export type Marks = { popped: string[]; balls: BallMark[]; darts: Array<NonNullable<Shot>> };
 export const NO_MARKS: Marks = { popped: [], balls: [], darts: [] };
 
 type Props = {
@@ -975,7 +978,7 @@ export function PracticeRig({payload,gates,mountedI2}:{payload:Payload;gates:Gat
         {/* Model forward is +Z. The V feet sit on the third holes at Z 13.8 mm. */}
         {[1,-1].map((side,i)=><group key={side}>
           <group position={[side*87.5,-22.2,0]} rotation-y={side*Math.PI/2}>
-            <I2AssemblyModel angle={i ? mountedI2.rightAngle ?? 90 : mountedI2.angle} fan={mountedI2.fan} animate={false}
+            <I2AssemblyModel angle={i ? mountedI2.rightAngle ?? 90 : mountedI2.angle} fan={mountedI2.fan} animate={false} color={i ? '#f43f52' : '#48b7ff'}
               stock={mountedI2.stock?.slice(i*4,i*4+4) ?? Array.from({length:4},(_,j)=>Math.floor(((i ? payload.R : payload.L)+j)/4))} />
           </group>
         </group>)}
@@ -1061,15 +1064,36 @@ function HoldPulse({ k, poseRef }: { k: number; poseRef?: React.RefObject<LivePo
   );
 }
 
+function FallingBall({ ball, playhead }: { ball: BallMark; playhead?: React.RefObject<number> }) {
+  const mesh = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const mark = mesh.current;
+    const fall = ball.fall;
+    if (!mark || !fall || !playhead) return;
+    const elapsed = playhead.current - fall.at;
+    const u = Math.max(0, Math.min(1, elapsed / fall.ms));
+    const floor = ball.height ?? 0;
+    const bounceTime = Math.max(0, elapsed - fall.ms) / 1000;
+    const bounce = bounceTime < 0.16 ? Math.max(0, 0.78 * bounceTime - 4.9 * bounceTime ** 2) : 0;
+    mark.visible = elapsed >= 0;
+    mark.position.set(
+      THREE.MathUtils.lerp(fall.x, ball.x, u),
+      THREE.MathUtils.lerp(fall.height, floor, u * u) + 0.01 + bounce,
+      -THREE.MathUtils.lerp(fall.y, ball.y, u),
+    );
+  });
+  return <mesh ref={mesh} position={p3(ball.x, ball.y, (ball.height ?? FIELD.platform.height) + 0.011)} visible={!ball.fall || !playhead}>
+    <sphereGeometry args={[0.01, 12, 10]} />
+    <meshStandardMaterial color="#ffcc39" roughness={0.42} />
+  </mesh>;
+}
+
 /** ลูกบอลที่ทิ้งลงแท่น + ร่องรอยลูกดอก */
 function MarksLayer({ marks, playheadRef }: { marks: Marks; playheadRef?: React.RefObject<number> }) {
   return (
     <>
       {marks.balls.map((b, i) => (
-        <mesh key={`b${i}`} position={p3(b.x, b.y, (b.height ?? FIELD.platform.height) + 0.011 + (i % 3) * 0.002)}>
-          <sphereGeometry args={[0.01, 10, 8]} />
-          <meshBasicMaterial color="#ffe66d" />
-        </mesh>
+        <FallingBall key={i} ball={b} playhead={playheadRef} />
       ))}
       {marks.darts.map((d, i) => <DartFlight key={`d${i}`} shot={d} playheadRef={playheadRef} />)}
     </>

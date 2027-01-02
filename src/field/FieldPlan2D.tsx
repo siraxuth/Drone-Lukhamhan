@@ -5,8 +5,10 @@ import { FIELD } from './layout';
 import { heading, type DroneState } from './aim';
 import type { RuleEvent } from '@/rules/types';
 import { cellName } from '@/lib/scenarios';
+import type { BallMark } from './Field3D';
 import type { SceneSpec } from './SceneObjects';
 import { measureColor, polygonArea, segmentLength, type Measurement } from '@/flight/measurements';
+import { rcsa2027Mat } from './rcsa-2027';
 import { matRect } from './practice';
 import { BaseStartLayer, ScenePlanLayer } from './ScenePlan';
 
@@ -15,11 +17,11 @@ import { BaseStartLayer, ScenePlanLayer } from './ScenePlan';
  * พิกัดตรงกับสนามจริง 1 หน่วย = 1 เมตร, y เหนืออยู่ด้านบน
  */
 export function FieldPlan2D({
-  event, drone, onDrone, interactive = true, className, scene, measurements = [],
-}: { event: RuleEvent; drone?: DroneState; onDrone?: (p: Partial<DroneState>) => void; interactive?: boolean; className?: string; scene?: SceneSpec; measurements?: Measurement[] }) {
+  event, drone, onDrone, interactive = true, className, scene, measurements = [], balls = [], time = 0,
+}: { event: RuleEvent; drone?: DroneState; onDrone?: (p: Partial<DroneState>) => void; interactive?: boolean; className?: string; scene?: SceneSpec; measurements?: Measurement[]; balls?: BallMark[]; time?: number }) {
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
-  const h = FIELD.size / 2;
+  const h = (scene?.mat?.width ?? FIELD.size) / 2;
   const image = scene?.mat && matRect(scene.mat);
   const view = image ? Math.max(5.4, -image.x, -image.y, image.x+image.width, image.y+image.length) : 6.2;
 
@@ -58,7 +60,16 @@ export function FieldPlan2D({
         <g stroke="var(--line)" strokeWidth={0.03}><line x1={0} y1={-h} x2={0} y2={h} /><line x1={-h} y1={0} x2={h} y2={0} /></g>
 
         </>}
-        {scene && <ScenePlanLayer printed={scene.mat?.url==='/field/duel.png'} pattern={scene.pattern} objects={scene.objects} visits={scene.visits} />}
+        {scene && <ScenePlanLayer printed={scene.mat?.url==='/field/duel.png'} measured={scene.mat?.url===rcsa2027Mat.url} pattern={scene.pattern} objects={scene.objects} visits={scene.visits} />}
+
+        {balls.map((ball, index) => {
+          const fall = ball.fall;
+          if (fall && time < fall.at) return null;
+          const u = fall ? Math.min(1, (time - fall.at) / fall.ms) : 1;
+          const x = fall ? fall.x + (ball.x - fall.x) * u : ball.x;
+          const y = fall ? fall.y + (ball.y - fall.y) * u : ball.y;
+          return <circle key={index} cx={x} cy={y} r={0.018} fill="#ffcd48" />;
+        })}
 
         {/* แท่นทิ้ง/Check Point วงกลม */}
         {!custom && event.field.platforms && FIELD.platform.positions.map(([x, y], i) => (

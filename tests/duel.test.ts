@@ -1,7 +1,9 @@
 import { LIGHTS_OFF, type FlightEnvironment } from '../src/flight/environment';
 import { twinPayload, loadStage8, blueStage8Practice, blueStage8Sketch } from '../src/studio/blue-stage8';
 import { blueStage8I2Sketch, blueStage8K3DualSketch } from '../src/studio/blue-stage8-i2';
-import { bankDuelFlight } from '../src/flight/duel-judge';
+import { rcsa2027Course, rcsa2027Mat } from '../src/field/rcsa-2027';
+import { rcsa2027Sketch } from '../src/studio/rcsa-2027-code';
+import { bankDuelFlight, stage8PracticeScore } from '../src/flight/duel-judge';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expandedMissions } from '../src/lib/mission-expansion';
@@ -25,9 +27,9 @@ test('both teams and all stages survive Studio sharing and fly with either paylo
     assert.ok(moves.length > 0);
     assert.equal(m.solution.match(/moveFast\w+\(\d+, 3\);\s+poshold\(500\);/g)?.length, moves.length);
     const copy = readMission(JSON.parse(JSON.stringify(templates.find((t) => t.slug === 'local-template-' + m.slug))));
-    assert.deepEqual(copy.config, m.config);
+    assert.deepEqual(copy.config, rcsa2027Course(m.config));
     assert.equal(copy.config.objects.length, 21);
-    const flight = buildScenarioConfig(copy.config);
+    const flight = buildScenarioConfig(m.config);
     for (const initialPayload of [flight.initialPayload, kitPayload(copy.kit)]) {
       const r = simulate(bindStarterToKey(m.solution), { ...flight, initialPayload }, 0, 1);
       assert.ok(r.ok && r.landedOnPad && !r.timedOut, m.slug);
@@ -137,7 +139,7 @@ test('Studio KEY 1 sketches round trip and solve all two-colour layouts with rea
       moves.length,
     );
     assert.equal(
-      source,
+      m.surface === 'duel2027' ? duelSketch(courses.find(course => 'local-template-' + course.slug === m.slug)!.config) : source,
       readFileSync('public/downloads/duel/' + m.slug.replace('local-template-', '') + '.ino', 'utf8'),
     );
     const code = simulatorSource(parseProgram(source), 120, defaultConfig.MIN_HEIGHT_CM);
@@ -321,7 +323,7 @@ test('one port drives four fixed outlets with independent calibration', () => {
 });
 
 test('Studio blue stage 8 K1–K4 refills only at Reload and scores 10 balls per target including green', () => {
-  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+  const mission = courses.find(item => item.slug === 'duel-8-blue')!;
   const gates = { left: { port: 2, closed: 10, open: 130 }, right: { port: 6, closed: 15, open: 127 } } as const;
   const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), singleGate: 3, servoGates: gates, servoMoveMs: 2600 }, "dual", false);
   const code = simulatorSource(parseProgram(blueStage8Sketch(gates)), 120, 30);
@@ -356,7 +358,7 @@ test('Studio blue stage 8 K1–K4 refills only at Reload and scores 10 balls per
 
 for (const mechanism of ['i2', 'dual'] as const) {
   test('blue stage 8 K3 completes four deliveries using ' + mechanism, () => {
-    const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+    const mission = courses.find(item => item.slug === 'duel-8-blue')!;
     const servoGates = { left: { port: 2, closed: 11, open: 130 }, right: { port: 6, closed: 23, open: 127 } } as const;
     const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), singleGate: 5, servoGates, servoMoveMs: 2600 }, mechanism);
     const source = mechanism === 'i2' ? blueStage8I2Sketch(flight.fan) : blueStage8K3DualSketch(flight.servoGates!);
@@ -404,6 +406,71 @@ for (const mechanism of ['i2', 'dual'] as const) {
     assert.ok(Math.hypot(landings[2].x - flight.start.x, landings[2].y - flight.start.y) < 0.001);
     assert.deepEqual(completed.balls, ['น้ำเงิน เป้า 2', 'น้ำเงิน เป้า 1', 'น้ำเงิน เป้า 3', 'โบนัสเขียว'].map(id => ({ id, count: 10 })));
     assert.equal(completed.duelScore, 67.5);
+  });
+}
+
+test('RCSA 2027 keeps the artwork orientation and applies the measured field spacing', () => {
+  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+  const { objects, start } = mission.config;
+  assert.equal(rcsa2027Mat.width, 10);
+  assert.equal(rcsa2027Mat.length, 10);
+  assert.equal(objects.length, 21);
+  assert.deepEqual(start, { x: 2.1, y: 3.5, yaw: 180 });
+  assert.deepEqual(
+    [...new Set(objects.filter(object => object.team === 'blue').map(object => object.y))].sort((a, b) => b - a),
+    [3.5, 2.5, 1.5, 0.1, -1.7, -3.5],
+  );
+  const buckets = objects.filter(object => object.type === 'platform');
+  assert.equal(Math.max(...buckets.map(object => object.x)) - Math.min(...buckets.map(object => object.x)), 7);
+});
+
+for (const rig of ['dual', 'i2'] as const) {
+  test(`RCSA 2027 scores reverse crossings and delivers five balls per port to all four targets (${rig})`, () => {
+    const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+    const flight = blueStage8Practice({
+      ...buildScenarioConfig(mission.config), rcsa2027: true, fieldSize: { width: rcsa2027Mat.width, length: rcsa2027Mat.length }, servoMoveMs: 2600,
+    }, rig);
+    const code = simulatorSource(parseProgram(rcsa2027Sketch(flight)), 120, 30);
+    let completed: NonNullable<FlightEnvironment['completed']> = { visits: [], balls: [], balloons: [], platforms: [], boards: [] };
+    let launch: ReturnType<typeof restingLaunch> = null;
+    let payload = flight.initialPayload;
+    let elapsed = 0;
+    const ring1 = flight.hoops!.find(hoop => hoop.team === 'blue' && hoop.lane === 1)!;
+    const ring3 = flight.hoops!.find(hoop => hoop.team === 'blue' && hoop.lane === 3)!;
+    for (const key of [1, 2, 3]) {
+      const result = simulate(code, { ...flight, initialPayload: payload }, 0, key, {
+        difficulty: 'easy', lights: LIGHTS_OFF, completed, launch: launch ?? undefined, timeLimitMs: 180_000 - elapsed,
+      });
+      assert.ok(result.ok, result.events.find(event => event.kind === 'error')?.text ?? `K${key} failed`);
+      launch = restingLaunch(result, () => 0.259);
+      assert.ok(launch);
+      completed = bankDuelFlight(completed, result);
+      payload = result.payloadRemaining;
+      elapsed += result.duration - result.events.find(event => event.kind === 'takeoff')!.t;
+      const crossesBackward = (ring: typeof ring1) => result.frames.some((frame, i) =>
+        i > 0 && result.frames[i - 1].y > ring.y && frame.y <= ring.y && Math.abs(frame.x - ring.x) < 2);
+      if (key === 2) {
+        assert.ok(crossesBackward(ring1));
+        assert.ok(result.visits.some(visit => visit.id === ring1.id));
+        payload = loadStage8(flight, launch, payload)!;
+        assert.deepEqual([payload.L, payload.R], [20, 20]);
+      }
+      if (key === 3) {
+        const drops = new Map<string, { L: number; R: number }>();
+        for (const event of result.events.filter(event => event.kind === 'drop')) {
+          assert.ok(event.id && event.from);
+          const previous = drops.get(event.id) ?? { L: 0, R: 0 };
+          drops.set(event.id, { L: previous.L + event.from.L, R: previous.R + event.from.R });
+        }
+        assert.deepEqual([...drops], ['น้ำเงิน เป้า 1', 'น้ำเงิน เป้า 2', 'น้ำเงิน เป้า 3', 'โบนัสเขียว'].map(id => [id, { L: 5, R: 5 }]));
+        assert.ok(crossesBackward(ring3));
+        assert.ok(result.landedOnPad);
+        assert.deepEqual([payload.L, payload.R], [0, 0]);
+        assert.equal(result.score, 67.5);
+        assert.equal(stage8PracticeScore(result.score, flight.duel!), 100);
+        assert.ok(stage8PracticeScore(result.score - 0.75, flight.duel!) < 100);
+      }
+    }
   });
 }
 

@@ -26,7 +26,7 @@ export function BaseStartLayer({ cfg, showStart = true, selected = false }: { cf
   );
 }
 
-export function ScenePlanLayer({ printed=false, pattern, objects, visits = {}, selected, labels = true }: { printed?:boolean; pattern: ScenarioConfig['pattern']; objects: SceneObject[]; visits?: Record<string, number>; selected?: string | null; labels?: boolean }) {
+export function ScenePlanLayer({ printed=false, measured=false, pattern, objects, visits = {}, selected, labels = true }: { printed?:boolean; measured?:boolean; pattern: ScenarioConfig['pattern']; objects: SceneObject[]; visits?: Record<string, number>; selected?: string | null; labels?: boolean }) {
   return (
     <g>
       {pattern === 'grid5' && (
@@ -61,9 +61,15 @@ export function ScenePlanLayer({ printed=false, pattern, objects, visits = {}, s
         if(o.team && (o.type==='pad'||o.type==='hoop'||o.type==='platform')){
           const color=done?'#6cff88':teamColors[o.team];
           const size=o.type==='platform'?(o.r??.425)*2:o.size??.85;
-          return <g key={o.id}>{ring}<g transform={flip(o.x,o.y)} stroke={color} strokeWidth={.035} fill={printed?'none':'#142134'}>
-            {o.type==='platform'?<circle r={size/2}/>:o.type==='pad'?<rect x={-size/2} y={-size/2} width={size} height={size} rx={.06}/>:<path transform={'rotate('+(o.yaw??0)+')'} d={'M'+(-size/2)+' 0h'+size} strokeWidth={.06}/>}
-            {labels&&(!printed||done||o.lane||o.type==='hoop'||!duelCourses[0].config.objects.some(v=>v.id===o.id&&v.x===o.x&&v.y===o.y))&&<text y={o.type==='hoop'?-.15:.07} stroke="#151924" strokeWidth={.04} paintOrder="stroke" textAnchor="middle" fill="white" fontSize={.2}>{done?'✓':o.lane??(o.type==='pad'?(o.role==='takeoff'?'RCSA':o.role==='checkpoint'?'Check':'Reload'):o.type==='hoop'?'ซุ้ม':'โบนัส')}</text>}
+          return <g key={o.id}>{ring}<g transform={flip(o.x,o.y)} stroke={color} strokeWidth={.035} fill={printed || measured ? 'none' : '#142134'}>
+            {(!measured || done || sel) && (
+              o.type === 'platform' ? <circle r={size / 2}/> : o.type === 'pad'
+                ? <rect x={-size / 2} y={-size / 2} width={size} height={size} rx={0.06}/>
+                : <path transform={`rotate(${o.yaw ?? 0})`} d={`M${-size / 2} 0h${size}`} strokeWidth={0.06}/>
+            )}
+            {labels && measured && o.lane && <text y={o.type === 'hoop' ? -0.22 : -0.45} stroke="#151924" strokeWidth={0.04} paintOrder="stroke" textAnchor="middle" fill="white" fontSize={0.2}>{done ? '✓' : o.lane}</text>}
+            {labels && !measured && (!printed || done || o.lane || o.type === 'hoop' || !duelCourses[0].config.objects.some(v => v.id === o.id && v.x === o.x && v.y === o.y)) &&
+              <text y={o.type === 'hoop' ? -0.15 : 0.07} stroke="#151924" strokeWidth={0.04} paintOrder="stroke" textAnchor="middle" fill="white" fontSize={0.2}>{done ? '✓' : o.lane ?? (o.type === 'pad' ? o.role === 'takeoff' ? 'RCSA' : o.role === 'checkpoint' ? 'Check' : 'Reload' : o.type === 'hoop' ? 'ซุ้ม' : 'โบนัส')}</text>}
           </g></g>;
         }
         if (o.type === 'pad') {

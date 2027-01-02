@@ -7,6 +7,7 @@ import type { FlightConfig } from '@/flight/engine';
 import { simulate } from '@/flight/engine';
 import { blueStage8I2Sketch, blueStage8K3DualSketch } from './blue-stage8-i2';
 import { blueStage8Sketch } from './blue-stage8';
+import { rcsa2027Sketch } from './rcsa-2027-code';
 import { duelSketch } from './duel-sketch';
 import { parseProgram } from './program';
 import { simulatorSource } from './simulator-adapter';
@@ -28,11 +29,12 @@ export function DuelCode({
   const practiceKeys = fourKeys ? 'K1–K4' : 'K1–K3';
   const source = useMemo(
     () => {
+      if (flight.rcsa2027 && flight.stage8Rig) return rcsa2027Sketch(flight);
       if (practiceI2) return blueStage8I2Sketch(flight.fan);
       if (flight.duelK1K4) return fourKeys ? blueStage8Sketch(flight.servoGates) : blueStage8K3DualSketch(flight.servoGates!);
       return duelSketch(config, flight.servoGates, flight.singleGate, flight.fan);
     },
-    [config, fourKeys, practiceI2, flight.duelK1K4, flight.servoGates, flight.singleGate, flight.fan],
+    [config, fourKeys, practiceI2, flight],
   );
   const score = useMemo(() => {
     if (!source || !open || flight.duelK1K4) return null;

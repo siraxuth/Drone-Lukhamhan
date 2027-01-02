@@ -38,7 +38,7 @@ function Chute({ x, z, clear, count, animate }: { x: number; z: number; clear: b
     </group>
   );
 }
-function Mechanism({ angle }: { angle: number }) {
+function Mechanism({ angle, color }: { angle: number; color?: string }) {
   const [holder, servo, blade] = useLoader(STLLoader, [
     '/studio/servo/Holder-2x2.stl', '/studio/servo/Mounted-SG90.stl', '/studio/servo/Teal-I2.stl',
   ]);
@@ -52,25 +52,25 @@ function Mechanism({ angle }: { angle: number }) {
   return (
     <group>
       <mesh geometry={holder} rotation-x={-Math.PI / 2}>
-        <meshStandardMaterial transparent opacity={0.42} depthWrite={false} side={DoubleSide} color="#98dbff" />
+        <meshStandardMaterial transparent opacity={0.42} depthWrite={false} side={DoubleSide} color={color ?? '#98dbff'} />
       </mesh>
       <mesh geometry={servo} rotation-x={-Math.PI / 2}>
-        <meshStandardMaterial color="#2056c9" />
+        <meshStandardMaterial color={color ?? '#2056c9'} />
       </mesh>
       <group ref={arm} position-z={38.5}>
         <mesh geometry={blade} rotation-x={-Math.PI / 2} position-z={-38.5}>
-          <meshStandardMaterial color="#18a59d" />
+          <meshStandardMaterial color={color ?? '#18a59d'} />
         </mesh>
       </group>
     </group>
   );
 }
 export function I2AssemblyModel({
-  angle, fan = defaultFan, stock, animate = true,
-}: { angle: number; fan?: FanTune; stock?: number[]; animate?: boolean }) {
+  angle, fan = defaultFan, stock, animate = true, color,
+}: { angle: number; fan?: FanTune; stock?: number[]; animate?: boolean; color?: string }) {
   const { tubes, sweep } = fanLayout(angle, fan);
   return <>
-    <Mechanism angle={sweep} />
+    <Mechanism angle={sweep} color={color} />
     {tubes.map(({ x, z, clear }, i) => (
       <Chute key={i} x={x} z={z} clear={clear} animate={animate}
         count={stock?.[i] ?? (fan.capacity === 10 ? 2 + i % 2 : 5)} />

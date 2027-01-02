@@ -88,6 +88,7 @@ export type FlightConfig = {
     duel?: import('../field/duel').Duel;
     duelK1K4?: boolean;
     stage8Rig?: 'dual' | 'i2';
+    rcsa2027?: boolean;
     practiceI2?: boolean;
     bareAirframe?: boolean;
     manualBallReload?: boolean;
@@ -300,7 +301,7 @@ function radioCalls(actions: FlightAction[], timeLimit: number, horizon: number)
 
 export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?: number, environment?: FlightEnvironment, selectedTap: "single" | "double" = "single"): Result {
     // White line at 400 px from centre on the 960 px mat. End when the trailing edge clears it.
-    const margin = cfg.duel ? 400 / 96 * 100 + DRONE_SIZE.w * 50 - (cfg.fieldSize?.width ?? 10) * 50 : cfg.fieldSize ? 0 : SIM_MARGIN_CM;
+    const margin = cfg.rcsa2027 ? 0 : cfg.duel ? 400 / 96 * 100 + DRONE_SIZE.w * 50 - (cfg.fieldSize?.width ?? 10) * 50 : cfg.fieldSize ? 0 : SIM_MARGIN_CM;
     const difficulty = environment?.difficulty ?? 'medium';
     // Keep motor response, battery and sensor bias fixed across hard-mode practice.
     // Only the small initial optical-flow offset varies. Never integrate it as a velocity.
@@ -692,7 +693,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         const hoops = cfg.hoops ?? [];
         if (!flying || (!hoops.length && !frameBars.length && !cfg.boards.length)) return false;
         // The frame is 4.5 cm thick. Approximate the drone's swept body by a 14 cm sphere.
-        const BAR = 4.5, BODY = 14;
+        const BAR = cfg.rcsa2027 ? 3 : 4.5, BODY = 14;
         for (let i = firstFrame; i < frames.length - 1; i++) {
             const a = frames[i], b = frames[i + 1];
             const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -708,9 +709,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     const lat = (px - h.x) * -ny + (py - h.y) * nx;
                     const half = h.size / 2;
                     if(h.shape){
-                        const gap=opening(h,lat,pz);
-                        const rim=Math.max(0,gap,-gap-4);
-                        const post=h.shape==='circle' && pz<=h.zMax/2+h.zMin/2 && Math.abs(Math.abs(lat)-half-3)<=BODY+2;
+                        const gap=opening(h,lat,pz,cfg.rcsa2027);
+                        const rim=Math.max(0,gap,-gap-BAR);
+                        const post=h.shape==='circle' && pz<=h.zMax/2+h.zMin/2 && Math.abs(Math.abs(lat) - (cfg.rcsa2027 ? half - BAR / 2 : half + 3)) <= BODY + 2;
                         if(post || Math.hypot(rim,along)<=BODY){obstacle='โครงห่วง '+h.id;break;}
                         continue;
                     }
@@ -1401,7 +1402,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 const commands = pairs.map(([port,value]) => {
                     const module = cfg.blueprint?.modules.find(m => m.port === port);
                     const curve = cfg.servoCurves?.[port] ?? {min:module?.minPulse??490, max:module?.maxPulse??2550};
-                    return { port, pulse: angle ? pulseAt(value, curve) : value, curve, value };
+                    return { port, pulse: angle ? pulseAt(value, curve) : value, degrees: angle ? value : angleForPulse(value, curve) };
                 });
                 const ports = commands.map(({ port, pulse }) => ({ port, pulse }));
                 if(ports.some(p=>!Number.isInteger(p.port)||p.port<1||p.port>6||!Number.isFinite(p.pulse)||p.pulse<300||p.pulse>3000)){ev({kind:'error',line:c.line,text:'พอร์ตเซอร์โวต้องเป็น PORT1–PORT6 และพัลส์ 300–3000 µs'});break;}
@@ -1412,8 +1413,14 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 if(cfg.duel || twinRig){
                     if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     const labels:string[] = [];
-                    for(const { port, pulse, curve, value } of commands) {
-                        const degrees = angle ? value : angleForPulse(pulse, curve);
+                    const pairedRelease = !!(cfg.stage8Rig && cfg.rcsa2027 && mappedGates &&
+                        [mappedGates.left, mappedGates.right].every(gate => {
+                            const command = commands.find(item => item.port === gate.port);
+                            return command && (twinRig === 'i2'
+                                ? fanLayout(command.degrees, fan).tubes.some(tube => tube.clear)
+                                : command.degrees === gate.open);
+                        }));
+                    for (const { port, degrees } of commands) {
                         if(cfg.singleGate){
                             if(port!==cfg.singleGate) continue;
                             opened=fanLayout(degrees,fan).tubes.map(tube=>tube.clear);
@@ -1436,13 +1443,16 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                             }
                             if (twinRig === 'i2') {
                                 const clear = layout.tubes.some(tube => tube.clear);
-                                setGate(channel, clear ? gate.open : gate.closed, t);
+                                setGate(channel, clear ? gate.open : gate.closed, t,
+                                    clear && pairedRelease ? 5 : undefined);
                                 gateDegrees[channel] = degrees;
                                 labels.push(`PORT${port} · ${degrees}°`);
                                 continue;
                             }
                         }
-                        const limit = cfg.stage8Rig && degrees === gate?.open ? 10 : gate?.drops?.[degrees];
+                        const limit = cfg.stage8Rig && degrees === gate?.open
+                            ? pairedRelease ? 5 : 10
+                            : gate?.drops?.[degrees];
                         setGate(channel, degrees, t, limit);
                         if (limit !== undefined) {
                             labels.push(`PORT${port} · ${degrees}° · สูงสุด ${limit} ลูก`);

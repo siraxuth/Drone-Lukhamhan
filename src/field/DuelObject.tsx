@@ -2,17 +2,55 @@ import { useTexture, RoundedBox } from '@react-three/drei';
 import { useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { duelCourses, duelMat, teamColors } from './duel';
+import { rcsa2027, rcsa2027Mat } from './rcsa-2027';
 import type { SceneObject } from '@/lib/scenarios';
 
 type Props = {
   o: Extract<SceneObject, { type: 'pad' | 'hoop' | 'platform' }>;
   printed?: boolean;
+  measured?: boolean;
   register: (material: THREE.MeshBasicMaterial | null, base: string) => void;
 };
-function Deck({ o, register, printed }: Props) {
-  const source = useTexture(duelMat.url);
+function BasketNet({ radius, rimHeight, color }: { radius: number; rimHeight: number; color: string }) {
+  const height = rcsa2027.targetNetHeight;
+  const geometry = useMemo(() => {
+    // Keep the openings narrower than the 20 mm competition balls.
+    const meshPitch = 0.018;
+    const segments = Math.ceil(Math.PI * 2 * radius / meshPitch);
+    const courses = Math.ceil(height / meshPitch);
+    const positions: number[] = [];
+    const point = (index: number, level: number) => {
+      const angle = (index / segments) * Math.PI * 2;
+      return [Math.cos(angle) * radius, level * height / courses, Math.sin(angle) * radius];
+    };
+    for (let level = 0; level < courses; level++) {
+      for (let index = 0; index < segments; index++) {
+        positions.push(...point(index, level), ...point(index + 1, level + 1));
+        positions.push(...point(index + 1, level), ...point(index, level + 1));
+      }
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  }, [radius, height]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  return <group position-y={rimHeight}>
+    <lineSegments geometry={geometry}><lineBasicMaterial color={color} transparent opacity={0.27}/></lineSegments>
+    <mesh rotation-x={Math.PI / 2} position-y={height}>
+      <torusGeometry args={[radius, 0.006, 7, 64]}/><meshStandardMaterial color={color} roughness={0.65}/>
+    </mesh>
+    {Array.from({ length: 8 }, (_, i) => {
+      const angle = i * Math.PI / 4;
+      return <mesh key={i} position={[Math.cos(angle) * radius, height / 2, Math.sin(angle) * radius]}>
+        <cylinderGeometry args={[0.004, 0.004, height, 6]}/><meshStandardMaterial color={color}/>
+      </mesh>;
+    })}
+  </group>;
+}
+
+function Deck({ o, register, printed, measured }: Props) {
+  const source = useTexture(measured ? rcsa2027Mat.url : duelMat.url);
   const map = useMemo(() => {
-    if (!printed && o.type !== 'hoop') {
+    if (!printed && !measured && o.type !== 'hoop') {
       const c = document.createElement('canvas');
       c.width = c.height = 512;
       const g = c.getContext('2d')!;
@@ -57,18 +95,45 @@ function Deck({ o, register, printed }: Props) {
           (v.type !== 'pad' || (o.type === 'pad' && v.role === o.role)),
       ) ?? o;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.repeat.set(0.085, 0.085);
-    tex.offset.set(0.5 + original.x / 10 - 0.0425, 0.5 + original.y / 10 - 0.0425);
+    if (measured && o.type === 'pad') {
+      const repeat = (o.size ?? rcsa2027.padSize) / rcsa2027.field;
+      tex.repeat.set(repeat, repeat);
+      tex.offset.set(0.5 + o.x / rcsa2027.field - repeat / 2, 0.5 + o.y / rcsa2027.field - repeat / 2);
+    } else {
+      tex.repeat.set(0.085, 0.085);
+      tex.offset.set(0.5 + original.x / 10 - 0.0425, 0.5 + original.y / 10 - 0.0425);
+    }
     tex.anisotropy = 8;
     tex.needsUpdate = true;
     return tex;
-  }, [source, o, printed]);
+  }, [source, o, printed, measured]);
   useEffect(() => () => map.dispose(), [map]);
   if (o.type === 'hoop') return null;
   const color = teamColors[o.team!],
     height = (o.height ?? 15) / 100;
   const round = o.type === 'platform',
     size = round ? (o.r ?? 0.425) * 2 : (o.size ?? 0.85);
+  if (round && measured) {
+    const radius = size / 2;
+    const wall = 0.02;
+    return (
+      <group position={[o.x, 0, -o.y]}>
+        <mesh position-y={wall / 2}><cylinderGeometry args={[radius, radius, wall, 64]}/><meshStandardMaterial color="#202936" /></mesh>
+        <mesh position-y={height / 2}>
+          <cylinderGeometry args={[radius, radius, height, 64, 1, true]}/>
+          <meshStandardMaterial color={color} roughness={0.45} />
+        </mesh>
+        <mesh position-y={height / 2}>
+          <cylinderGeometry args={[radius - wall, radius - wall, height, 64, 1, true]}/>
+          <meshStandardMaterial color={color} side={THREE.BackSide} roughness={0.65} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={height}>
+          <ringGeometry args={[radius - wall, radius, 64]}/><meshBasicMaterial color={color} ref={m => register(m, color)}/>
+        </mesh>
+        <BasketNet radius={radius - 0.006} rimHeight={height} color={color}/>
+      </group>
+    );
+  }
   return (
     <group position={[o.x, 0, -o.y]}>
       <mesh rotation-x={-Math.PI / 2} position-y={0.005}>
@@ -114,12 +179,32 @@ function Deck({ o, register, printed }: Props) {
   );
 }
 
-export function DuelObject({ o, register, printed }: Props) {
-  if (o.type !== 'hoop') return <Deck printed={printed} o={o} register={register} />;
+export function DuelObject({ o, register, printed, measured }: Props) {
+  if (o.type !== 'hoop') return <Deck printed={printed} measured={measured} o={o} register={register} />;
   const color = teamColors[o.team!],
     arch = o.shape === 'arch',
     r = (o.size ?? 0.9) / 2;
   const center = arch ? 0 : ((o.zMax ?? 160) + (o.zMin ?? 70)) / 200;
+  if (measured) {
+    const tube = rcsa2027.tube / 2;
+    const leg = arch ? (o.zMax ?? 100) / 100 - r : center;
+    const postRadius = arch ? tube : 0.018;
+    return (
+      <group position={[o.x, 0, -o.y]} rotation-y={(-(o.yaw ?? 0) * Math.PI) / 180}>
+        {[-1, 1].map(side => <group key={side} position-x={side * (r - tube)}>
+          <mesh position-y={0.012}><boxGeometry args={[0.03, 0.024, 0.5]} /><meshStandardMaterial color="#383e51" /></mesh>
+          <mesh position-y={leg / 2}>
+            <cylinderGeometry args={[postRadius, postRadius, leg, 12]} />
+            <meshStandardMaterial color={arch ? color : '#434959'} />
+          </mesh>
+        </group>)}
+        <mesh position-y={leg}>
+          <torusGeometry args={[r - tube, tube, 10, 84, arch ? Math.PI : 2 * Math.PI]} />
+          <meshBasicMaterial color={color} ref={m => register(m, color)} />
+        </mesh>
+      </group>
+    );
+  }
   return (
     <group position={[o.x, 0, -o.y]} rotation-y={(-(o.yaw ?? 0) * Math.PI) / 180}>
       {[-1, 1].map((s) => (
