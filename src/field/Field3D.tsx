@@ -6,6 +6,9 @@ import type { CapturePhoneFrame } from '@/flight/phone-remote';
 import { DroneRuntimeContext, RuntimeDrone, PhysicalParticles } from '@/drone/DroneRuntime';
 import { useContext } from 'react';
 import { PayloadRig } from './PayloadRig';
+import { I2AssemblyModel } from '@/studio/SingleGate';
+import type { FanTune } from '@/flight/servo-gates';
+
 import type { GatePositions, Payload } from '@/flight/payload';
 import { DRONE_MODEL, DRACO_DECODER_PATH, FIELD_MAT_LOW } from '@/lib/drone-assets';
 import { DroneLedRing, type RingRgb } from './DroneLedRing';
@@ -24,6 +27,8 @@ import type { RuleEvent } from '@/rules/types';
 import type { Measurement } from '@/flight/measurements';
 import type { CeilingLights, FieldLights } from '@/flight/environment';
 import { FieldDimensions3D, FieldMeasurements3D } from './FieldMeasurements3D';
+
+type MountedI2 = { angle: number; fan?: FanTune; stock?: number[] };
 
 export type ViewPreset = 'arena' | 'top' | 'chase' | 'walk';
 export type WalkPose = { x: number; y: number; yaw: number; pitch: number };
@@ -61,6 +66,7 @@ type Props = {
   /** บอลที่บรรจุอยู่บนตัวโดรน (ชุดซ้าย/ขวา) */
   loaded?: Payload;
   gatePositions?: GatePositions;
+  mountedI2?: MountedI2;
   /** โจทย์ฝึก: ลายสนามและวัตถุ (ไม่ใส่ = สนามแข่งจริงตามประเภท) */
   scene?: SceneSpec;
   measurements?: Measurement[];
@@ -632,7 +638,7 @@ export function FlightAirframe({ url, propsRef }: { url: string; propsRef?: Reac
   return <primitive object={model} scale={0.16} />;
 }
 
-function HandDrone({ low, loaded, gatePositions }: { low: boolean; loaded: Payload; gatePositions: GatePositions }) {
+function HandDrone({ low, loaded, gatePositions, mountedI2 }: { low: boolean; loaded: Payload; gatePositions: GatePositions; mountedI2?: MountedI2 }) {
   const { camera } = useThree();
   const customDrone=useContext(DroneRuntimeContext).blueprint;
   const group = useRef<THREE.Group>(null);
@@ -643,7 +649,7 @@ function HandDrone({ low, loaded, gatePositions }: { low: boolean; loaded: Paylo
     group.current.quaternion.copy(camera.quaternion);
   });
   return <group ref={group}>
-    <group rotation={[0.27, -0.32, -0.08]} scale={0.88}><group rotation-y={Math.PI}><DroneModel low={low} />{!customDrone && <><DroneLedRing low={low} /><PracticeRig payload={loaded} gates={gatePositions} /></>}</group><GripHand /></group>
+    <group rotation={[0.27, -0.32, -0.08]} scale={0.88}><group rotation-y={Math.PI}><DroneModel low={low} />{!customDrone && <><DroneLedRing low={low} /><PracticeRig payload={loaded} gates={gatePositions} mountedI2={mountedI2} /></>}</group><GripHand /></group>
   </group>;
 }
 
@@ -685,7 +691,7 @@ function GripHand() {
 }
 
 /** ยกจากพื้น จับบริเวณแบตเตอรี่ แล้วพลิกทั้งตัวโดรนในมือ */
-function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low: boolean; start: LivePose; walker: React.RefObject<WalkPose>; view: ViewPreset; loaded: Payload; gatePositions: GatePositions }) {
+function RescueDrone({ low, start, walker, view, loaded, gatePositions, mountedI2 }: { low: boolean; start: LivePose; walker: React.RefObject<WalkPose>; view: ViewPreset; loaded: Payload; gatePositions: GatePositions; mountedI2?: MountedI2 }) {
   const customDrone=useContext(DroneRuntimeContext).blueprint;
   const { camera, invalidate } = useThree();
   const carrier = useRef<THREE.Group>(null);
@@ -714,7 +720,7 @@ function RescueDrone({ low, start, walker, view, loaded, gatePositions }: { low:
       <group ref={grip}>
       <DroneModel low={low} />
       {!customDrone && <DroneLedRing low={low} />}
-      {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} />}
+      {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} mountedI2={mountedI2} />}
       </group>
       <GripHand />
     </group>
@@ -750,7 +756,7 @@ function contactShadowTexture() {
 
 const shadowOpacity = (distance: number) => Math.max(0.07, 0.48 / (1 + distance * 1.7));
 const shadowScale = (distance: number) => 1 + Math.min(1.5, distance * 0.55);
-function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, placement, poseRef, platforms, pad, loaded, gatePositions, dartInventory, dartRack, needle, statusKey, ledRgb }: { drone: DroneState; onDrone: Props['onDrone']; onRotate?: (yaw: number) => void; setDragging: (v: boolean) => void; low: boolean; live: boolean; readOnly: boolean; placement?: boolean; poseRef?: React.RefObject<LivePose>; platforms: boolean; pad: typeof centerPad | null; loaded: Payload; gatePositions: GatePositions; dartInventory: { front: number; back: number }; dartRack: boolean; needle: boolean; statusKey?: number | null; ledRgb?: RingRgb }) {
+function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, placement, poseRef, platforms, pad, loaded, gatePositions, mountedI2, dartInventory, dartRack, needle, statusKey, ledRgb }: { drone: DroneState; onDrone: Props['onDrone']; onRotate?: (yaw: number) => void; setDragging: (v: boolean) => void; low: boolean; live: boolean; readOnly: boolean; placement?: boolean; poseRef?: React.RefObject<LivePose>; platforms: boolean; pad: typeof centerPad | null; loaded: Payload; gatePositions: GatePositions; mountedI2?: MountedI2; dartInventory: { front: number; back: number }; dartRack: boolean; needle: boolean; statusKey?: number | null; ledRgb?: RingRgb }) {
   const dragging = useRef(false);
   const rotating = useRef(false);
   const lim = placement ? 5.8 : FIELD.size / 2 - 0.15;
@@ -851,7 +857,7 @@ function Drone({ drone, onDrone, onRotate, setDragging, low, live, readOnly, pla
         <group ref={tiltGroup}>
           <DroneModel low={low} propsRef={propNodes} />
           {!customDrone && <DroneLedRing low={low} rgb={ledRgb} statusKey={statusKey} />}
-          {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} />}
+          {!customDrone&&<PracticeRig payload={loaded} gates={gatePositions} mountedI2={mountedI2} />}
           {!customDrone && !loaded.equipment && dartRack && <DroneDartRack inventory={dartInventory} />}
           {!customDrone && !loaded.equipment && needle && <DroneNeedle />}
         </group>
@@ -953,10 +959,15 @@ function KitMount({payload}:{payload:Payload}) {
   </group>)}</group>
 }
 
-export function PracticeRig({payload,gates}:{payload:Payload;gates:GatePositions}) {
+export function PracticeRig({payload,gates,mountedI2}:{payload:Payload;gates:GatePositions;mountedI2?:MountedI2}) {
   return <>
     <KitMount payload={payload}/>
-    <PayloadRig payload={payload} gates={gates}/>
+    {mountedI2 ? (
+      <group position={[0, -0.104, 0]} rotation-y={Math.PI} scale={0.001}>
+        <I2AssemblyModel {...mountedI2} animate={false} stock={mountedI2.stock ??
+          [payload.L, payload.R].flatMap(count => [Math.floor(count / 2), Math.ceil(count / 2)])} />
+      </group>
+    ) : <PayloadRig payload={payload} gates={gates} />}
     {payload.equipment?.needle && <DroneNeedle/>}
     {payload.darts && payload.equipment && payload.equipment.front+payload.equipment.back>0 &&
       <DroneDartRack inventory={payload.darts} kit={payload.equipment}/>}
@@ -1279,7 +1290,7 @@ function CameraRig({ duel, view, topH, drone, dragging, live, poseRef, highlight
   );
 }
 
-export default function Field3D({ event, drone, onDrone, view, shot, low, live = false, animate = live, readOnly = false, poseRef, capturePhone, playheadRef, marks = NO_MARKS, highlight = null, dartInventory = { front: 2, back: 2 }, holdKey = 0, statusKey = null, ledRgb, loaded = { L: 0, R: 0 }, gatePositions = {}, scene, measurements = [], showDimensions = false, dimensionFrom = 'start', dimensionTo, lights, ceilingLights, walkPoseRef, walkInputRef, walkControlsEnabled = true, onWalk, placement, dropPreview, carryingDrone = false, rescuePose = null }: Props) {
+export default function Field3D({ event, drone, onDrone, view, shot, low, live = false, animate = live, readOnly = false, poseRef, capturePhone, playheadRef, marks = NO_MARKS, highlight = null, dartInventory = { front: 2, back: 2 }, holdKey = 0, statusKey = null, ledRgb, loaded = { L: 0, R: 0 }, gatePositions = {}, mountedI2, scene, measurements = [], showDimensions = false, dimensionFrom = 'start', dimensionTo, lights, ceilingLights, walkPoseRef, walkInputRef, walkControlsEnabled = true, onWalk, placement, dropPreview, carryingDrone = false, rescuePose = null }: Props) {
   const [dragging, setDragging] = useState(false);
   // โจทย์ฝึกบนกริด/พื้นว่าง: วาดวัตถุจาก scene แทนของตามกติกา และให้โดรนมีเข็ม/ลูกดอกตามวัตถุที่วางไว้
   const custom = !!scene && scene.pattern !== 'standard';
@@ -1321,13 +1332,13 @@ export default function Field3D({ event, drone, onDrone, view, shot, low, live =
       {!placement && !custom && event.field.balloons && <Balloons popped={marks.popped} />}
       {!placement && !custom && event.field.targets && (<><Targets /><ShootZones drone={drone} /></>)}
       <PhysicalParticles/>
-      {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} pad={pad} loaded={loaded} gatePositions={gatePositions} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} statusKey={statusKey} ledRgb={ledRgb} />}
-      {rescuePose && walkPoseRef && <RescueDrone low={low} start={rescuePose} walker={walkPoseRef} view={view} loaded={loaded} gatePositions={gatePositions} />}
+      {!carryingDrone && !rescuePose && <Drone drone={drone} onDrone={onDrone} onRotate={placement?.onRotate} setDragging={setDragging} low={low} live={live && !placement} readOnly={readOnly} placement={!!placement} poseRef={poseRef} platforms={event.field.platforms && !custom} pad={pad} loaded={loaded} gatePositions={gatePositions} mountedI2={mountedI2} dartInventory={hasTargets ? dartInventory : { front: 0, back: 0 }} dartRack={hasTargets} needle={hasBalloons} statusKey={statusKey} ledRgb={ledRgb} />}
+      {rescuePose && walkPoseRef && <RescueDrone low={low} start={rescuePose} walker={walkPoseRef} view={view} loaded={loaded} gatePositions={gatePositions} mountedI2={mountedI2} />}
       {dropPreview && <mesh position={[dropPreview.x, dropPreview.height + 0.008, -dropPreview.y]} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[0.15, 0.18, 32]} />
         <meshBasicMaterial color="#edf6ff" />
       </mesh>}
-      {carryingDrone && view === 'walk' && <HandDrone low={low} loaded={loaded} gatePositions={gatePositions} />}
+      {carryingDrone && view === 'walk' && <HandDrone low={low} loaded={loaded} gatePositions={gatePositions} mountedI2={mountedI2} />}
       {placement && <PlacementMarkers overhead={view === 'top'} surface={placement.surface} target={placement.target} drone={drone} aligned={placement.aligned} onRotate={placement.onRotate} />}
       {walkPoseRef && <WalkerMarker poseRef={walkPoseRef} visible={view !== 'walk' && !placement && !(scene?.duel && view==='arena')} />}
       {showDimensions && <FieldDimensions3D scene={scene} fromId={dimensionFrom} toId={dimensionTo} />}

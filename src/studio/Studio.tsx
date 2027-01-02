@@ -1585,7 +1585,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </div>
             <fieldset disabled={!!busy} className="min-w-0 shrink-0">{profileControls(t)}</fieldset>
           </div>
-          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner curves={curves} onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
+          {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner fieldGates={useK1K4 && practiceMechanism !== 'i2' ? simulatorConfig.servoGates : undefined} curves={curves} onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
           ) : cppBlocks ? (
             <div className="min-h-0 flex-1 overflow-hidden">

@@ -9,11 +9,11 @@ import { Button } from '@/components/ui/button';
 import { servoPorts, type ServoPortName } from './servo-ports';
 import { fanLayout, defaultFan, type FanTune, pulseAt, type ServoCurve } from '@/flight/servo-gates';
 
-function Chute({ x, z, clear, count }: { x: number; z: number; clear: boolean; count: number }) {
+function Chute({ x, z, clear, count, animate }: { x: number; z: number; clear: boolean; count: number; animate: boolean }) {
   const balls = useRef<Group>(null);
   const elapsed = useRef(0);
   useFrame(({ invalidate }, dt) => {
-    if (!balls.current) return;
+    if (!balls.current || !animate) return;
     elapsed.current = clear ? Math.min(0.25, elapsed.current + Math.min(dt, 0.03)) : 0;
     balls.current.position.y = -4905 * Math.max(0, elapsed.current - 0.055) ** 2;
     balls.current.visible = elapsed.current < 0.25;
@@ -65,6 +65,19 @@ function Mechanism({ angle }: { angle: number }) {
     </group>
   );
 }
+export function I2AssemblyModel({
+  angle, fan = defaultFan, stock, animate = true,
+}: { angle: number; fan?: FanTune; stock?: number[]; animate?: boolean }) {
+  const { tubes, sweep } = fanLayout(angle, fan);
+  return <>
+    <Mechanism angle={sweep} />
+    {tubes.map(({ x, z, clear }, i) => (
+      <Chute key={i} x={x} z={z} clear={clear} animate={animate}
+        count={stock?.[i] ?? (fan.capacity === 10 ? 2 + i % 2 : 5)} />
+    ))}
+  </>;
+}
+
 export function SingleGate({
   port,
   angle,
@@ -86,7 +99,7 @@ export function SingleGate({
   change: (port: ServoPortName, angle: number) => void;
   test: (pulse: number) => void;
 }) {
-  const { tubes, sweep } = fanLayout(angle, fan);
+  const { tubes } = fanLayout(angle, fan);
   const [bottom, setBottom] = useState(true);
   const output = servoPorts.find((p) => p.name === port)!;
   const pulse = curves ? pulseAt(angle, curves[output.number]) : null;
@@ -114,16 +127,7 @@ export function SingleGate({
         >
           <hemisphereLight intensity={2.4} groundColor="#c5deff" />
           <directionalLight position={[45, -60, 50]} intensity={2} />
-          <Mechanism angle={sweep} />
-          {tubes.map(({ x, z, clear }, i) => (
-            <Chute
-              key={i}
-              x={x}
-              z={z}
-              clear={clear}
-              count={stock?.[i] ?? (fan.capacity === 10 ? 2 + i % 2 : 5)}
-            />
-          ))}
+          <I2AssemblyModel angle={angle} fan={fan} stock={stock} animate={!playback} />
           <OrbitControls
             target={bottom ? [0, 0, 0] : [0, 48, 0]}
             enablePan={false}

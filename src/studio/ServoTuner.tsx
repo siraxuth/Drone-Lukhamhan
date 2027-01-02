@@ -77,9 +77,10 @@ function ServoModel({ arm, angle }: { arm: typeof armModels[number]; angle: numb
   </group>;
 }
 
-export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExample, device, config = defaultConfig, onUploadFirmware, onSessionChange }: {
+export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExample, device, fieldGates, config = defaultConfig, onUploadFirmware, onSessionChange }: {
   curves: Record<number,ServoCurve>|null;
   settings: ServoTuneSettings;
+  fieldGates?: import('@/flight/servo-gates').GatePair;
   onChange: (settings: ServoTuneSettings) => void;
   onApply: (target?:ServoPortName, pulse?:number, angle?:number) => void;
   onDownloadExample: (source: string) => Promise<void>;
@@ -93,7 +94,7 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
   const fan=settings.fan??defaultFan;
   const [singleAngle,setSingleAngle]=useState(fan.closed);
   const [showGates,setShowGates]=useState(true);
-  const [pair,setPair]=useState(settings.gates??defaultGates);
+  const [pair,setPair]=useState(fieldGates ?? settings.gates ?? defaultGates);
   const [opening,setOpening]=useState<[number,number]>([0,0]);
   const [session, setSession] = useState<ServoTuningSession | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -262,7 +263,7 @@ export function ServoTuner({ curves, settings, onChange, onApply, onDownloadExam
         {single?<div className="grid gap-3 text-sm"><FanSettings fan={fan} save={next=>onChange({...settings,fan:next})} preview={setSingleAngle}/>
         <label className="flex items-center gap-2"><input type="checkbox" checked={settings.singleGate===port} onChange={e=>onChange({...settings,singleGate:e.target.checked?port:undefined})}/>ใช้ก้านเดียว {port} ในสนามสองสีและโค้ด KEY 1</label>
         <p className="text-xs">เปิดโค้ด KEY 1 ใหม่หลังเปลี่ยนชุดปล่อย</p>
-        <Button disabled={!curves} onClick={()=>{if(curves){const value=pulseAt(singleAngle,curves[servoPortNumber(port)!]);onApply(port,value,singleAngle)}}}>ใส่ค่าก้านเดียวในภารกิจ</Button></div>:showGates?<GateTuner switching={!!settings.singleGate} draft={pair} setDraft={setPair} preview={(side,value)=>setOpening(prev=>side==='left'?[value,prev[1]]:[prev[0],value])} curves={curves} saved={settings.gates} live={!!session} save={gates=>onChange({...settings,gates,singleGate:undefined})}
+        <Button disabled={!curves} onClick={()=>{if(curves){const value=pulseAt(singleAngle,curves[servoPortNumber(port)!]);onApply(port,value,singleAngle)}}}>ใส่ค่าก้านเดียวในภารกิจ</Button></div>:showGates?<GateTuner switching={!!settings.singleGate} draft={pair} setDraft={setPair} preview={(side,value)=>setOpening(prev=>side==='left'?[value,prev[1]]:[prev[0],value])} curves={curves} saved={fieldGates ?? settings.gates} live={!!session} save={gates=>onChange({...settings,gates,singleGate:undefined})}
           test={(output,value)=>{setLiveStatus(`กำลังส่ง PORT${output} · ${value} µs`);streamRef.current?.setTarget(output,value,true);}} />:<>
         <label className="grid gap-1.5 text-sm font-semibold">{t("เลือกก้านเซอร์โว", "Servo horn")}<StudioSelect className={input} value={armId} onChange={event => update({ armId: event.target.value as typeof armId })}>{armModels.map(item => <StudioOption key={item.id} value={item.id}>{t(item.label[0], item.label[1])}</StudioOption>)}</StudioSelect>
         </label>

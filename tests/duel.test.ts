@@ -418,3 +418,33 @@ test('Shift+S reload actions fill K3 only at Reload with separate ports 3 and 6'
   assert.deepEqual(bankDuelFlight(env.completed, result).balls.map(item => item.count), [10, 10, 10, 10]);
   assert.equal(result.score, 67.5);
 });
+
+test('raw PWM uses each calibrated port and animates the same gate as a degree command', () => {
+  const flight = {
+    ...cfg,
+    servoBench: true,
+    initialPayload: { L: 5, R: 5 },
+    servoGates: { left: { port: 3, closed: 0, open: 110 }, right: { port: 6, closed: 0, open: 110 } } as const,
+    servoCurves: { 3: { min: 490, max: 2550 }, 6: { min: 2550, max: 490 } },
+  };
+  const result = simulate('drone.servoReleaseDual(PORT3, 1748, PORT6, 2550); delay(500); drone.servoReleaseDual(PORT3, 490, PORT6, 1292); delay(500);', flight, 0);
+  const states = result.events.filter(event => event.gatePositions).map(event => event.gatePositions);
+  assert.deepEqual(states, [{ 1: 1, 4: 0 }, { 1: 0, 4: 1 }]);
+  const drops = result.events.filter(event => event.kind === 'drop');
+  assert.equal(drops.reduce((n, event) => n + (event.from?.L ?? 0), 0), 5);
+  assert.equal(drops.reduce((n, event) => n + (event.from?.R ?? 0), 0), 5);
+});
+
+test('dual calibration limits each recorded angle independently for angle and PWM commands', () => {
+  const gates = {
+    left: { port: 3, closed: 0, open: 110, drops: { 68: 5 } },
+    right: { port: 6, closed: 0, open: 110, drops: { 52: 7, 1: 20 } },
+  } as const;
+  assert.deepEqual(readServoTuneSettings({ gates }).gates, gates);
+  const source = 'drone.servoAngle(PORT3, 68); drone.servoRelease(PORT6, 1085); delay(900); drone.servoAngle(PORT6, 1); delay(900);';
+  const result = simulate(source, { ...cfg, servoBench: true, initialPayload: { L: 10, R: 10 }, servoGates: gates }, 0);
+  const drops = result.events.filter(event => event.kind === 'drop');
+  assert.equal(drops.reduce((sum, event) => sum + (event.from?.L ?? 0), 0), 5);
+  assert.equal(drops.filter(event => event.t < 900).reduce((sum, event) => sum + (event.from?.R ?? 0), 0), 7);
+  assert.equal(drops.reduce((sum, event) => sum + (event.from?.R ?? 0), 0), 10);
+});

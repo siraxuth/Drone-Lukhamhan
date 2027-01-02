@@ -1,4 +1,4 @@
-import { fanLayout,defaultFan,type FanTune,pulseAt, type GatePair, type ServoCurve } from './servo-gates';
+import { angleForPulse, fanLayout,defaultFan,type FanTune,pulseAt, type GatePair, type ServoCurve } from './servo-gates';
 import { hovering, judgeDuel, opening } from './duel-judge';
 import type { DroneBlueprint } from '@/drone/blueprint';
 import type { SimulationCommand, PhysicalRun } from '@/drone/simulation';
@@ -391,6 +391,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const gatePositions: GatePositions = {};
     const gateDegrees: GatePositions = {};
     const nextBall: GatePositions = {};
+    const dropLimit: GatePositions = {};
     let ballInterval = MS_PER_BALL;
     let distanceScale = 1, heightScale = 1, holdMs = HOLD_MS;
     const frames: Frame[] = [{ t, x, y, z, yaw }];
@@ -835,13 +836,19 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         });
     };
 
-    const setGate = (channel: PayloadChannel, angle: number, time: number) => {
+    const setGate = (channel: PayloadChannel, angle: number, time: number, limit?: number) => {
         const { closed, open } = gateCalibration[channel] ?? DEFAULT_GATE;
         const wasOpen = (gatePositions[channel] ?? 0) >= 1;
         const ratio = (angle - closed) / (open - closed);
         const position = Math.abs(angle - open) < 0.1 ? 1 : Math.max(0, Math.min(1, ratio));
         gateDegrees[channel] = angle;
         gatePositions[channel] = position;
+        if (limit !== undefined) {
+            dropLimit[channel] = limit;
+            nextBall[channel] = time + ballInterval;
+            return;
+        }
+        delete dropLimit[channel];
         if (position < 1) delete nextBall[channel];
         else if (!wasOpen || nextBall[channel]===undefined) nextBall[channel] = time + ballInterval;
     };
@@ -862,6 +869,15 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     for(let i=0;i<tubeCount;i++)if((i<tubeCount/2)===(channel===1)&&opened[i]&&stock[i]>0&&n<mag[channel]){stock[i]--;n++}
                     amounts[channel]=n;
                     if(!n){delete nextBall[channel]; continue;}
+                }
+                const remaining = dropLimit[channel];
+                if (remaining !== undefined) {
+                    amounts[channel] = Math.min(amounts[channel], remaining);
+                    dropLimit[channel] = remaining - amounts[channel];
+                    if (dropLimit[channel] === 0) {
+                        delete nextBall[channel];
+                        continue;
+                    }
                 }
                 nextBall[channel] = due + ballInterval;
             }
@@ -1348,20 +1364,22 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             case "servoangledual": {
                 const pairs = c.args.length >= 4 ? [[c.args[0],c.args[1]],[c.args[2],c.args[3]]] : [[c.args[0],c.args[1]]];
                 const angle = name.includes('angle');
-                const ports = pairs.map(([port,value]) => {
+                const commands = pairs.map(([port,value]) => {
                     const module = cfg.blueprint?.modules.find(m => m.port === port);
                     const curve = cfg.servoCurves?.[port] ?? {min:module?.minPulse??490, max:module?.maxPulse??2550};
-                    return {port,pulse:angle ? pulseAt(value,curve) : value};
+                    return { port, pulse: angle ? pulseAt(value, curve) : value, curve, value };
                 });
+                const ports = commands.map(({ port, pulse }) => ({ port, pulse }));
                 if(ports.some(p=>!Number.isInteger(p.port)||p.port<1||p.port>6||!Number.isFinite(p.pulse)||p.pulse<300||p.pulse>3000)){ev({kind:'error',line:c.line,text:'พอร์ตเซอร์โวต้องเป็น PORT1–PORT6 และพัลส์ 300–3000 µs'});break;}
                 if (ports.length === 2 && ports[0].port === ports[1].port) {
                     ev({kind:'error',line:c.line,text:'เซอร์โวคู่ต้องใช้พอร์ตต่างกัน'});
                     break;
                 }
-                if(cfg.duel && angle){
+                if(cfg.duel){
                     if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     const labels:string[] = [];
-                    for(const [port,degrees] of pairs) {
+                    for(const { port, pulse, curve, value } of commands) {
+                        const degrees = angle ? value : angleForPulse(pulse, curve);
                         if(cfg.singleGate){
                             if(port!==cfg.singleGate) continue;
                             opened=fanLayout(degrees,fan).tubes.map(tube=>tube.clear);
@@ -1375,7 +1393,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         }
                         const channel = mappedGates ? port===mappedGates.left.port ? 1 : port===mappedGates.right.port ? 4 : null : port;
                         if(channel === null || !isPayloadChannel(channel)) continue;
-                        setGate(channel,degrees,t);
+                        const gate = channel === 1 ? mappedGates?.left : channel === 4 ? mappedGates?.right : undefined;
+                        const limit = gate?.drops?.[degrees];
+                        setGate(channel, degrees, t, limit);
+                        if (limit !== undefined) {
+                            labels.push(`PORT${port} · ${degrees}° · สูงสุด ${limit} ลูก`);
+                            continue;
+                        }
                         const state = gatePositions[channel]===1 ? 'เปิด' : gatePositions[channel]===0 ? 'ปิด' : 'เปิดบางส่วน';
                         labels.push(`PORT${port} · ${channel===1||channel===3?'ซ้าย':'ขวา'} ${degrees}° ${state}`);
                     }
