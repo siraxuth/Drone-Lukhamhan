@@ -390,15 +390,13 @@ for (const mechanism of ['i2', 'dual'] as const) {
         assert.deepEqual(result.events.findLast(e=>e.kind==='drop')?.tubeStock,Array(8).fill(0));
       }
       if (key === 2) {
-        assert.equal(loadStage8(flight,null,completed.visits,payload),null);
-        assert.equal(loadStage8(flight,landings[0],completed.visits,payload),null);
-        assert.equal(loadStage8(flight,landing,[],payload),null);
-        assert.equal(loadStage8(flight,landing,completed.visits.slice(0,-1),payload),null);
-        assert.equal(loadStage8({...flight,bareAirframe:true},landing,completed.visits,payload),null);
-        payload = loadStage8(flight,landing,completed.visits,payload)!;
+        assert.equal(loadStage8(flight,null,payload),null);
+        assert.equal(loadStage8(flight,landings[0],payload),null);
+        assert.equal(loadStage8({...flight,bareAirframe:true},landing,payload),null);
+        payload = loadStage8(flight,landing,payload)!;
         assert.ok(payload);
         assert.deepEqual([payload.L,payload.R],[20,20]);
-        assert.equal(loadStage8(flight,landing,completed.visits,payload),null);
+        assert.equal(loadStage8(flight,landing,payload),null);
       }
       landings.push(landing);
       elapsed += result.duration - result.events.find(event => event.kind === 'takeoff')!.t;
@@ -408,6 +406,18 @@ for (const mechanism of ['i2', 'dual'] as const) {
     assert.equal(completed.duelScore, 67.5);
   });
 }
+
+test('Stage 8 loads at the Reload pad without needing any hoop visits', () => {
+  const reload = { id: 'Blue Reload', x: 400, y: 600, r: 35, gates: 'any', reload: true, square: true, team: 'blue' } as const;
+  const redReload = { ...reload, id: 'Red Reload', x: 700, team: 'red' } as const;
+  const flight = blueStage8Practice({ ...cfg, duel: { ...cfg.duel!, side: 'blue' }, platforms: [reload, redReload], hoops: [] });
+  const payload = twinPayload(false);
+  const corner = { x: reload.x + 33, y: reload.y + 33 };
+  assert.deepEqual(loadStage8(flight, corner, payload), twinPayload(true));
+  assert.equal(loadStage8(flight, { ...corner, x: reload.x + 36 }, payload), null);
+  assert.equal(loadStage8(flight, redReload, payload), null);
+  assert.equal(loadStage8(flight, reload, twinPayload(true)), null);
+});
 
 test('raw PWM uses each calibrated port and animates the same gate as a degree command', () => {
   const flight = {

@@ -1016,7 +1016,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   };
 
   const pressKey = (key: number, fromManualLanding = false) => {
-    if (key===3 && cfg.stage8Rig && !loadedOnce) { setRescueStatus('ลงที่ Reload หลังผ่าน 3 ห่วง แล้วกด Load ก่อน K3'); return; }
+    if (key===3 && cfg.stage8Rig && !loadedOnce) { setRescueStatus('ลงที่ Reload แล้วกด Load ก่อน K3'); return; }
     if (keyboardRun.current && flightInProgress) { radioKey(key); return; }
     if (requiresPickup) { setRescueStatus('เดินไปเก็บโดรนด้วย G ก่อนบินต่อ'); return; }
     if (needsPlacementAfterRecovery && !launch) { setRescueStatus('กด F จัดจุดวางโดรนก่อนบินต่อ'); return; }
@@ -1123,12 +1123,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const flightError = result?.events.find((event) => event.kind === 'error');
   const flightInProgress = started && !done;
   const requiresPickup = !!(done && result && !result.ok && !restingLaunch(result, groundAltitudeAt));
-  const visits = new Set([...completedRef.current.visits, ...(result?.visits.filter(v=>v.t<=now).map(v=>v.id) ?? [])]);
-  const passed = cfg.hoops?.filter(h=>h.lane && h.team===cfg.duel?.side && visits.has(h.id)).length ?? 0;
   const loadedOnce = !!loaded.stage8Tubes;
   const readyLoad = done && result && !placing && !replaying && !requiresPickup &&
     !needsPlacementAfterRecovery && !rescued && !preparingPhysics && !controlsBlocked && restingLaunch(result,groundAltitudeAt)
-    ? loadStage8(cfg, launch, [...visits], loaded) : null;
+    ? loadStage8(cfg, launch, loaded) : null;
 
   const loadBalls = () => {
     if (!readyLoad || pendingLoad.current) return;
@@ -1477,40 +1475,82 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     </div>}
   </>);
   const stagePoints = Math.max(0, scoreCarry + progress.reduce((sum,e)=>sum+(e.points??0),0));
-  const checkpointPassed = cfg.platforms.some(p=>p.padRole==='checkpoint' && visits.has(p.id));
-  const delivered = (completedRef.current.balls ?? []).reduce((sum,b)=>sum+b.count,0)
-    + progress.reduce((sum,e)=>sum+(e.creditedBalls??0),0);
-  const nextKey = loadedOnce ? 3 : readyLoad ? 0 : checkpointPassed ? 2 : 1;
-  const stageStatus = cfg.bareAirframe ? 'ลำเปล่า · ติดชุดปล่อยก่อนเริ่มส่งบอล' : loadedOnce ? (delivered===40 ? 'ส่งครบ 4 บ่อ' : `ส่งแล้ว ${delivered}/40 ลูก`)
-    : readyLoad ? 'จอดที่ Reload แล้ว · กด Load หรือ Shift+S'
-    : passed===3 ? 'ลงจอดที่ Reload' : checkpointPassed ? `ผ่านห่วง ${passed}/3` : 'ไปจุดตรวจด้วย K1';
-  const quickControls = studioMode && !dedicatedRemote && !previewKey && !placing && view !== 'walk' && (twinRig || canPlaceByHand || started) && (
-    <div className="grid gap-2 rounded-xl border border-line bg-surface p-2.5 text-sm text-foreground shadow-sm">
-      {cfg.practiceI2 && <p className="text-xs">ชุดปล่อย I2 · ซ้าย {loaded.L}/20 · ขวา {loaded.R}/20</p>}
-      {cfg.stage8Rig && <div className="flex gap-1" aria-label="ความคืบหน้าภารกิจ">
-        {['จุดตรวจ','3 ห่วง','โหลด','ส่งบอล'].map((label,i)=>{
-          const complete = [checkpointPassed,passed===3,loadedOnce,delivered===40][i];
-          return <span key={label} className={`flex-1 border-t-2 pt-1 text-center text-xs ${complete?'border-primary text-foreground':'border-line text-muted-foreground'}`}>{complete?'✓ ':''}{label}</span>
-        })}
-      </div>}
-      {cfg.stage8Rig && <div role="status" className="flex flex-wrap items-center justify-between gap-1 text-xs">
-        <strong>{stageStatus}</strong>
-        <span className="tabular-nums">ซ้าย {loaded.L}/20 · ขวา {loaded.R}/20</span>
-      </div>}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {cfg.stage8Rig && !flightInProgress && <>
-          {[1,2,3].map(key=><Button size="sm" key={key} disabled={!keyBindings.some(k=>k.key===key)||!!codeErrors.length||requiresPickup||key===3&&(!loadedOnce||!loaded.L&&!loaded.R)}
-            variant={nextKey===key?'default':'outline'} onClick={()=>pressKey(key)}>K{key} · {['จุดตรวจ','ลอดห่วง','ส่งบอล'][key-1]}</Button>)}
-          {!loadedOnce && <Button size="sm" variant={readyLoad?"default":"outline"} disabled={!readyLoad} onClick={loadBalls} title="Shift+S">Load 40 ลูก</Button>}
-        </>}
-        {canPlaceByHand && !requiresPickup && <Button size="sm" variant="outline" onClick={openPlacement}>ปรับจุดวาง</Button>}
-        {flightInProgress && <Button size="sm" onClick={togglePause}>{playing?'หยุดชั่วคราว':'บินต่อ'}</Button>}
-        {started && <Button size="sm" variant="ghost" className="ml-auto" onClick={reset}>เริ่มใหม่</Button>}
-      </div>
-      {cfg.stage8Rig && flightInProgress && <p className="text-xs">{progress.at(-1)?.text}</p>}
-      {cfg.stage8Rig && !keyBindings.some(k=>k.key===3) && <p className="text-xs text-muted-foreground">เปิด “โค้ดบิน K1–K3” ด้านบนเพื่อใช้เส้นทางตัวอย่าง</p>}
+  const quickControls = studioMode && !dedicatedRemote && !previewKey && !placing && view !== 'walk' && (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {cfg.practiceI2 && <span className="text-xs">I2 · ซ้าย {loaded.L}/20 · ขวา {loaded.R}/20</span>}
+      {canPlaceByHand && !requiresPickup && <Button size="sm" variant="outline" onClick={openPlacement}>ปรับจุดวาง</Button>}
+      {flightInProgress && <Button size="sm" onClick={togglePause}>{playing?'หยุดชั่วคราว':'บินต่อ'}</Button>}
+      {started && <Button size="sm" variant="ghost" className="ml-auto" onClick={reset}>เริ่มใหม่</Button>}
     </div>
   );
+  const missionControls = !dedicatedRemote && !bigPlay && <section className={studioMode ? "grid gap-2 border-b border-line bg-surface px-1 py-2" : directFlight ? "flex flex-wrap items-center gap-2" : "grid gap-2 squircle-2xl border border-line bg-surface p-3"} data-tour={previewKey ? undefined : "sim-keys"} aria-label={directFlight ? t("ควบคุมการบิน", "Flight controls") : t("ปุ่มรีโมต", "Remote keys")}>
+        {directFlight ? <div className="flex flex-wrap items-center gap-3">
+          <Button className="min-h-10" disabled={!canStartDirect} onClick={startDirect}><Play aria-hidden />{startLabel}</Button>
+          {directStatus && <p role="status" className={`text-sm ${codeErrors.length ? "text-destructive" : "text-muted-foreground"}`}>{directStatus}</p>}
+        </div> : <>
+        <div>
+          <h3 className="font-bold">{t("ปุ่มรันภารกิจ", "Mission keys")}</h3>
+          <p aria-live="polite" className={`text-xs leading-5 ${codeErrors.length && !flightInProgress ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {cfg.stage8Rig && keyBindings.length > 0 && !flightInProgress && !codeErrors.length
+              ? (loadedOnce ? `ซ้าย ${loaded.L}/20 · ขวา ${loaded.R}/20` : readyLoad ? 'จอดที่ Reload แล้ว' : 'ลงที่ Reload แล้วกด Load เพื่อเติมบอล')
+              : remoteStatus}
+          </p>
+        </div>
+        {(() => {
+          const allKeys = remoteKeys ?? Array.from({ length: 12 }, (_, index) => index + 1);
+          const renderKey = (key: number) => {
+            const binding = keyBindings.find((entry) => entry.key === key);
+            const needsBalls = cfg.stage8Rig && key === 3 && (!loadedOnce || loaded.L + loaded.R === 0);
+            const disabled = (studioMode && (placing || controlsBlocked || preparingPhysics || flightInProgress && !keyboardFlying))
+              || needsBalls || !binding || codeErrors.length > 0 || requiresPickup || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= flightLimit;
+            const status = !binding ? (blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound"))
+              : needsBalls ? t("ต้องโหลดบอล", "Load balls first")
+              : rescued ? t("กำลังพลิกโดรน", "Flipping drone")
+              : timeCarry >= flightLimit ? t("หมดเวลา", "Time expired")
+              : keyboardFlying && !remoteManual ? t('สั่งกลางอากาศ', 'Run in flight')
+              : flightInProgress ? t("งานเดิมยังรัน", "Mission running")
+              : remoteManual ? t("โหมด manual", "Manual mode")
+              : codeErrors.length ? t("แก้โค้ดก่อน", "Fix sketch first")
+              : studioMode && binding.doubleFunctionName ? (binding.doubleFunctionName === binding.functionName
+                ? t("กดสองครั้ง", "Double tap") : t("กดครั้งเดียว / สองครั้ง", "Single / double tap"))
+              : t("พร้อมกด", "Ready");
+            return (
+              <Button key={key} type="button" variant={disabled || flightInProgress || remoteManual ? 'outline' : 'default'}
+                className="h-auto min-h-11 min-w-0 flex-col items-start gap-0.5 px-1.5 py-1 text-left disabled:border-line disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100"
+                disabled={disabled} onClick={() => pressKey(key)}>
+                <span className="flex w-full flex-wrap items-center justify-between gap-x-1">
+                  <span className="text-xs font-bold">{cfg.stage8Rig && key <= 3 ? `K${key} · ${['จุดตรวจ', 'ลอดห่วง', 'ส่งบอล'][key - 1]}` : `KEY ${key}`}</span>
+                  <span className="text-xs">{status}</span>
+                </span>
+                {binding && <span className="w-full truncate font-mono text-xs font-normal">{blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span>}
+              </Button>
+            );
+          };
+          const gridClass = remoteKeys ? 'grid grid-cols-2 gap-2'
+            : studioMode && fullHeightField ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,7.5rem),1fr))] gap-1.5'
+            : 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 xl:grid-cols-6';
+          // ตัวจำลองหลัก: แสดงเฉพาะ KEY ที่ผูกแล้ว ปุ่มที่ว่างพับไว้ ไม่ให้ 10 ช่อง "ยังไม่ผูก" บังตา
+          if (remoteKeys) return <div className={gridClass}>{allKeys.map(renderKey)}</div>;
+          const bound = allKeys.filter(key => (cfg.stage8Rig && key <= 3) || parsedBindings.some(entry => entry.key === key));
+          const free = allKeys.filter((key) => !bound.includes(key));
+          return <>
+            {bound.length > 0 && <div className={gridClass}>{bound.map(renderKey)}</div>}
+            {free.length > 0 && (
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{t("KEY ที่ยังไม่ผูก", "Unbound keys")} ({free.length}) · {blockCommandCounts ? t('ต่อคำสั่งไว้ใต้บล็อก KEY', 'Connect commands below a KEY block') : t("ผูกเพิ่มได้ใน loop()", "Bind keys in loop()")}</summary>
+                <div className={gridClass + ' mt-1'}>{free.map(renderKey)}</div>
+              </details>
+            )}
+          </>;
+        })()}
+        </>}
+        {cfg.stage8Rig && <div>
+          <Button size="sm" variant={readyLoad ? 'default' : 'outline'} disabled={!readyLoad} onClick={loadBalls} title="Shift+S">
+            {loadedOnce ? t('โหลดแล้ว', 'Loaded') : t('Load 40 ลูก', 'Load 40 balls')}
+          </Button>
+        </div>}
+      </section>;
+
   const mountedI2 = twinRig && !cfg.bareAirframe ? {
     pair: true,
     angle: twinRig==='i2' ? gateAngle : 90+41*(gatePositions[1]??0),
@@ -1570,6 +1610,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
         </div>
         {showGates && (cfg.singleGate?<SingleGate playback fan={cfg.fan} stock={tubeStock} port={`PORT${cfg.singleGate}`} angle={gateAngle} curves={cfg.servoCurves??null} live={false} change={()=>{}} test={()=>{}}/>:<div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>)}
       </div>}
+      {studioMode && !expanded && missionControls}
       <div className={expanded
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'
         : `relative w-full overflow-hidden squircle-2xl border border-line bg-surface ${previewKey ? "aspect-[4/3] max-h-[55dvh] sm:aspect-video" : fullHeightField ? "h-[min(46svh,24rem)] min-h-[15rem] sm:h-[min(50svh,36rem)] sm:min-h-[18rem]" : "aspect-[4/3] sm:aspect-video xl:aspect-auto xl:h-full xl:min-h-0"}`}>
@@ -1721,7 +1762,12 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           </DialogContent>
         </Dialog>
 
-        {expanded && quickControls && <div className="absolute inset-x-3 bottom-3 z-40 mx-auto max-w-xl">{quickControls}</div>}
+        {expanded && (quickControls || studioMode && missionControls) && (
+          <div className="absolute inset-x-3 bottom-3 z-40 mx-auto grid max-w-xl gap-2 rounded-xl bg-surface p-2 shadow-lg">
+            {studioMode && missionControls}
+            {quickControls}
+          </div>
+        )}
         {/* HUD เวลา/คะแนน */}
         <div className={`pointer-events-none absolute left-3 flex flex-wrap items-center gap-2 text-white ${studioMode && !expanded && mode==='3d' ? 'top-16' : expanded ? 'top-14 max-w-[calc(100%-8rem)] sm:top-3 sm:max-w-[calc(100%-17rem)] lg:max-w-[calc(100%-32rem)]' : 'top-3 max-w-[calc(100%-5.75rem)]'}`}>
           <span className="squircle-sm bg-black/65 px-2.5 py-1 font-mono text-sm">{fmtTime(Math.max(0,now-countdownStart)+timeCarry)} / {fmtTime(cfg.duel?flightLimit:event.durationSec * 1000)}</span>
@@ -1848,6 +1894,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       </div>
 
       {!expanded && quickControls}
+      {dedicatedRemote && cfg.stage8Rig && readyLoad && (
+        <Button size="sm" onClick={loadBalls} title="Shift+S">{t('Load 40 ลูก', 'Load 40 balls')}</Button>
+      )}
       {dedicatedRemote && (touchControls === false || phoneConnected) && <div className="grid gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" aria-expanded={radioSetup} aria-controls="sim-usb-setup" onClick={() => setRadioSetup(value => !value)}><Gamepad2 className="size-4" />{t("ดูก้านและปุ่ม", "View sticks and buttons")}</Button>
@@ -1897,60 +1946,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
       </div>}
       <details open={!studioMode || dedicatedRemote || !cfg.stage8Rig} className={!studioMode || dedicatedRemote || !cfg.stage8Rig?'contents':'text-sm'}>
       <summary className={!studioMode || dedicatedRemote || !cfg.stage8Rig?'hidden':'cursor-pointer py-1 text-muted-foreground'}>ปุ่มอื่นและการบังคับเอง</summary>
-      {!dedicatedRemote && !bigPlay && <section className={directFlight ? "flex flex-wrap items-center gap-2 border-t border-line pt-2" : "grid gap-2 squircle-2xl border border-line bg-surface p-3"} data-tour={previewKey ? undefined : "sim-keys"} aria-label={directFlight ? t("ควบคุมการบิน", "Flight controls") : t("ปุ่มรีโมต", "Remote keys")}>
-        {directFlight ? <div className="flex flex-wrap items-center gap-3">
-          <Button className="min-h-10" disabled={!canStartDirect} onClick={startDirect}><Play aria-hidden />{startLabel}</Button>
-          {directStatus && <p role="status" className={`text-sm ${codeErrors.length ? "text-destructive" : "text-muted-foreground"}`}>{directStatus}</p>}
-        </div> : <>
-        <div>
-          <h3 className="font-bold">{t("ปุ่มรันภารกิจ", "Mission keys")}</h3>
-          <p aria-live="polite" className={`text-xs leading-5 ${codeErrors.length && !flightInProgress ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {remoteStatus}
-          </p>
-        </div>
-        {(() => {
-          const allKeys = remoteKeys ?? Array.from({ length: 12 }, (_, index) => index + 1);
-          const renderKey = (key: number) => {
-            const binding = keyBindings.find((entry) => entry.key === key);
-            const disabled = !binding || codeErrors.length > 0 || requiresPickup || rescued || needsPlacementAfterRecovery && !launch || timeCarry >= flightLimit;
-            const status = !binding ? (blockCommandCounts?.[key] === 0 ? t('ยังไม่มีคำสั่ง', 'No commands') : t("ยังไม่ผูก", "Unbound"))
-              : rescued ? t("กำลังพลิกโดรน", "Flipping drone")
-              : timeCarry >= flightLimit ? t("หมดเวลา", "Time expired")
-              : keyboardFlying && !remoteManual ? t('สั่งกลางอากาศ', 'Run in flight')
-              : flightInProgress ? t("งานเดิมยังรัน", "Mission running")
-              : remoteManual ? t("โหมด manual", "Manual mode")
-              : codeErrors.length ? t("แก้โค้ดก่อน", "Fix sketch first")
-              : studioMode && binding.doubleFunctionName ? (binding.doubleFunctionName === binding.functionName
-                ? t("กดสองครั้ง", "Double tap") : t("กดครั้งเดียว / สองครั้ง", "Single / double tap"))
-              : t("พร้อมกด", "Ready");
-            return (
-              <Button key={key} type="button" variant={disabled || flightInProgress || remoteManual ? 'outline' : 'default'}
-                className="h-auto min-h-11 min-w-0 flex-col items-start gap-0.5 px-1.5 py-1 text-left disabled:border-line disabled:bg-surface-2 disabled:text-muted-foreground disabled:opacity-100"
-                disabled={disabled} onClick={() => pressKey(key)}>
-                <span className="flex w-full flex-wrap items-center justify-between gap-x-1">
-                  <span className="font-mono text-xs font-bold">KEY {key}</span>
-                  <span className="text-xs">{status}</span>
-                </span>
-                {binding && <span className="w-full truncate font-mono text-xs font-normal">{blockCommandCounts ? `${blockCommandCounts[key]} ${blockCommandCounts[key] === 1 ? 'command' : 'commands'}` : `${binding.functionName}()`}</span>}
-              </Button>
-            );
-          };
-          const gridClass = remoteKeys ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 xl:grid-cols-6';
-          // ตัวจำลองหลัก: แสดงเฉพาะ KEY ที่ผูกแล้ว ปุ่มที่ว่างพับไว้ ไม่ให้ 10 ช่อง "ยังไม่ผูก" บังตา
-          if (remoteKeys) return <div className={gridClass}>{allKeys.map(renderKey)}</div>;
-          const bound = allKeys.filter((key) => parsedBindings.some((entry) => entry.key === key));
-          const free = allKeys.filter((key) => !bound.includes(key));
-          return <>
-            {bound.length > 0 && <div className={gridClass}>{bound.map(renderKey)}</div>}
-            {free.length > 0 && (
-              <details className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer select-none py-1 font-semibold hover:text-foreground">{t("KEY ที่ยังไม่ผูก", "Unbound keys")} ({free.length}) · {blockCommandCounts ? t('ต่อคำสั่งไว้ใต้บล็อก KEY', 'Connect commands below a KEY block') : t("ผูกเพิ่มได้ใน loop()", "Bind keys in loop()")}</summary>
-                <div className={gridClass + ' mt-1'}>{free.map(renderKey)}</div>
-              </details>
-            )}
-          </>;
-        })()}
-        </>}
+      {!studioMode && missionControls}
+      {!dedicatedRemote && !bigPlay && <section className="grid gap-2">
         {fullHeightField && <div className={directFlight ? "grid gap-2" : "grid gap-2 border-t border-line pt-2"}>
           <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={remoteManual ? 'default' : 'outline'} aria-pressed={remoteManual} disabled={!started || rescued || done} onClick={toggleManual}>{remoteManual ? t("กลับไปบินตามโค้ด", "Return to code") : t("บังคับเอง", "Fly manually")}</Button><Button type="button" size="sm" variant="outline" disabled={!flightInProgress || rescued || emergencyRequested} onClick={emergencyLand} title="E">{t("ลงฉุกเฉิน", "Emergency land")}</Button>{view === 'walk' && canRecover && <Button type="button" size="sm" disabled={!pickupNearby} onClick={pickUpDrone} title="G">{flightInProgress ? t("จับแล้วพลิก", "Catch and flip") : t("G · เก็บโดรน", "G · Pick up")}</Button>}</div>
           {remoteManual && <div className="flex flex-wrap items-center gap-4"><TouchStick label={t("ก้านเดินหน้าและด้านข้าง", "Horizontal joystick")} onMove={(x, y) => updateStick({ right: x, forward: y })} /><TouchStick label={t("ก้านขึ้นลงและหมุนหัว", "Altitude and yaw joystick")} onMove={(x, y) => updateStick({ yaw: x, up: y })} /><p className="max-w-56 text-xs leading-5 text-muted-foreground">WASD เคลื่อนที่ · ↑↓ ขึ้นลง · ←→ หมุนหัว</p></div>}

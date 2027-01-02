@@ -39,12 +39,15 @@ export function CodeFileTabs({ files, active, select, reorder, rename, editable 
     setMarker(null);
   }
   return <div ref={list} data-studio-file-tabs role="tablist" aria-label={t('ไฟล์โค้ด', 'Code files')}
-    className="flex min-w-0 self-stretch overflow-x-auto [scrollbar-width:thin]">
+    className="flex min-w-0 flex-1 self-stretch overflow-x-auto [scrollbar-width:none]">
     {files.map((file, index) => <button key={file} data-file={file} type="button" role="tab" aria-selected={active === file}
       title={file + ' · ' + t('ลากเพื่อเรียง หรือ Alt + ← →', 'Drag to reorder or use Alt + ← →') +
         (editable(file) ? ' · F2 ' + t('เปลี่ยนชื่อ', 'Rename') : '')}
-      className="relative flex min-h-9 shrink-0 cursor-grab touch-pan-y select-none items-center gap-2 border-r border-line px-3 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:cursor-grabbing"
-      onClick={e => { if (!suppressClick.current || !e.detail) select(file); }}
+      className="relative flex min-h-9 shrink-0 cursor-default touch-pan-x select-none items-center gap-2 border-r border-line px-3 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:cursor-grabbing"
+      onClick={e => {
+        if (!suppressClick.current || !e.detail) select(file);
+        suppressClick.current = false;
+      }}
       onDoubleClick={() => { if (editable(file)) rename(file); }}
       onKeyDown={e => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -64,6 +67,7 @@ export function CodeFileTabs({ files, active, select, reorder, rename, editable 
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) return;
         suppressClick.current = false;
+        if (e.pointerType === 'touch') return;
         drag.current = { name: file, x: e.clientX, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}

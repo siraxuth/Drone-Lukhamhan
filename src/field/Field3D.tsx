@@ -624,12 +624,12 @@ export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.M
   const model = runtime.studioAirframe ? STUDIO_AIRFRAME : DRONE_MODEL;
   return runtime.blueprint
     ? <group rotation={[0, Math.PI, 0]}><RuntimeDrone /></group>
-    : <FlightAirframe url={low ? model.low : model.high} propsRef={propsRef} originalColors={runtime.studioAirframe} />;
+    : <FlightAirframe url={low ? model.low : model.high} propsRef={propsRef} />;
 }
 
-export function FlightAirframe({ url, propsRef, originalColors }: { url: string; originalColors?: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
+export function FlightAirframe({ url, propsRef }: { url: string; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
   const { scene } = useGLTF(url, DRACO_DECODER_PATH);
-  const model = useMemo(() => (originalColors ? scene : simulatorAirframe(scene)).clone(true), [scene,originalColors]);
+  const model = useMemo(() => simulatorAirframe(scene).clone(true), [scene]);
   useEffect(() => {
     if (!propsRef) return;
     propsRef.current = [1, 2, 3, 4].map((n) => model.getObjectByName(`Prop_${n}`)).filter(Boolean) as THREE.Object3D[];

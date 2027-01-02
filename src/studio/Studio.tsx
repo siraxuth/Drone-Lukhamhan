@@ -16,7 +16,7 @@ import { StudioSelect, StudioOption } from '@/studio/StudioSelect';
 import { arduinoProjectSources } from './arduino-project';
 import { upgradeLegacyServoSources } from './servo-source-upgrade';
 
-import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, Pencil, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
+import { CircuitBoard, Archive, LogOut, BookOpen, Braces, Cable, Check, Cloud, Pencil, Copy, Download, FileArchive, FileCode2, FolderOpen, Gamepad2, Home, Layers3, List, Package, Plus, RotateCcw, Save, Search, RefreshCw, SlidersHorizontal, Settings2, X, FilePlus2, Undo2, Redo2, Palette, Terminal, Trash2 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DesktopSettingsDialog } from './DesktopSettingsDialog';
@@ -31,7 +31,7 @@ import './tauri-bridge';
 import { CodeFileTabs, CodeFileIcon } from './CodeFileTabs';
 import { fileSuggestions, orderedFiles, renameCodeFile, resolveCodeName } from './code-files';
 import { CodeSearch, type SearchRequest } from './CodeSearch';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { Cmd } from '@/flight/commands';
 import { Button } from '@/components/ui/button';
 import { toast, Toaster } from '@/components/ui/toast';
@@ -1333,6 +1333,19 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     <div className="flex min-h-9 shrink-0 items-center border-b border-line bg-surface pr-2">
       <CodeFileTabs files={studioFiles} active={studioCodeFile} select={setStudioCodeFile}
         reorder={setFileOrder} rename={openRename} editable={canDeleteFile} />
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" className="ml-1 max-md:size-9" />}
+          aria-label={t('เลือกไฟล์โค้ด', 'Switch code file')} title={t('เลือกไฟล์โค้ด', 'Switch code file')}>
+          <List aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent data-studio-chrome={chrome} align="end" className="max-h-[min(50dvh,24rem)] min-w-48 overflow-y-auto">
+          <DropdownMenuRadioGroup value={studioCodeFile} onValueChange={setStudioCodeFile}>
+            {studioFiles.map(file => <DropdownMenuRadioItem key={file} value={file}>
+              <CodeFileIcon name={file} /><span className="truncate">{file}</span>
+            </DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button type="button" size="icon-lg" variant="ghost" className="mx-1 text-muted-foreground hover:bg-accent max-md:size-11"
         aria-label={t('เพิ่มไฟล์โค้ด', 'Add code file')} title={t('เพิ่มไฟล์โค้ด', 'Add code file')}
         disabled={!firmwareSource || sourceLoading || !!busy} onClick={openNewFile}><Plus aria-hidden /></Button>
@@ -1481,7 +1494,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           </DialogContent>
         </Dialog>
         <div className="ml-auto flex items-center gap-1">
-          <Button type="button" size="sm" variant={simShown?"secondary":"default"} className="hidden md:inline-flex" aria-pressed={simShown} title={t('เปิดหรือปิดสนามจำลอง', 'Toggle the simulator')} onClick={toggleSimulator}><Gamepad2 aria-hidden /> {t('จำลอง', 'Simulator')}</Button>
+          <Button type="button" size="sm" variant={simShown ? "default" : "ghost"} className="hidden md:inline-flex" aria-pressed={simShown} title={t('เปิดหรือปิดสนามจำลอง', 'Toggle the simulator')} onClick={toggleSimulator}><Gamepad2 aria-hidden /> {t('จำลอง', 'Simulator')}</Button>
           <Button type="button" size="sm" variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" aria-pressed={terminalOpen}
             title={t('ดูข้อความตรวจโค้ดและอัปโหลด', 'Show compile and upload output')} onClick={() => setTerminalOpen(open => !open)}>
             <Terminal aria-hidden /> {t('ผลลัพธ์', 'Output')}
@@ -1606,13 +1619,20 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         </Dialog>
 
         <section id="studio-editor-pane" data-studio-editor aria-label={t("พื้นที่เขียนโปรแกรม", "Programming workspace")} className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-          <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-line bg-surface px-2">
-            <div className="flex shrink-0 gap-1 rounded-xl bg-surface-2 p-1" aria-label={t('พื้นที่แก้ไข', 'Editor mode')}>
-              <Button variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}><Braces aria-hidden /> {t('โค้ด', 'Code')}</Button>
-              <Button variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" size="sm" aria-pressed={mode === 'blocks'} onClick={() => openBlocks(source, mode === 'blocks' && cppBlocks)}><Layers3 aria-hidden /> {t('บล็อก', 'Blocks')}</Button>
-              <Button variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}><SlidersHorizontal aria-hidden /> {t('เซอร์โว', 'Servo')}</Button>
+          <div data-studio-editor-toolbar className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line bg-surface px-2 py-1">
+            <div role="group" className="flex min-w-0 items-center gap-1" aria-label={t('พื้นที่แก้ไข', 'Editor mode')}>
+              <Button variant={mode === 'cpp' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}>
+                <Braces aria-hidden />{t('โค้ด', 'Code')}
+              </Button>
+              <Button variant={mode === 'blocks' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'blocks'} onClick={() => openBlocks(source, mode === 'blocks' && cppBlocks)}>
+                <Layers3 aria-hidden />{t('บล็อก', 'Blocks')}
+              </Button>
+              <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />
+              <Button variant={mode === 'servo' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}>
+                <SlidersHorizontal aria-hidden />{t('จูนเซอร์โว', 'Servo tuning')}
+              </Button>
             </div>
-            <fieldset disabled={!!busy} className="min-w-0 shrink-0">{profileControls(t)}</fieldset>
+            <fieldset disabled={!!busy} className="min-w-0">{profileControls(t)}</fieldset>
           </div>
           {mode === 'servo' ? <div className="min-h-0 flex-1 overflow-hidden"><ServoTuner fieldGates={useK1K4 && practiceMechanism !== 'i2' ? simulatorConfig.servoGates : undefined} curves={curves} onDownloadExample={example => download('ino', example, `${projectName}_Servo_${servoTune.port}`)} settings={servoTune} onChange={setServoTune} onApply={applyServoTune} device={selectedPort} config={config} onUploadFirmware={() => upload(programEmpty)} onSessionChange={setLiveServoSession} /></div> : mode === 'cpp' ? (
             renderCodeWorkspace()
@@ -1662,7 +1682,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 {!useK1K4 && (attachment==='i2'||attachment==='full') && <Button size="sm" variant="outline" onClick={()=>setAttachment(attachment==='full'?'i2':'full')}>{attachment==='full'?'เอาบอลออก':'ใส่บอล 40 ลูก'}</Button>}
               </div>}
               {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                <p className="min-w-40 flex-1">{useK1K4 ? 'ลอดครบ 3 ห่วง → ลง Reload → Load → ส่ง 4 บ่อ' : stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
+                <p className="min-w-40 flex-1">{useK1K4 ? 'ลงที่ Reload แล้วกด Load เพื่อเติมบอลทั้งสองฝั่ง' : stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
                 <DuelCode config={student.config} flight={simulatorConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
                               </div>}
               <Dialog open={fieldSettings} onOpenChange={setFieldSettings}>

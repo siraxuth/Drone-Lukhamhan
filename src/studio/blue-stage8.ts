@@ -1,4 +1,4 @@
-import type { FlightConfig } from '@/flight/engine';
+import { insideFootprint, type FlightConfig } from '@/flight/engine';
 import { defaultFan, defaultGates, dualCommand, type GatePair } from '@/flight/servo-gates';
 const standardSketch = `// Drone Studio · ทีมน้ำเงิน ด่าน 8 · เริ่มหัว 180°
 // เซอร์โวสองตัว · ซ้าย PORT1 ขวา PORT4 · เติมที่ Reload
@@ -172,12 +172,11 @@ export function blueStage8Sketch(gates: GatePair = defaultGates) {
 }
 
 
-export function loadStage8(flight: FlightConfig, pose: {x:number; y:number} | null, visits: string[], payload: NonNullable<FlightConfig['initialPayload']>) {
-  const pad = flight.platforms.find(p => p.reload && p.team === flight.duel?.side);
-  const lanes = new Set(flight.hoops?.filter(h => h.team === flight.duel?.side && h.lane && visits.includes(h.id)).map(h => h.lane));
-  if (!flight.stage8Rig || flight.bareAirframe || !pose || !pad || lanes.size !== 3 || payload.stage8Tubes || payload.L || payload.R ||
-      Math.hypot(pose.x-pad.x, pose.y-pad.y) > (flight.duel?.radius ?? 30)) return null;
-  return twinPayload(true);
+export function loadStage8(flight: FlightConfig, pose: {x:number; y:number} | null, payload: NonNullable<FlightConfig['initialPayload']>) {
+  if (!flight.stage8Rig || flight.bareAirframe || !pose || payload.stage8Tubes || payload.L || payload.R) return null;
+  const onReload = flight.platforms.some(pad =>
+    pad.reload && pad.team === flight.duel?.side && insideFootprint(pad, pose.x, pose.y));
+  return onReload ? twinPayload(true) : null;
 }
 
 export function twinPayload(full: boolean) {
