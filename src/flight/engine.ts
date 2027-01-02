@@ -49,6 +49,8 @@ const BRAKE_MS = 350; // เบรก: ใน fw/bw/ml/mr มี poshold ท้�
 export const PAD_TOP_CM = 20; // แท่น Takeoff / แท่นวงกลมสูง 20 ซม.
 /** z เป็นความสูงกึ่งกลางโดรนจากพื้นสนาม; คำสั่ง setHeight เป็นระยะเหนือผิวใต้โดรน (บนแท่นเขียวเริ่มที่ 0 ซม.) */
 export const LEG_CM = 7.02;
+// Side-mounted I2 bottoms are 44.6 mm below the origin. The landing legs touch first.
+export const RCSA_LEGS_CM = 5.9;
 export const REST_CM = PAD_TOP_CM + LEG_CM;
 
 export type Gate = "ch1_ch4" | "ch2_ch3" | "any";
@@ -85,6 +87,9 @@ export function breeze(seed: number, t: number, dt: number) {
 export type FlightConfig = {
     duel?: import('../field/duel').Duel;
     duelK1K4?: boolean;
+    stage8Rig?: 'dual' | 'i2';
+    practiceI2?: boolean;
+    bareAirframe?: boolean;
     manualBallReload?: boolean;
     fieldSize?: FieldSize;
     requireExit?:boolean;
@@ -308,7 +313,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const timeoutMessage=cfg.duel?'หมดเวลา '+limit/1000+' วินาที โดรนหยุดทำงาน':'หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน';
     const radio = !!environment?.radio;
     // Sample the entire route so a long move across a station also refills the bays.
-    const stations = cfg.platforms.filter(p => p.reload && (!cfg.duel||p.team===cfg.duel.side));
+    const stations = cfg.platforms.filter(p => !cfg.stage8Rig && p.reload && (!cfg.duel||p.team===cfg.duel.side));
     const dynamic = !!cfg.duel || stations.length > 0 || radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
     const actions = [...(environment?.actions ?? [])].sort((a, b) => a.t - b.t);
     let actionIndex = 0;
@@ -321,7 +326,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         while (actionIndex < actions.length && actions[actionIndex].t <= at) {
             const action = actions[actionIndex++];
             if (action.type === 'walk') player = action.position;
-            else if (action.type === 'reload-balls' && cfg.manualBallReload && readyStation && flying && !emergency && !powerOff) {
+            else if (action.type === 'reload-balls' && !cfg.stage8Rig && cfg.manualBallReload && readyStation && flying && !emergency && !powerOff) {
                 const add = (count: number, channel: 1 | 4) => {
                     if (Number.isInteger(count) && count > 0)
                         mag[channel] = Math.min(installed[channel], mag[channel] + count);
@@ -346,9 +351,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const hoopCenter = padC ?? cfg.start;
     const onPadAt = (px: number, py: number) => padC !== null && Math.abs(px - padC.x) <= cfg.pad.half && Math.abs(py - padC.y) <= cfg.pad.half;
     const platformAt = (px: number, py: number) => cfg.platforms.find(p => insideFootprint(p, px, py));
+    const twinRig = cfg.practiceI2 ? "i2" : cfg.stage8Rig;
+    const lowerExtent = twinRig || cfg.bareAirframe ? RCSA_LEGS_CM : LEG_CM;
     const floorAt = (px: number, py: number) => {
         const platform = platformAt(px, py);
-        return LEG_CM + Math.max(!cfg.duel && onPadAt(px, py) ? PAD_TOP_CM : 0, platform ? platform.height ?? PAD_TOP_CM : 0);
+        return lowerExtent + Math.max(!cfg.duel && onPadAt(px, py) ? PAD_TOP_CM : 0, platform ? platform.height ?? PAD_TOP_CM : 0);
     };
     let x = environment?.launch?.x ?? cfg.start.x,
         y = environment?.launch?.y ?? cfg.start.y,
@@ -358,7 +365,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const mag = countsFor(cfg.initialPayload ?? EMPTY_PAYLOAD);
     const installed = { ...(cfg.initialPayload?.installed ?? mag) };
     if(cfg.duel){
-        let capacity=20;
+        let capacity=cfg.stage8Rig ? 40 : 20;
         for(const ch of PAYLOAD_CHANNELS){
             installed[ch]=Math.min(installed[ch],capacity);
             mag[ch]=Math.min(mag[ch],installed[ch]);
@@ -366,7 +373,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         }
     }
     const fan=cfg.fan??defaultFan;
-    const tubeCount=4;
+    const tubeCount=twinRig ? 8 : 4;
     const stock=Array<number>(tubeCount).fill(0);
     let opened=stock.map(()=>false);
     const fillTubes=()=>{
@@ -375,7 +382,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             for(let i=0;i<slots;i++) stock[(ch===1?0:slots)+i]=Math.floor((mag[ch]+i)/slots);
         }
     };
-    if(cfg.singleGate && cfg.duel){
+    if (twinRig) {
+        if (cfg.initialPayload?.stage8Tubes) stock.splice(0, tubeCount, ...cfg.initialPayload.stage8Tubes);
+        else fillTubes();
+    }
+    else if(cfg.singleGate && cfg.duel){
         for(const ch of [1,4] as const){
             installed[ch]=Math.min(installed[ch],fan.capacity===10?5:10);
             mag[ch]=Math.min(mag[ch],installed[ch]);
@@ -383,7 +394,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         fillTubes();
     }
     const gateCalibration: Partial<Record<PayloadChannel, typeof DEFAULT_GATE>> = {};
-    const mappedGates = cfg.duel ? cfg.servoGates : undefined;
+    const mappedGates = cfg.duel || twinRig ? cfg.servoGates : undefined;
     if (mappedGates && !cfg.singleGate) {
         gateCalibration[1] = mappedGates.left;
         gateCalibration[4] = mappedGates.right;
@@ -410,6 +421,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const darts = cfg.initialPayload?.darts && {...cfg.initialPayload.darts};
     const inventory = ():Payload => ({
         ...payloadWithCounts(mag,installed),
+        ...(twinRig && cfg.initialPayload?.stage8Tubes ? {stage8Tubes: [...stock]} : {}),
         ...(equipment && darts ? {equipment,darts:{...darts}} : {}),
     });
     // ความคลาดค่อย ๆ เพิ่มใน 1 เมตรแรก แล้วคงที่ ไม่ทบเพิ่มทุกคำสั่งหรือทุกวินาที
@@ -444,7 +456,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                 } else {
                     Object.assign(mag, installed);
                     if(cfg.singleGate)fillTubes();
-                    events.push({ t, kind: 'info', id: 'reload', tubeStock:cfg.singleGate?[...stock]:undefined, payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
+                    events.push({ t, kind: 'info', id: 'reload', tubeStock:cfg.singleGate || twinRig ? [...stock]:undefined, payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
                 }
             }
             insideStation = !!station;
@@ -649,7 +661,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const frameBars = cfg.free || !padC ? [] : launchFrameBars();
     const radius = DRONE_SIZE.w * 50;
     const intersectsBox = (dx:number, dy:number, dz:number, halfX:number, halfY:number, halfZ:number) =>
-        dz <= halfZ + LEG_CM && dz >= -halfZ - (DRONE_SIZE.h * 100 - LEG_CM) &&
+        dz <= halfZ + lowerExtent && dz >= -halfZ - (DRONE_SIZE.h * 100 - LEG_CM) &&
         Math.hypot(Math.max(0, Math.abs(dx)-halfX), Math.max(0, Math.abs(dy)-halfY)) <= radius;
     function fixedObstacle(px:number, py:number, pz:number) {
         if(padC) for(const {position:[x,h,y],size:[w,t,d]} of frameBars){
@@ -661,7 +673,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             const dy=py-board.y;
             const faceOffset=Math.abs(dy-facing);
             const reach=Math.sqrt(Math.max(0,radius*radius-faceOffset*faceOffset));
-            const gapZ=Math.max(0,dz-LEG_CM,-dz-(DRONE_SIZE.h*100-LEG_CM));
+            const gapZ=Math.max(0,dz-lowerExtent,-dz-(DRONE_SIZE.h*100-LEG_CM));
             if(faceOffset<=radius && Math.hypot(Math.max(0,Math.abs(dx)-reach),gapZ)<=board.r) return board.id;
             if(cfg.free){
                 if(intersectsBox(dx,dy+3*facing,pz-board.cz/2,2.5,2.5,board.cz/2)) return board.id;
@@ -814,9 +826,22 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         if (!n) return;
         for (const channel of PAYLOAD_CHANNELS) mag[channel] -= amounts[channel];
 
+        if (twinRig) {
+            // Keep per-tube counts for both servo commands and direct drop commands.
+            for (const ch of [1,4] as const) {
+                const offset = ch === 1 ? 0 : 4;
+                const active = opened.slice(offset,offset+4);
+                for (let n = 0; n < amounts[ch]; n++) {
+                    const slots = stock.slice(offset,offset+4);
+                    const eligible = slots.map((count,i)=>active[i]?count:0);
+                    const group = eligible.some(Boolean) ? eligible : slots;
+                    stock[offset+group.indexOf(Math.max(...group))]--;
+                }
+            }
+        }
         const at = time === t ? { x, y, z } : frameAt(frames, time);
         const platform = cfg.platforms.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= p.r && !p.padRole && !p.reload && at.z > (p.height ?? PAD_TOP_CM));
-        const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, tubeStock:cfg.singleGate?[...stock]:undefined,payload: inventory() };
+        const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, tubeStock:cfg.singleGate || twinRig ? [...stock]:undefined,payload: inventory() };
         if (cfg.servoBench) {
             events.push({ ...event, text: `ชุดทดสอบปล่อยบอล ${n} ลูก` });
             return;
@@ -864,6 +889,11 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             for (const channel of PAYLOAD_CHANNELS) {
                 if (nextBall[channel] !== due || !mag[channel]) continue;
                 amounts[channel] = Math.min(mag[channel], Math.ceil(installed[channel] / 5));
+                if (twinRig === 'i2') {
+                    const start = channel === 1 ? 0 : 4;
+                    amounts[channel] = stock.slice(start,start+4).filter((n,i)=>n>0 && opened[start+i]).length;
+                    if (!amounts[channel]) { delete nextBall[channel]; continue; }
+                }
                 if(cfg.singleGate && cfg.duel && (channel===1||channel===4) && opened.some(Boolean)){
                     let n=0;
                     for(let i=0;i<tubeCount;i++)if((i<tubeCount/2)===(channel===1)&&opened[i]&&stock[i]>0&&n<mag[channel]){stock[i]--;n++}
@@ -1010,7 +1040,8 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             case "setheight": {
                 if (!needFly(`${c.name}()`)) break;
                 const heightAboveSurface = Math.max(15, Math.min(250, a === undefined ? z - floorAt(x, y) : a * heightScale));
-                const target = floorAt(x, y) + heightAboveSurface;
+                // The height sensor stays on the airframe when chutes extend below the legs.
+                const target = floorAt(x, y) + heightAboveSurface + (LEG_CM - lowerExtent);
                 if (inHoopBox() && !leftHoop && target > cfg.hoop.zMax)
                     ev({
                         kind: "warn",
@@ -1203,6 +1234,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         ok: true,
                         id: "pad",
                     });
+                } else if (cfg.stage8Rig && plat && plat.team === cfg.duel?.side && (plat.reload || plat.padRole === 'checkpoint')) {
+                    ev({kind:'land',line:c.line,at:{x,y,z:surface},ok:true,id:'rest',
+                        text:plat.reload ? 'จอดที่ Reload แล้ว' : 'จอดที่ Check Point แล้ว · บินต่อด้วย K2'});
                 } else if (plat && !plat.padRole && cfg.balloons.length && !platformLanded.has(plat.id)) {
                     platformLanded.add(plat.id);
                     ev({
@@ -1375,7 +1409,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     ev({kind:'error',line:c.line,text:'เซอร์โวคู่ต้องใช้พอร์ตต่างกัน'});
                     break;
                 }
-                if(cfg.duel){
+                if(cfg.duel || twinRig){
                     if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     const labels:string[] = [];
                     for(const { port, pulse, curve, value } of commands) {
@@ -1394,7 +1428,21 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                         const channel = mappedGates ? port===mappedGates.left.port ? 1 : port===mappedGates.right.port ? 4 : null : port;
                         if(channel === null || !isPayloadChannel(channel)) continue;
                         const gate = channel === 1 ? mappedGates?.left : channel === 4 ? mappedGates?.right : undefined;
-                        const limit = gate?.drops?.[degrees];
+                        if (twinRig && gate) {
+                            const offset = channel === 1 ? 0 : 4;
+                            const layout = fanLayout(degrees, fan);
+                            for (let i=0; i<4; i++) {
+                                opened[offset+i] = twinRig === 'i2' ? layout.tubes[i].clear : degrees === gate.open;
+                            }
+                            if (twinRig === 'i2') {
+                                const clear = layout.tubes.some(tube => tube.clear);
+                                setGate(channel, clear ? gate.open : gate.closed, t);
+                                gateDegrees[channel] = degrees;
+                                labels.push(`PORT${port} · ${degrees}°`);
+                                continue;
+                            }
+                        }
+                        const limit = cfg.stage8Rig && degrees === gate?.open ? 10 : gate?.drops?.[degrees];
                         setGate(channel, degrees, t, limit);
                         if (limit !== undefined) {
                             labels.push(`PORT${port} · ${degrees}° · สูงสุด ${limit} ลูก`);

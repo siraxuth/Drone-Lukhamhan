@@ -5,11 +5,19 @@ Published envelope: 231 x 231 x 107 mm, motor diagonal 206 mm.
 Body 90 x 90 mm is user supplied. Unspecified details are visual estimates,
 not manufacturing drawings. Front is Blender -Y / glTF +Z.
 """
-import bpy, math, bmesh
+import bpy, math, bmesh, sys
 from pathlib import Path
 from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[2]
 U = 1 / 160
+# Optional Studio build. Keep the reference model and landing-page files unchanged.
+studio_dir = Path(sys.argv[-1]) if '--arm3' in sys.argv else None
+
+def arm_offset(sx,sy):
+    if not studio_dir: return Vector((0,0,0))
+    # V eye (32.75,44.95), side centre 87.5. Inboard bolt centres are 16/8 mm before hole 3.
+    return Vector((sx*(87.5-44.95),sy*32.75,0))-Vector((sx,sy,0)).normalized()*47
+
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
@@ -200,8 +208,10 @@ pockets=[]; notches=[]
 for sx,sy in [(1,-1),(-1,-1),(-1,1),(1,1)]:
     d=Vector((sx,sy,0)).normalized(); ang=math.atan2(sy,sx)
     # Pocket r 24..48 sits above the FC board (top z 6); the notch keeps a 2.8 mm inner wall.
-    pocket=cube('Beam pocket',d*36+Vector((0,0,12.05)),(24,11.6,11.9),shell); pocket.rotation_euler.z=ang; pockets.append(pocket)
-    notch=cube('Beam notch',d*40.9+Vector((0,0,13.3)),(28.2,8.0,13.4),seam,.8); notch.rotation_euler.z=ang; notches.append(notch)
+    shift=arm_offset(sx,sy)
+    lateral=shift-d*shift.dot(d)
+    pocket=cube('Beam pocket',d*36+lateral+Vector((0,0,12.05)),(24,11.6,11.9),shell); pocket.rotation_euler.z=ang; pockets.append(pocket)
+    notch=cube('Beam notch',d*40.9+shift+Vector((0,0,13.3)),(28.2,8.0,13.4),seam,.8); notch.rotation_euler.z=ang; notches.append(notch)
 boolean(body,pockets,'UNION')
 boolean(body,notches,'DIFFERENCE')
 body.scale.x=1.0  # Keep the enclosure's 90 x 90 mm outer envelope square.
@@ -380,6 +390,8 @@ for i,(sx,sy) in enumerate([(1,-1),(-1,-1),(-1,1),(1,1)],1):
         # Run over the beam, then drop beside it so no strand passes through the 7.2 mm section.
         route=[(Vector((x-sx*5,y,15.5)),0),(d*97+Vector((0,0,15.5)),6.5),(d*88+Vector((0,0,9)),7.5),(d*76+Vector((0,0,1)),7.5),
                (d*64+Vector((0,0,-4)),7),(d*56+Vector((0,0,-7)),6),(d*52+Vector((0,0,-9.5)),4),(d*49+Vector((0,0,port_z)),0)]
+        if studio_dir:
+            route=[(point+arm_offset(sx,sy)*max(0,min(1,(point.length-52)/42)),side) for point,side in route]
         cable('Motor wire',[tuple(point+tangent*(side+off)) for point,side in route],.62,insulation)
     tag(new_since(before),f"mplug-{i}",tuple(d*46.8+Vector((0,0,port_z))))
     # Plug-colour dot on the upper cover's 45-degree face, centred over the motor socket
@@ -393,6 +405,15 @@ for i,(sx,sy) in enumerate([(1,-1),(-1,-1),(-1,1),(1,1)],1):
         subtract(head,cyl('Hex key recess',(pos[0],pos[1],pos[2]+.8),1.3,1.6,seam,verts=6))
         cyl('Bolt shank',(pos[0],pos[1],pos[2]-4.9),1.4,8,steel,verts=16)
         tag(new_since(before),f'bolt-{i}-{j}',pos)
+
+    if studio_dir:
+        delta=arm_offset(sx,sy)
+        for obj in bpy.context.scene.objects:
+            slot=obj.get('mount','').split('-')
+            if len(slot)<2 or slot[1]!=str(i) or slot[0]=='mplug': continue
+            obj.location+=delta*U
+            obj['anchor'][0]+=delta.x*U
+            obj['anchor'][2]-=delta.y*U
 
 # Flush front FPV camera, rear power socket and button.
 cyl('Camera',(0,-45.7,-7),6,2,steel,axis=(0,-1,0))
@@ -476,6 +497,9 @@ bpy.context.view_layer.objects.active=bpy.data.objects['Body']
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.object.select_all(action='DESELECT')
 bpy.context.view_layer.objects.active=None
+if studio_dir:
+    bpy.ops.wm.save_as_mainfile(filepath=str(studio_dir/'arm3.blend'))
+    sys.exit(0)
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/blender/drone.blend'))
 # Landing keeps named parts for the scroll-driven exploded-view animation.
 for o in meshes:o.select_set(True)

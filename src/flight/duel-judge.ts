@@ -53,7 +53,7 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
         ? 'ด่านนี้ไม่มีโบนัส'
         : balls < teamQuota
           ? 'ยังส่งบอลไม่ครบ ' + teamQuota + ' ลูก'
-          : !returned
+          : !cfg.stage8Rig && !returned
             ? 'ต้องบินกลับผ่านห่วงก่อนรับโบนัส'
             : ''
       : p.team !== side

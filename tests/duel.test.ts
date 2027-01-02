@@ -1,5 +1,5 @@
 import { LIGHTS_OFF, type FlightEnvironment } from '../src/flight/environment';
-import { blueStage8Practice, blueStage8Sketch } from '../src/studio/blue-stage8';
+import { twinPayload, loadStage8, blueStage8Practice, blueStage8Sketch } from '../src/studio/blue-stage8';
 import { blueStage8I2Sketch, blueStage8K3DualSketch } from '../src/studio/blue-stage8-i2';
 import { bankDuelFlight } from '../src/flight/duel-judge';
 import test from 'node:test';
@@ -323,7 +323,7 @@ test('one port drives four fixed outlets with independent calibration', () => {
 test('Studio blue stage 8 K1–K4 refills only at Reload and scores 10 balls per target including green', () => {
   const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
   const gates = { left: { port: 2, closed: 10, open: 130 }, right: { port: 6, closed: 15, open: 127 } } as const;
-  const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), singleGate: 3, servoGates: gates, servoMoveMs: 2600 });
+  const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), singleGate: 3, servoGates: gates, servoMoveMs: 2600 }, "dual", false);
   const code = simulatorSource(parseProgram(blueStage8Sketch(gates)), 120, 30);
   const expected = [[], ['น้ำเงิน เป้า 2', 'น้ำเงิน เป้า 1'], ['น้ำเงิน เป้า 3'], ['โบนัสเขียว']];
   let completed: NonNullable<FlightEnvironment['completed']> = { balls: [], balloons: [], platforms: [], boards: [], visits: [] };
@@ -359,12 +359,12 @@ for (const mechanism of ['i2', 'dual'] as const) {
     const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
     const servoGates = { left: { port: 2, closed: 11, open: 130 }, right: { port: 6, closed: 23, open: 127 } } as const;
     const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), singleGate: 5, servoGates, servoMoveMs: 2600 }, mechanism);
-    const source = mechanism === 'i2' ? blueStage8I2Sketch(flight.singleGate, flight.fan) : blueStage8K3DualSketch(servoGates);
-    assert.equal(source.includes('servoAngleDual'), mechanism === 'dual');
-    assert.deepEqual([...new Set(source.match(/PORT\d/g))], mechanism === 'i2' ? ['PORT5'] : ['PORT2', 'PORT6']);
+    const source = mechanism === 'i2' ? blueStage8I2Sketch(flight.fan) : blueStage8K3DualSketch(flight.servoGates!);
+    assert.equal(source.includes('servoAngleDual'), true);
+    assert.deepEqual([...new Set(source.match(/PORT\d/g))], ['PORT3', 'PORT6']);
     if (mechanism === 'dual') {
-      assert.ok(source.includes('servoAngle(PORT2, 130)'));
-      assert.ok(source.includes('servoAngle(PORT6, 127)'));
+      assert.ok(source.includes('servoAngle(PORT3, 130)'));
+      assert.ok(source.includes('servoAngle(PORT6, 130)'));
     }
     const code = simulatorSource(parseProgram(source), 120, 30);
     let completed: NonNullable<FlightEnvironment['completed']> = { balls: [], balloons: [], platforms: [], boards: [], visits: [] };
@@ -376,14 +376,30 @@ for (const mechanism of ['i2', 'dual'] as const) {
       const result = simulate(code, { ...flight, initialPayload: payload }, 0, key, {
         difficulty: 'easy', lights: LIGHTS_OFF, launch, completed, timeLimitMs: 180_000 - elapsed,
       });
-      const landing = restingLaunch(result, () => 0.2202);
+      assert.equal(result.events.findLast(e=>e.kind==="land")?.ok,true);
+      const landing = restingLaunch(result, () => 0.209);
       assert.ok(landing);
       assert.equal(landing.yaw, 180);
-      if (launch) assert.deepEqual(result.frames[0], { ...launch, t: 0, z: 22.02 });
+      if (launch) assert.deepEqual(result.frames[0], { ...launch, t: 0, z: 15 + 5.9 });
       const reloads = result.events.filter(event => event.id === 'reload');
-      assert.equal(reloads.length, key === 3 ? 2 : 0);
+      assert.equal(reloads.length, 0);
       completed = bankDuelFlight(completed, result);
       payload = result.payloadRemaining;
+      if (key === 3) {
+        assert.equal(payload.L+payload.R, 0);
+        assert.deepEqual(result.events.findLast(e=>e.kind==='drop')?.tubeStock,Array(8).fill(0));
+      }
+      if (key === 2) {
+        assert.equal(loadStage8(flight,null,completed.visits,payload),null);
+        assert.equal(loadStage8(flight,landings[0],completed.visits,payload),null);
+        assert.equal(loadStage8(flight,landing,[],payload),null);
+        assert.equal(loadStage8(flight,landing,completed.visits.slice(0,-1),payload),null);
+        assert.equal(loadStage8({...flight,bareAirframe:true},landing,completed.visits,payload),null);
+        payload = loadStage8(flight,landing,completed.visits,payload)!;
+        assert.ok(payload);
+        assert.deepEqual([payload.L,payload.R],[20,20]);
+        assert.equal(loadStage8(flight,landing,completed.visits,payload),null);
+      }
       landings.push(landing);
       elapsed += result.duration - result.events.find(event => event.kind === 'takeoff')!.t;
     }
@@ -392,32 +408,6 @@ for (const mechanism of ['i2', 'dual'] as const) {
     assert.equal(completed.duelScore, 67.5);
   });
 }
-
-test('Shift+S reload actions fill K3 only at Reload with separate ports 3 and 6', () => {
-  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
-  const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), servoMoveMs: 2600 }, 'dual', true);
-  assert.equal(flight.servoGates?.left.port, 3);
-  assert.equal(flight.servoGates?.right.port, 6);
-  const code = simulatorSource(parseProgram(blueStage8K3DualSketch(flight.servoGates)), 120, 30);
-  const env = {
-    difficulty: 'easy' as const, lights: LIGHTS_OFF, launch: { x: 718, y: 675, yaw: 180 },
-    completed: { balls: [], balloons: [], platforms: [], boards: [], visits: ['น้ำเงิน ซุ้ม'], duelScore: 5 },
-  };
-  const empty = simulate(code, flight, 0, 3, env);
-  const prompts = empty.events.filter(event => event.id === 'reload-ready');
-  assert.equal(prompts.length, 2);
-  assert.ok(!empty.events.some(event => event.kind === 'drop' || event.id === 'reload'));
-  const result = simulate(code, flight, 0, 3, {
-    ...env,
-    actions: [{ t: 1, type: 'reload-balls', left: 10, right: 10 },
-      ...prompts.map(event => ({ t: event.t + 0.001, type: 'reload-balls' as const, left: 10, right: 10 }))],
-  });
-  const fills = result.events.filter(event => event.id === 'reload');
-  assert.equal(fills.length, 2);
-  assert.ok(fills.every(event => event.payload?.L === 10 && event.payload.R === 10));
-  assert.deepEqual(bankDuelFlight(env.completed, result).balls.map(item => item.count), [10, 10, 10, 10]);
-  assert.equal(result.score, 67.5);
-});
 
 test('raw PWM uses each calibrated port and animates the same gate as a degree command', () => {
   const flight = {
@@ -447,4 +437,19 @@ test('dual calibration limits each recorded angle independently for angle and PW
   assert.equal(drops.reduce((sum, event) => sum + (event.from?.L ?? 0), 0), 5);
   assert.equal(drops.filter(event => event.t < 900).reduce((sum, event) => sum + (event.from?.R ?? 0), 0), 7);
   assert.equal(drops.reduce((sum, event) => sum + (event.from?.R ?? 0), 0), 10);
+});
+
+
+test('Studio free field I2 retains eight outlets and only releases on the selected port', () => {
+  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+  const flight = blueStage8Practice(buildScenarioConfig(mission.config),'i2');
+  const practice = {...flight, duel:undefined, stage8Rig:undefined, practiceI2:true, servoBench:true};
+  const left = 'drone.servoAngle(PORT3, 49); delay(1000); drone.servoAngle(PORT3,90);';
+  const right = 'drone.servoAngle(PORT6, 131); delay(1000); drone.servoAngle(PORT6,90);';
+  const empty = simulate(left,{...practice,initialPayload:twinPayload(false)},0);
+  assert.equal(empty.events.some(e=>e.kind==='drop'),false);
+  const first = simulate(left,{...practice,initialPayload:twinPayload(true)},0);
+  assert.deepEqual(first.payloadRemaining.stage8Tubes,[5,5,0,0,5,5,5,5]);
+  const second = simulate(right,{...practice,initialPayload:first.payloadRemaining},0);
+  assert.deepEqual(second.payloadRemaining.stage8Tubes,[5,5,0,0,0,0,5,5]);
 });

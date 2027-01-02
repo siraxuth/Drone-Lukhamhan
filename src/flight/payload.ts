@@ -5,7 +5,10 @@ export type ChannelCounts = Record<PayloadChannel, number>;
 export type GatePositions = Partial<Record<PayloadChannel, number>>;
 export type DartStock = { front:number; back:number };
 export type Equipment = DartStock & { frame: 'none'|'A'|'B'|'C'|'D'|'E'; needle:boolean; servos:1|2 };
-export type Payload = { equipment?:Equipment; darts?:DartStock; L: number; R: number; channels?: ChannelCounts; installed?: ChannelCounts };
+export type Payload = {
+  /** Present after the one ground load. Preserve individual I2 outlets across landings. */
+  stage8Tubes?: number[];
+  equipment?:Equipment; darts?:DartStock; L: number; R: number; channels?: ChannelCounts; installed?: ChannelCounts };
 
 export const SIDE_CHANNELS = { L: [1, 3], R: [4, 6] } as const;
 export const DROP_PAIRS = [[1, 4], [3, 6]] as const;

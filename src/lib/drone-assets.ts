@@ -2,6 +2,10 @@
 const revision = 'rcsa-parts-flush-legs';
 export const DRACO_DECODER_PATH = '/rescue/decoders/draco/';
 export const FIELD_MAT_LOW = '/field/mat-1024.webp';
+export const STUDIO_AIRFRAME = {
+  high: '/models/rcsa-cad.glb?v=arm3',
+  low: '/models/rcsa-cad-lite.glb?v=arm3',
+} as const;
 export const DRONE_MODEL = {
   high: `/models/drone.glb?v=${revision}`,
   low: `/models/drone-lite.glb?v=${revision}`,

@@ -7,7 +7,7 @@ import {MissionBuilder} from './MissionBuilder';
 import { servoCurves } from './gate-profile';
 import { defaultGates } from '@/flight/servo-gates';
 import { DuelCode } from './DuelCode';
-import { blueStage8Practice } from './blue-stage8';
+import { blueStage8Practice, twinPayload } from './blue-stage8';
 import { stages } from '@/field/duel';
 import {readMission,surfaceMat,templates,type StudentMission} from './mission-files';
 import { PracticeEquipment, usePracticeKit } from './PracticeEquipment';
@@ -292,6 +292,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const { blueprint, update: updateBlueprint } = useBlueprint();
   const [config, setConfig] = useState<StudioConfig>(defaultConfig);
   const [simShown, setSimShown] = useState(false);
+  const [fieldSettings,setFieldSettings] = useState(false);
+  const [boardOpen,setBoardOpen] = useState(false);
   const [useCustomDrone, setUseCustomDrone] = useState(false);
   const workspaceHost = useRef<HTMLDivElement>(null);
   const [mobileTab, setMobileTab] = useState<'code' | 'blocks' | 'simulator'>('code');
@@ -585,14 +587,17 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   const unsupportedPreview = useMemo(() => simShown ? [...new Set(previewMissions.flatMap(item => simulatorUnsupportedSteps(item, model.takeoffHeight)))] : [], [simShown, previewMissions, model.takeoffHeight]);
   const [kit,applyKit] = usePracticeKit(storage);
   const [courseId, setCourseId] = useState('');
+  const [attachment,setAttachment] = useState<'default'|'bare'|'i2'|'full'>('default');
   const [practiceK1K4, setPracticeK1K4] = useState(true);
-  const [practiceMechanism, setPracticeMechanism] = useState<'dual' | 'i2' | 'dual-k4'>('dual');
+  const [practiceMechanism, setPracticeMechanism] = useState<'dual' | 'i2'>('dual');
+  const [linkedGates, setLinkedGates] = useState(true);
   const [saved,setSaved]=useState<StudentMission[]>([]);
   const missionKey=storage+':missions-v1';
   useEffect(()=>{try{setSaved(JSON.parse(localStorage.getItem(missionKey)??'[]').map(readMission))}catch{setSaved([])}},[missionKey]);
   const student=[...saved,...templates].find(item=>item.slug===courseId);
   const course = student ?? practiceCourses.find(item => item.slug === courseId);
   function chooseCourse(id:string){
+    setAttachment('default');
     const next=[...saved,...templates].find(item=>item.slug===id);
     if(next){applyKit(next.kit);setUseCustomDrone(false)}
     setCourseId(id);
@@ -623,8 +628,22 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
   }), [config, model, course, flightRules, servoTune.gates, servoTune.singleGate,servoTune.fan, curves]);
   const canUseK1K4 = course?.slug === 'local-template-duel-8-blue';
   const useK1K4 = canUseK1K4 && practiceK1K4;
-  const simulatorConfig = useMemo(() => course?.config.duel ? (useK1K4 ? blueStage8Practice(flightConfig, practiceMechanism === 'i2' ? 'i2' : 'dual', true) : flightConfig) : useCustomDrone ? { ...flightConfig, blueprint }
-    : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, useK1K4, practiceMechanism, flightConfig, blueprint, kit]);
+  const simulatorConfig = useMemo(() => {
+    if (useK1K4) {
+      const practice = blueStage8Practice(flightConfig, practiceMechanism, true, linkedGates);
+      if (attachment==='bare') return { ...practice, bareAirframe:true, initialPayload:{L:0,R:0} };
+      return practice;
+    }
+    if (course?.config.duel) return flightConfig;
+    if (useCustomDrone) return { ...flightConfig, blueprint };
+    if (attachment==='bare') return { ...flightConfig, bareAirframe:true, singleGate:undefined, initialPayload:{L:0,R:0} };
+    if (attachment==='i2' || attachment==='full') return {
+      ...flightConfig, practiceI2:true, singleGate:undefined,
+      servoGates:{ left:{...defaultGates.left,port:3 as const}, right:{...defaultGates.right,port:6 as const} },
+      initialPayload:twinPayload(attachment==='full'),
+    };
+    return { ...flightConfig, singleGate:undefined, initialPayload:kitPayload(kit) };
+  }, [course, useCustomDrone, useK1K4, practiceMechanism, linkedGates, flightConfig, blueprint, kit, attachment]);
 
   function toggleSimulator() {
     if (window.matchMedia('(max-width: 767px)').matches) {
@@ -1428,6 +1447,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        <div className="ml-auto flex items-center gap-1">
+          <Button variant="ghost" size="sm" aria-label={t('บันทึกโปรเจกต์','Save project')} disabled={!!busy || !!liveServoSession} onClick={()=>void saveProjectFile()}><Save/><span className="hidden sm:inline">{t('บันทึก','Save')}</span></Button>
+          <Button variant="ghost" size="sm" aria-label={t('การตั้งค่า','Settings')} onClick={()=>{setSettingsSection('appearance');setSettingsOpen(true)}}><Settings2/></Button>
+        </div>
       </header>
       <div aria-label={t('นำโค้ดลงบอร์ด', 'Board actions')} className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-2 py-1.5 sm:px-3">
         <Button type="button" variant="outline" size="sm" className="min-h-9" disabled={!canCompile}
@@ -1435,11 +1458,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
           onClick={() => void compileOnly()}>
           <Check aria-hidden /> {busy === 'compile' ? t('กำลังตรวจโค้ด…', 'Compiling…') : t('ตรวจโค้ด', 'Verify')}
         </Button>
-        <span title={canUpload ? undefined : t('เลือกพอร์ตและตรวจโค้ดให้พร้อมก่อนอัปโหลด', 'Select a port and make sure the sketch is ready')}>
-          <Button type="button" size="sm" className="min-h-9" disabled={!canUpload}
-            title={`${t('คอมไพล์แล้วเขียนโค้ดลงบอร์ดที่เลือก', 'Compile and write the code to the selected board')} (${desktopSettings.shortcuts.upload})`}
-            onClick={() => void upload()}><Cable aria-hidden /> {busy === 'flash' ? t(`กำลังอัปโหลด ${progress}%`, `Uploading ${progress}%`) : t('อัปโหลดลงบอร์ด', 'Upload')}</Button>
-        </span>
+        <Button size="sm" variant="outline" disabled={!!busy} onClick={()=>setBoardOpen(true)}><Cable/>{selectedPort ? t('บอร์ดเชื่อมต่อแล้ว','Board selected') : t('เชื่อมต่อบอร์ด','Connect board')}</Button>
+        <Dialog open={boardOpen} onOpenChange={setBoardOpen}>
+          <DialogContent data-studio-chrome={chrome} className="sm:max-w-md">
+            <DialogHeader><DialogTitle>{t('เชื่อมต่อบอร์ด','Connect board')}</DialogTitle><DialogDescription>{t('เลือกพอร์ต Arduino Nano ก่อนอัปโหลดโค้ด','Select an Arduino Nano port before uploading.')}</DialogDescription></DialogHeader>
         <div className="flex min-w-28 flex-1 items-center gap-1 sm:max-w-[22rem]">
           {selectedPort && <span className="size-2 shrink-0 rounded-full bg-emerald-500" title={t('พบพอร์ตที่เลือก', 'Port detected')} />}
           <StudioSelect id="studio-board-port" aria-label={t('พอร์ต Arduino Nano', 'Arduino Nano port')} className="h-9 min-w-0 flex-1 truncate squircle-xl border border-line bg-canvas px-2 text-sm"
@@ -1451,9 +1473,16 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
             <RefreshCw aria-hidden /><span className="hidden lg:inline">{t('ค้นหาพอร์ต', 'Find port')}</span>
           </Button>
         </div>
+        <span title={canUpload ? undefined : t('เลือกพอร์ตและตรวจโค้ดให้พร้อมก่อนอัปโหลด', 'Select a port and make sure the sketch is ready')}>
+          <Button type="button" size="sm" className="min-h-9" disabled={!canUpload}
+            title={`${t('คอมไพล์แล้วเขียนโค้ดลงบอร์ดที่เลือก', 'Compile and write the code to the selected board')} (${desktopSettings.shortcuts.upload})`}
+            onClick={() => {setBoardOpen(false); void upload()}}><Cable aria-hidden /> {busy === 'flash' ? t(`กำลังอัปโหลด ${progress}%`, `Uploading ${progress}%`) : t('อัปโหลดลงบอร์ด', 'Upload')}</Button>
+        </span>
+          </DialogContent>
+        </Dialog>
         <div className="ml-auto flex items-center gap-1">
-          <Button type="button" size="sm" variant="ghost" className="hidden aria-pressed:bg-accent md:inline-flex" aria-pressed={simShown} title={t('เปิดหรือปิดสนามจำลอง', 'Toggle the simulator')} onClick={toggleSimulator}><Gamepad2 aria-hidden /> {t('จำลอง', 'Simulator')}</Button>
-          <Button type="button" size="sm" variant="ghost" className="aria-pressed:bg-accent" aria-pressed={terminalOpen}
+          <Button type="button" size="sm" variant={simShown?"secondary":"default"} className="hidden md:inline-flex" aria-pressed={simShown} title={t('เปิดหรือปิดสนามจำลอง', 'Toggle the simulator')} onClick={toggleSimulator}><Gamepad2 aria-hidden /> {t('จำลอง', 'Simulator')}</Button>
+          <Button type="button" size="sm" variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" aria-pressed={terminalOpen}
             title={t('ดูข้อความตรวจโค้ดและอัปโหลด', 'Show compile and upload output')} onClick={() => setTerminalOpen(open => !open)}>
             <Terminal aria-hidden /> {t('ผลลัพธ์', 'Output')}
           </Button>
@@ -1578,10 +1607,10 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
 
         <section id="studio-editor-pane" data-studio-editor aria-label={t("พื้นที่เขียนโปรแกรม", "Programming workspace")} className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-line bg-surface px-2">
-            <div className="flex shrink-0 gap-0.5" aria-label={t('พื้นที่แก้ไข', 'Editor mode')}>
-              <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}><Braces aria-hidden /> {t('โค้ด', 'Code')}</Button>
-              <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'blocks'} onClick={() => openBlocks(source, mode === 'blocks' && cppBlocks)}><Layers3 aria-hidden /> {t('บล็อก', 'Blocks')}</Button>
-              <Button variant="ghost" className="aria-pressed:bg-accent" size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}><SlidersHorizontal aria-hidden /> {t('เซอร์โว', 'Servo')}</Button>
+            <div className="flex shrink-0 gap-1 rounded-xl bg-surface-2 p-1" aria-label={t('พื้นที่แก้ไข', 'Editor mode')}>
+              <Button variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" size="sm" aria-pressed={mode === 'cpp'} onClick={() => setMode('cpp')}><Braces aria-hidden /> {t('โค้ด', 'Code')}</Button>
+              <Button variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" size="sm" aria-pressed={mode === 'blocks'} onClick={() => openBlocks(source, mode === 'blocks' && cppBlocks)}><Layers3 aria-hidden /> {t('บล็อก', 'Blocks')}</Button>
+              <Button variant="ghost" className="aria-pressed:bg-surface aria-pressed:shadow-sm" size="sm" aria-pressed={mode === 'servo'} onClick={() => setMode('servo')}><SlidersHorizontal aria-hidden /> {t('เซอร์โว', 'Servo')}</Button>
             </div>
             <fieldset disabled={!!busy} className="min-w-0 shrink-0">{profileControls(t)}</fieldset>
           </div>
@@ -1617,7 +1646,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
         {simShown && <aside id="studio-simulator-pane" data-studio-simulator className="flex min-h-0 min-w-0 flex-col overflow-hidden">
           <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
           <section aria-label={t("จำลองก่อนบิน", "Flight preview")} className="flex min-h-[min(52dvh,34rem)] shrink-0 flex-col overflow-hidden border-b border-line">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">{t("สนามจำลอง · Simulator", "Simulator")}</h2></div><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>{t("รีโมต USB", "USB remote")}</Button></div>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5"><div className="min-w-0"><h2 className="font-bold">{t("สนามจำลอง", "Simulator")}</h2></div><Button size="sm" variant="outline" onClick={()=>setFieldSettings(true)}><SlidersHorizontal/>{t('สนามและอุปกรณ์','Field settings')}</Button></div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               <label className="mb-2 flex min-w-0 items-center gap-2 text-sm">{t('ภารกิจฝึก','Course')}
                 <StudioSelect className="min-w-0 flex-1 squircle-xl border border-line bg-canvas p-2" value={courseId} onChange={e=>chooseCourse(e.target.value)}>
@@ -1625,34 +1654,52 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                   {[...saved,...templates,...practiceCourses].map(c=><StudioOption key={c.slug} value={c.slug}>{c.title}</StudioOption>)}
                 </StudioSelect>
               </label>
-              {canUseK1K4 && <label className="mb-2 flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={practiceK1K4} onChange={event => setPracticeK1K4(event.currentTarget.checked)} />
-                <span>โหมดฝึก · 10 ลูกต่อบ่อ<br /><span className="text-xs text-muted-foreground">เริ่มถังเปล่า · กด Shift+S ที่ Reload เพื่อเติมลูก</span></span>
-              </label>}
-              {useK1K4 && <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                ชุดปล่อยบอล
-                <select
-                  className="squircle-xl border border-line bg-surface px-2 py-1"
-                  value={practiceMechanism}
-                  onChange={event => setPracticeMechanism(event.currentTarget.value === 'i2' ? 'i2' : event.currentTarget.value === 'dual-k4' ? 'dual-k4' : 'dual')}
-                >
-                  <option value="i2">SolidCraft 2×2 · I2 · พอร์ตเดียว · K1–K3</option>
-                  <option value="dual">เซอร์โวคู่ · ซ้าย PORT3 · ขวา PORT6 · K1–K3</option>
-                  <option value="dual-k4">เซอร์โวคู่ · แบ่งงาน K1–K4</option>
-                </select>
-              </label>}
-              {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                <p className="min-w-40 flex-1">กติกาซ้อม · {useK1K4 ? 'ส่งครบ 3 บ่อ บ่อละ 10 ลูก เพื่อเปิดโบนัสเขียว' : stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
-                <DuelCode config={student.config} flight={simulatorConfig} fourKeys={practiceMechanism === 'dual-k4'} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
-                {student.slug.startsWith('local-template-') && <Button size="sm" variant="outline" onClick={()=>chooseCourse(student.slug.replace(/(red|blue)$/,student.config.duel!.side==='red'?'blue':'red'))}>สลับเป็นทีม{student.config.duel.side==='red'?'น้ำเงิน':'แดง'}</Button>}
+              {(useK1K4 || (!course?.config.duel && !useCustomDrone)) && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="flex-1">{attachment==='bare' || (attachment==='default' && !useK1K4 && kit.frame==='none') ? 'ลำเปล่า · LED ใต้ลำ' : useK1K4 || attachment!=='default' ? 'ชุดปล่อยซ้าย–ขวา · LED ใต้ลำ' : 'อุปกรณ์ตามภารกิจ'}</span>
+                <Button size="sm" variant="outline" onClick={()=>setAttachment(useK1K4 ? (attachment==='bare'?'default':'bare') : (attachment==='i2'||attachment==='full'?'bare':'i2'))}>
+                  {(useK1K4 ? attachment!=='bare' : attachment==='i2'||attachment==='full') ? 'ถอดชุดปล่อย' : 'ติดชุดปล่อย'}
+                </Button>
+                {!useK1K4 && (attachment==='i2'||attachment==='full') && <Button size="sm" variant="outline" onClick={()=>setAttachment(attachment==='full'?'i2':'full')}>{attachment==='full'?'เอาบอลออก':'ใส่บอล 40 ลูก'}</Button>}
               </div>}
+              {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <p className="min-w-40 flex-1">{useK1K4 ? 'ลอดครบ 3 ห่วง → ลง Reload → Load → ส่ง 4 บ่อ' : stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
+                <DuelCode config={student.config} flight={simulatorConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
+                              </div>}
+              <Dialog open={fieldSettings} onOpenChange={setFieldSettings}>
+                <DialogContent data-studio-chrome={chrome} className="max-h-[90dvh] overflow-auto sm:max-w-lg">
+                  <DialogHeader><DialogTitle>{t('สนามและอุปกรณ์','Field settings')}</DialogTitle>
+                  <DialogDescription>{course?.title ?? t('สนามว่าง','Empty field')} · {t('เปลี่ยนชุดปล่อยหรือรีโมตจะเริ่มรอบใหม่','Changing equipment restarts practice')}</DialogDescription></DialogHeader>
+                  <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={remoteSim ? 'default' : 'outline'} aria-pressed={remoteSim} onClick={() => setRemoteSim(value => { localStorage.setItem('drone-studio:remote-sim', value ? '0' : '1'); return !value; })}>{t("รีโมต USB", "USB remote")}</Button>{student?.config.duel && <>{student.slug.startsWith('local-template-') && <Button size="sm" variant="outline" onClick={()=>chooseCourse(student.slug.replace(/(red|blue)$/,student.config.duel!.side==='red'?'blue':'red'))}>สลับเป็นทีม{student.config.duel.side==='red'?'น้ำเงิน':'แดง'}</Button>}
+</>}</div>
+              {canUseK1K4 && <details open className="mb-2 border-b border-line pb-2 text-sm">
+                <summary className="cursor-pointer py-1 font-medium">{useK1K4 ? `ฝึก 40 ลูก · ${practiceMechanism === 'i2' ? 'I2' : 'เซอร์โวคู่'} · ตั้งค่าชุดปล่อย` : 'ตั้งค่าโหมดฝึก'}</summary>
+                <div className="grid gap-3 py-3">
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={practiceK1K4} onChange={e=>{setAttachment('default');setPracticeK1K4(e.target.checked)}} />ฝึกส่ง 4 บ่อ บ่อละ 10 ลูก</label>
+                  {useK1K4 && <>
+                    <label className="flex items-center gap-3">ชุดปล่อย
+                      <StudioSelect value={practiceMechanism} onChange={e=>setPracticeMechanism(e.target.value==='i2'?'i2':'dual')}>
+                        <StudioOption value="dual">เซอร์โวคู่</StudioOption>
+                        <StudioOption value="i2">SolidCraft I2 × 2</StudioOption>
+                      </StudioSelect>
+                    </label>
+                    <p>ซ้าย PORT3 · ขวา PORT6 · ฝั่งละ 20 ลูก</p>
+                    {practiceMechanism==='dual' && <label className="flex items-center gap-2"><input type="checkbox" checked={linkedGates} onChange={e=>setLinkedGates(e.target.checked)}/>ใช้ค่าจูนฝั่งซ้ายทั้งสองฝั่งในสนามจำลอง</label>}
+                    <Button size="sm" variant="outline" onClick={()=>{setFieldSettings(false);setMode('servo');setMobileTab('code')}}>ปรับมุมและพัลส์เซอร์โว</Button>
+                    <p className="text-xs text-muted-foreground">เมื่อเปลี่ยนชุดปล่อยหรือค่าจูน ให้เปิดโค้ดบินใหม่เพื่อใช้ค่าล่าสุด</p>
+                  </>}
+                </div>
+              </details>}
+              <details open className="mb-2 text-xs text-muted-foreground"><summary className="cursor-pointer py-1">แก้ไขสนามและอุปกรณ์</summary>
               <MissionBuilder current={student?{...student,kit}:course?{...templates[6],slug:'local-copy',title:course.title,config:course.config,kit,surface:'amber'}:undefined} save={m=>{
                 const next=[{...m,slug:m.slug.startsWith('local-template-')||m.slug==='local-copy'?'local-'+crypto.randomUUID():m.slug},...saved.filter(item=>item.slug!==m.slug)];
                 localStorage.setItem(missionKey,JSON.stringify(next));setSaved(next);applyKit(m.kit);setUseCustomDrone(false);setCourseId(next[0].slug);
               }}/>
-              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">{useK1K4 ? 'เริ่ม 0 ลูก · เติมเองที่ Reload ได้รวม 20 ลูก' : `โดรนฝึก · บอล ${servoTune.singleGate?Math.min(20,servoTune.fan?.capacity??20):20} ลูก`} · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
-                : <PracticeEquipment kit={kit} apply={applyKit} />}
-              <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}:${useK1K4 ? practiceMechanism : 'standard'}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={useK1K4 ? 67.5 : course ? maxScore(course.config) : undefined}
+              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">{useK1K4 ? 'ชุดปล่อยคู่ · เติมครั้งเดียว 40 ลูก' : `โดรนฝึก · บอล ${servoTune.singleGate?Math.min(20,servoTune.fan?.capacity??20):20} ลูก`} · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
+                : <PracticeEquipment kit={kit} apply={next=>{setAttachment("default");applyKit(next)}} />}
+              </details>
+                </DialogContent>
+              </Dialog>
+              <FlightRunner key={`${profileId}:studio-simulator:${attachment}:${remoteSim}:${courseId}:${useK1K4 ? practiceMechanism + linkedGates : 'standard'}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={useK1K4 ? 67.5 : course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />
             </div>
           </section>

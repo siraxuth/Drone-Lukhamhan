@@ -10,7 +10,7 @@ import { I2AssemblyModel } from '@/studio/SingleGate';
 import type { FanTune } from '@/flight/servo-gates';
 
 import type { GatePositions, Payload } from '@/flight/payload';
-import { DRONE_MODEL, DRACO_DECODER_PATH, FIELD_MAT_LOW } from '@/lib/drone-assets';
+import { DRONE_MODEL, STUDIO_AIRFRAME, DRACO_DECODER_PATH, FIELD_MAT_LOW } from '@/lib/drone-assets';
 import { DroneLedRing, type RingRgb } from './DroneLedRing';
 import { simulatorAirframe } from './simulator-airframe';
 
@@ -28,7 +28,7 @@ import type { Measurement } from '@/flight/measurements';
 import type { CeilingLights, FieldLights } from '@/flight/environment';
 import { FieldDimensions3D, FieldMeasurements3D } from './FieldMeasurements3D';
 
-type MountedI2 = { angle: number; fan?: FanTune; stock?: number[] };
+type MountedI2 = { pair?: boolean; rightAngle?: number; angle: number; fan?: FanTune; stock?: number[] };
 
 export type ViewPreset = 'arena' | 'top' | 'chase' | 'walk';
 export type WalkPose = { x: number; y: number; yaw: number; pitch: number };
@@ -621,14 +621,15 @@ function Surroundings() {
 
 export function DroneModel({ low, propsRef }: { low: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
   const runtime=useContext(DroneRuntimeContext);
+  const model = runtime.studioAirframe ? STUDIO_AIRFRAME : DRONE_MODEL;
   return runtime.blueprint
     ? <group rotation={[0, Math.PI, 0]}><RuntimeDrone /></group>
-    : <FlightAirframe url={low ? DRONE_MODEL.low : DRONE_MODEL.high} propsRef={propsRef} />;
+    : <FlightAirframe url={low ? model.low : model.high} propsRef={propsRef} originalColors={runtime.studioAirframe} />;
 }
 
-export function FlightAirframe({ url, propsRef }: { url: string; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
+export function FlightAirframe({ url, propsRef, originalColors }: { url: string; originalColors?: boolean; propsRef?: React.MutableRefObject<THREE.Object3D[]> }) {
   const { scene } = useGLTF(url, DRACO_DECODER_PATH);
-  const model = useMemo(() => simulatorAirframe(scene).clone(true), [scene]);
+  const model = useMemo(() => (originalColors ? scene : simulatorAirframe(scene)).clone(true), [scene,originalColors]);
   useEffect(() => {
     if (!propsRef) return;
     propsRef.current = [1, 2, 3, 4].map((n) => model.getObjectByName(`Prop_${n}`)).filter(Boolean) as THREE.Object3D[];
@@ -959,10 +960,29 @@ function KitMount({payload}:{payload:Payload}) {
   </group>)}</group>
 }
 
+function VLocks() {
+  const { scene } = useGLTF('/studio/servo/V-locks.glb?v=arm3');
+  const model = useMemo(()=>scene.clone(true),[scene]);
+  return <primitive object={model} />;
+}
+
 export function PracticeRig({payload,gates,mountedI2}:{payload:Payload;gates:GatePositions;mountedI2?:MountedI2}) {
   return <>
     <KitMount payload={payload}/>
-    {mountedI2 ? (
+    {mountedI2?.pair ? (
+      <>
+      <group scale={0.001}>
+        {/* Model forward is +Z. The V feet sit on the third holes at Z 13.8 mm. */}
+        {[1,-1].map((side,i)=><group key={side}>
+          <group position={[side*87.5,-22.2,0]} rotation-y={side*Math.PI/2}>
+            <I2AssemblyModel angle={i ? mountedI2.rightAngle ?? 90 : mountedI2.angle} fan={mountedI2.fan} animate={false}
+              stock={mountedI2.stock?.slice(i*4,i*4+4) ?? Array.from({length:4},(_,j)=>Math.floor(((i ? payload.R : payload.L)+j)/4))} />
+          </group>
+        </group>)}
+      </group>
+      <VLocks />
+      </>
+    ) : mountedI2 ? (
       <group position={[0, -0.104, 0]} rotation-y={Math.PI} scale={0.001}>
         <I2AssemblyModel {...mountedI2} animate={false} stock={mountedI2.stock ??
           [payload.L, payload.R].flatMap(count => [Math.floor(count / 2), Math.ceil(count / 2)])} />

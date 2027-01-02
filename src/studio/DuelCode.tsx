@@ -24,12 +24,12 @@ export function DuelCode({
 }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const practiceI2 = flight.duelK1K4 && flight.singleGate !== undefined;
+  const practiceI2 = flight.stage8Rig === 'i2';
   const practiceKeys = fourKeys ? 'K1–K4' : 'K1–K3';
   const source = useMemo(
     () => {
-      if (practiceI2) return blueStage8I2Sketch(flight.singleGate, flight.fan);
-      if (flight.duelK1K4) return fourKeys ? blueStage8Sketch(flight.servoGates) : blueStage8K3DualSketch(flight.servoGates);
+      if (practiceI2) return blueStage8I2Sketch(flight.fan);
+      if (flight.duelK1K4) return fourKeys ? blueStage8Sketch(flight.servoGates) : blueStage8K3DualSketch(flight.servoGates!);
       return duelSketch(config, flight.servoGates, flight.singleGate, flight.fan);
     },
     [config, fourKeys, practiceI2, flight.duelK1K4, flight.servoGates, flight.singleGate, flight.fan],
@@ -67,7 +67,7 @@ export function DuelCode({
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>โค้ดบินตามสนามที่เลือก</DialogTitle>
-          <DialogDescription>{flight.manualBallReload ? 'กด Shift+S ที่ Reload เพื่อเติมบอล แล้วกดเติมแล้วบินต่อ' : 'ใช้ฝึกใน Studio เท่านั้น ระบบจำลองเติมบอลอัตโนมัติ ตรวจเส้นทางอีกครั้งหลังย้ายอุปกรณ์'}</DialogDescription>
+          <DialogDescription>{flight.stage8Rig ? 'K1 ไปจุดตรวจ → K2 ลอด 3 ห่วงแล้วลง Reload → Load 40 ลูก → K3 ส่ง 4 บ่อและกลับฐาน' : 'ใช้ฝึกใน Studio เท่านั้น ระบบจำลองเติมบอลอัตโนมัติ ตรวจเส้นทางอีกครั้งหลังย้ายอุปกรณ์'}</DialogDescription>
         </DialogHeader>
         {source ? (
           <>
@@ -87,7 +87,7 @@ export function DuelCode({
                   '° · เปิดขวา ' +
                   (flight.fan?.right ?? 49) +
                   '°'
-                : flight.manualBallReload && flight.servoGates
+                : practiceI2 ? 'I2 ซ้าย PORT3 · ขวา PORT6' : flight.stage8Rig && flight.servoGates
                   ? `ซ้าย PORT${flight.servoGates.left.port} ปิด ${flight.servoGates.left.closed}° เปิด ${flight.servoGates.left.open}° · ขวา PORT${flight.servoGates.right.port} ปิด ${flight.servoGates.right.closed}° เปิด ${flight.servoGates.right.open}°`
                   : 'ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่'}
             </p>

@@ -146,18 +146,18 @@ void key4() {
 }
 `;
 
-export function blueStage8Practice(flight: FlightConfig, mechanism: 'dual' | 'i2' = 'dual', manualBallReload = false): FlightConfig {
+export function blueStage8Practice(flight: FlightConfig, mechanism: 'dual' | 'i2' = 'dual', singleLoad = true, linked = true): FlightConfig {
   return {
     ...flight,
     duelK1K4: true,
-    manualBallReload,
-    servoGates: manualBallReload && mechanism === 'dual' ? {
+    stage8Rig: singleLoad ? mechanism : undefined,
+    servoGates: singleLoad ? {
       left: { ...(flight.servoGates ?? defaultGates).left, port: 3 },
-      right: { ...(flight.servoGates ?? defaultGates).right, port: 6 },
+      right: { ...(linked ? (flight.servoGates ?? defaultGates).left : (flight.servoGates ?? defaultGates).right), port: 6 },
     } : flight.servoGates,
-    singleGate: mechanism === 'i2' ? flight.singleGate ?? 3 : undefined,
+    singleGate: !singleLoad && mechanism === 'i2' ? flight.singleGate ?? 3 : undefined,
     fan: mechanism === 'i2' ? { ...(flight.fan ?? defaultFan), capacity: 20 } : flight.fan,
-    initialPayload: { L: 0, R: 0, installed: { 1: 10, 3: 0, 4: 10, 6: 0 } },
+    initialPayload: { L: 0, R: 0, installed: { 1: singleLoad ? 20 : 10, 3: 0, 4: singleLoad ? 20 : 10, 6: 0 } },
     platforms: flight.platforms.map(platform => platform.requiredBalls === undefined
       ? platform : { ...platform, requiredBalls: 10 }),
   };
@@ -169,4 +169,18 @@ export function blueStage8Sketch(gates: GatePair = defaultGates) {
     const gate = command.includes('PORT1') ? gates.left : gates.right;
     return `drone.servoAngle(PORT${gate.port}, ${gate.open});`;
   }).replace('ซ้าย PORT1 ขวา PORT4', `ซ้าย PORT${gates.left.port} ขวา PORT${gates.right.port}`);
+}
+
+
+export function loadStage8(flight: FlightConfig, pose: {x:number; y:number} | null, visits: string[], payload: NonNullable<FlightConfig['initialPayload']>) {
+  const pad = flight.platforms.find(p => p.reload && p.team === flight.duel?.side);
+  const lanes = new Set(flight.hoops?.filter(h => h.team === flight.duel?.side && h.lane && visits.includes(h.id)).map(h => h.lane));
+  if (!flight.stage8Rig || flight.bareAirframe || !pose || !pad || lanes.size !== 3 || payload.stage8Tubes || payload.L || payload.R ||
+      Math.hypot(pose.x-pad.x, pose.y-pad.y) > (flight.duel?.radius ?? 30)) return null;
+  return twinPayload(true);
+}
+
+export function twinPayload(full: boolean) {
+  if (!full) return { L:0, R:0, installed:{1:20,3:0,4:20,6:0} };
+  return { L: 20, R: 20, stage8Tubes: Array<number>(8).fill(5), channels: { 1: 20, 3: 0, 4: 20, 6: 0 }, installed: { 1: 20, 3: 0, 4: 20, 6: 0 } };
 }

@@ -657,10 +657,10 @@ html[data-model-seen] .model-loader { display: none; }
 	color: var(--foreground);
 }
 @media (min-width: 768px) and (max-width: 1023px) {
-	[data-studio-workspace][data-split="true"] { grid-template-rows: minmax(0, var(--studio-code-pane, 64%)) .5rem minmax(0, 1fr); }
+	[data-studio-workspace][data-split="true"] { grid-template-rows: minmax(0, var(--studio-code-pane, 55%)) .5rem minmax(0, 1fr); }
 }
 @media (min-width: 1024px) {
-	[data-studio-workspace][data-split="true"] { grid-template-columns: minmax(0, var(--studio-code-pane, 64%)) .5rem minmax(0, 1fr); }
+	[data-studio-workspace][data-split="true"] { grid-template-columns: minmax(0, var(--studio-code-pane, 55%)) .5rem minmax(0, 1fr); }
 }
 
 @media (max-width: 767px) {

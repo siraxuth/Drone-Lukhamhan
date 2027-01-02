@@ -6,6 +6,7 @@ import { DroneAssembly } from './DroneAssembly';
 import type { DroneBlueprint } from './blueprint';
 import type { PhysicalRun } from './simulation';
 export const DroneRuntimeContext = createContext<{
+  studioAirframe?: boolean;
   blueprint?: DroneBlueprint;
   run?: PhysicalRun;
   time?: React.RefObject<number>;

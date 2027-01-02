@@ -8,9 +8,9 @@ const storageKey = 'drone-studio:code-pane-percent';
 const clamp = (value: number) => Math.max(29, Math.min(72, Math.round(value)));
 
 export function StudioSplitHandle({ host }: { host: RefObject<HTMLDivElement | null> }) {
-  const [size, setSize] = useState(64);
+  const [size, setSize] = useState(55);
   const [sideBySide, setSideBySide] = useState(true);
-  const current = useRef(64);
+  const current = useRef(55);
 
   function resize(value: number, save: boolean) {
     const next = clamp(value);
