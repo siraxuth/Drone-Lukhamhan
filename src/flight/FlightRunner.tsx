@@ -230,6 +230,9 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [pose2d, setPose2d] = useState(HOME);
   const [holdKey, setHoldKey] = useState(0);
   const [loaded, setLoaded] = useState<Payload>(initialPayload ?? EMPTY_PAYLOAD);
+  const [reloadPrompt, setReloadPrompt] = useState<Payload | null>(null);
+  const [reloadOpen, setReloadOpen] = useState(false);
+  const [reloadDraft, setReloadDraft] = useState({ left: 0, right: 0 });
   const [tubeStock,setTubeStock]=useState<number[]>();
   const [gateAngle,setGateAngle]=useState(cfg.fan?.closed??90);
   const [showGates,setShowGates]=useState(false);
@@ -385,6 +388,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     shotSequence.current = 0;
     popSequence.current = 0;
     landingSequence.current = 0;
+    setReloadPrompt(null); setReloadOpen(false);
     setPose2d(HOME); setResult(null); setPlannedResult(null); setPlaying(false); setDone(false); setNow(0); setMarks(NO_MARKS); setHighlight(null); setShotCallout(null); setPopCallout(null); setDropCallout(null); setLandingCallout(null); setLog([]); setHolding(false); setLoaded(payloadRef.current ?? EMPTY_PAYLOAD); setGatePositions({}); setGateAngle(cfg.fan?.closed??90); setTubeStock(undefined); setManualActive(true); setActiveKey(null);
     activeKeyRef.current = null;
     commandFocusRef.current = null;
@@ -721,6 +725,10 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const dt = Math.min(0.05, (ts - c.last) / 1000);
     c.last = ts;
     c.t = Math.min(r.duration, c.t + dt * 1000 * speedRef.current);
+    const reloadStop = cfg.manualBallReload && !replayRef.current
+      ? r.events.slice(c.fired).find(event => event.t <= c.t && event.id === 'reload-ready')
+      : undefined;
+    if (reloadStop) c.t = reloadStop.t;
     playheadRef.current = c.t;
     const motion = flightMotion(r.frames, c.t);
     const { frame: f, speed: sp } = motion;
@@ -745,6 +753,14 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     while (c.fired < r.events.length && r.events[c.fired].t <= c.t) {
       const e = r.events[c.fired++];
       if (e.kind !== 'info' || e.t > 0) fire(e, r);
+    }
+    if (reloadStop?.payload) {
+      setNow(c.t);
+      setPlaying(false);
+      setReloadPrompt(reloadStop.payload);
+      setRescueStatus(reloadStop.text);
+      audio.current?.motor(0, 0);
+      return;
     }
     if (ts - c.uiAt > 100) {
       c.uiAt = ts;
@@ -795,7 +811,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   }, [fire, onCommandProgress, onFinish, rescued, emergencyRequested, emergencyLanded, fullHeightField, difficulty, flightSeed, cfg, recompute, groundAltitudeAt]);
 
   const play = useCallback(async (key?: number, replayActions?: FlightAction[], fresh = false, flyRadio = false, selectedTap: 'single' | 'double' = 'single') => {
-    if (preparingPhysics || physicsPending.current || placing) return;
+    if (preparingPhysics || physicsPending.current || placing || reloadPrompt) return;
     if (!replayActions && needsPlacementAfterRecovery) {
       setRescueStatus('วางโดรนก่อนเริ่มบิน');
       return;
@@ -904,7 +920,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     }, 600);
     run.current.count = iv;
     if (r.frames.length < 2) { clearInterval(iv); setPlaying(false); setDone(true); }
-  }, [cfg, code, HOME, IDLE, keyBindings, muted, onCommandProgress, onFinish, onResult, onStart, tick, environmentOf, launch, timeCarry, groundAltitudeAt, ceilingLights, bigPlay, done, preparingPhysics, placing, view, needsPlacementAfterRecovery]);
+  }, [cfg, code, HOME, IDLE, keyBindings, reloadPrompt, muted, onCommandProgress, onFinish, onResult, onStart, tick, environmentOf, launch, timeCarry, groundAltitudeAt, ceilingLights, bigPlay, done, preparingPhysics, placing, view, needsPlacementAfterRecovery]);
 
   const toggleManual = () => {
     const next = !remoteManual;
@@ -1036,9 +1052,30 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   };
 
   const togglePause = () => {
-    if (!resultRef.current) return;
+    if (!resultRef.current || reloadPrompt) return;
     if (playing) { clearInterval(run.current.count); cancelAnimationFrame(run.current.raf); audio.current?.motor(0, 0); setPlaying(false); }
     else { setPlaying(true); run.current.last = performance.now(); run.current.raf = requestAnimationFrame(tick); }
+  };
+
+  const refillRoom = (stock: Payload, channel: 1 | 4) =>
+    Math.max(0, (stock.installed?.[channel] ?? 0) - countsFor(stock)[channel]);
+  const openReload = () => {
+    if (!reloadPrompt) return;
+    setReloadDraft({ left: refillRoom(reloadPrompt, 1), right: refillRoom(reloadPrompt, 4) });
+    setReloadOpen(true);
+  };
+  const finishReload = (fill: boolean) => {
+    if (!reloadPrompt) return;
+    if (fill && (reloadDraft.left || reloadDraft.right)) {
+      actionsRef.current.push({ t: run.current.t + 0.001, type: 'reload-balls', ...reloadDraft });
+      recompute();
+    }
+    setReloadOpen(false);
+    setReloadPrompt(null);
+    setRescueStatus('');
+    setPlaying(true);
+    run.current.last = performance.now();
+    run.current.raf = requestAnimationFrame(tick);
   };
 
   const toggleMute = () => {
@@ -1261,6 +1298,11 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const onFieldKey = (event: KeyboardEvent) => {
       if (document.querySelector('[data-payload-dialog], [data-mat-dialog]')) return;
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.shiftKey && event.code === 'KeyS' && reloadPrompt && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        openReload();
+        return;
+      }
       if (event.defaultPrevented || event.isComposing || event.shiftKey || lightsOpen || isTypingTarget(event.target, placing ? '' : '[role=dialog],[role=combobox],[role=menu]')) return;
       if (placing && event.code === 'KeyV') {
         event.preventDefault();
@@ -1570,6 +1612,44 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
             </span>
           </div>
         </div>}
+
+        {reloadPrompt && <div className="absolute bottom-16 left-3 z-40 flex items-center gap-2 squircle-xl bg-surface p-2">
+          <Button size="sm" onClick={openReload}>เติมบอลที่ Reload <kbd className="ml-1">Shift+S</kbd></Button>
+          <Button size="sm" variant="ghost" onClick={() => finishReload(false)}>ข้าม</Button>
+        </div>}
+        <Dialog open={reloadOpen && !!reloadPrompt} onOpenChange={setReloadOpen}>
+          <DialogContent data-payload-dialog className="z-[110] max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>เติมบอลที่ Reload</DialogTitle>
+              <DialogDescription>กรอกจำนวนลูกที่ต้องการเพิ่ม แยกฝั่งซ้ายและขวา</DialogDescription>
+            </DialogHeader>
+            {reloadPrompt && <>
+              {cfg.singleGate ? <SingleGate playback fan={cfg.fan}
+                stock={[reloadPrompt.L + reloadDraft.left, reloadPrompt.R + reloadDraft.right].flatMap(count => [Math.floor(count / 2), Math.ceil(count / 2)])}
+                port={`PORT${cfg.singleGate}`} angle={cfg.fan?.closed ?? 90} curves={null} live={false} change={() => {}} test={() => {}} />
+                : <div className="h-56"><GateAssembly pair={cfg.servoGates} open={[0, 0]}
+                    counts={[reloadPrompt.L + reloadDraft.left, reloadPrompt.R + reloadDraft.right]} /></div>}
+              <div className="grid grid-cols-2 gap-3">
+                {([['left', 1, 'ซ้าย'], ['right', 4, 'ขวา']] as const).map(([side, channel, label]) => {
+                  const max = refillRoom(reloadPrompt, channel);
+                  return <label key={side} className="grid gap-1 text-sm">
+                    เพิ่มฝั่ง{label} · สูงสุด {max} ลูก
+                    <input type="number" min={0} max={max} step={1} value={reloadDraft[side]}
+                      className="w-full squircle-xl border border-line bg-canvas px-2 py-1"
+                      onChange={event => {
+                        const value = event.currentTarget.valueAsNumber;
+                        setReloadDraft(current => ({ ...current, [side]: Number.isInteger(value) ? Math.max(0, Math.min(max, value)) : 0 }));
+                      }} />
+                  </label>;
+                })}
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => finishReload(false)}>ข้ามแล้วบินต่อ</Button>
+                <Button onClick={() => finishReload(true)}>เติมแล้วบินต่อ</Button>
+              </div>
+            </>}
+          </DialogContent>
+        </Dialog>
 
         {/* HUD เวลา/คะแนน */}
         <div className={`pointer-events-none absolute left-3 flex flex-wrap items-center gap-2 text-white ${expanded ? 'top-14 max-w-[calc(100%-8rem)] sm:top-3 sm:max-w-[calc(100%-17rem)] lg:max-w-[calc(100%-32rem)]' : 'top-3 max-w-[calc(100%-5.75rem)]'}`}>

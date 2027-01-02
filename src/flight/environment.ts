@@ -17,6 +17,7 @@ export type FlightAction =
   | { t: number; type: 'land' }
   | { t: number; type: 'radio-land' }
   | { t: number; type: 'radio-drop' }
+  | { t: number; type: 'reload-balls'; left: number; right: number }
   | { t: number; type: 'radio-key'; key: number; calls: Call[] }
   | { t: number; type: 'radio-cancel-code' }
   | { t: number; type: 'pickup' }

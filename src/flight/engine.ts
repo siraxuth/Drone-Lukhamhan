@@ -85,6 +85,7 @@ export function breeze(seed: number, t: number, dt: number) {
 export type FlightConfig = {
     duel?: import('../field/duel').Duel;
     duelK1K4?: boolean;
+    manualBallReload?: boolean;
     fieldSize?: FieldSize;
     requireExit?:boolean;
     blueprint?: DroneBlueprint;
@@ -320,6 +321,17 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         while (actionIndex < actions.length && actions[actionIndex].t <= at) {
             const action = actions[actionIndex++];
             if (action.type === 'walk') player = action.position;
+            else if (action.type === 'reload-balls' && cfg.manualBallReload && readyStation && flying && !emergency && !powerOff) {
+                const add = (count: number, channel: 1 | 4) => {
+                    if (Number.isInteger(count) && count > 0)
+                        mag[channel] = Math.min(installed[channel], mag[channel] + count);
+                };
+                add(action.left, 1);
+                add(action.right, 4);
+                if (cfg.singleGate) fillTubes();
+                events.push({ t, kind: 'info', id: 'reload', tubeStock: cfg.singleGate ? [...stock] : undefined,
+                    payload: inventory(), text: 'เติมที่ Reload · ซ้าย ' + mag[1] + ' ขวา ' + mag[4] + ' ลูก' });
+            }
             else if (action.type === 'manual') manual = action.enabled;
             else if (action.type === 'stick') stick = action.value;
             else if (action.type === 'land') { emergency = true; events.push({ t: action.t, kind: 'warn', text: radio ? 'ระบบพาโดรนจำลองลงฉุกเฉิน' : 'สั่งลงฉุกเฉิน · คำสั่งเดิมยังรันอยู่' }); }
@@ -416,16 +428,23 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     let armedAt: number | null = null; // เวลาที่สั่ง takeOff แต่ยังไม่ยกตัว
     const rpmNow = () => powerOff || (emergency && z <= (floorAt(x, y) + 0.5)) ? 0 : (flying ? 1 : armedAt !== null ? Math.min(1, Math.max(0, (t - armedAt) / SPINUP_MS)) : 0);
     let insideStation = false, enteredStation:number|undefined;
+    let readyStation: Platform | undefined;
     const push = () => {
+        readyStation = undefined;
         if (stations.length && flying && !emergency && !powerOff && cfg.blueprint?.profile !== 'physical') {
             const candidate = stations.find(p => cfg.duel ? hovering(frames.at(-1),{x,y,z,t}) && Math.hypot(x-p.x,y-p.y)<=(cfg.duel.radius??30) && z<=(p.height??15)+40 : insideFootprint(p, x, y) && z <= (p.height ?? PAD_TOP_CM) + 100);
             if(!candidate) enteredStation=undefined;
             else enteredStation??=t;
             const station = !cfg.duel || t-(enteredStation??t)>=(cfg.duel.holdMs??1000) ? candidate : undefined;
+            readyStation = station;
             if (station && !insideStation && PAYLOAD_CHANNELS.some(ch => mag[ch] < installed[ch])) {
-                Object.assign(mag, installed);
-                if(cfg.singleGate)fillTubes();
-                events.push({ t, kind: 'info', id: 'reload', tubeStock:cfg.singleGate?[...stock]:undefined, payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
+                if (cfg.manualBallReload) {
+                    events.push({ t, kind: 'info', id: 'reload-ready', payload: inventory(), text: 'ถึง Reload · กด Shift+S เพื่อเติมบอล' });
+                } else {
+                    Object.assign(mag, installed);
+                    if(cfg.singleGate)fillTubes();
+                    events.push({ t, kind: 'info', id: 'reload', tubeStock:cfg.singleGate?[...stock]:undefined, payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
+                }
             }
             insideStation = !!station;
         }

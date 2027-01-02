@@ -67,7 +67,7 @@ export function DuelCode({
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>โค้ดบินตามสนามที่เลือก</DialogTitle>
-          <DialogDescription>ใช้ฝึกใน Studio เท่านั้น ระบบจำลองเติมบอลอัตโนมัติ ตรวจเส้นทางอีกครั้งหลังย้ายอุปกรณ์</DialogDescription>
+          <DialogDescription>{flight.manualBallReload ? 'กด Shift+S ที่ Reload เพื่อเติมบอล แล้วกดเติมแล้วบินต่อ' : 'ใช้ฝึกใน Studio เท่านั้น ระบบจำลองเติมบอลอัตโนมัติ ตรวจเส้นทางอีกครั้งหลังย้ายอุปกรณ์'}</DialogDescription>
         </DialogHeader>
         {source ? (
           <>
@@ -82,10 +82,14 @@ export function DuelCode({
                   flight.singleGate +
                   ' · ปิด ' +
                   (flight.fan?.closed ?? 90) +
-                  '° เปิด ' +
-                  (flight.fan?.open ?? 0) +
+                  '° · เปิดซ้าย ' +
+                  (flight.fan?.left ?? 131) +
+                  '° · เปิดขวา ' +
+                  (flight.fan?.right ?? 49) +
                   '°'
-                : 'ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่'}
+                : flight.manualBallReload && flight.servoGates
+                  ? `ซ้าย PORT${flight.servoGates.left.port} ปิด ${flight.servoGates.left.closed}° เปิด ${flight.servoGates.left.open}° · ขวา PORT${flight.servoGates.right.port} ปิด ${flight.servoGates.right.closed}° เปิด ${flight.servoGates.right.open}°`
+                  : 'ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่'}
             </p>
             <pre className="max-h-[45dvh] overflow-auto squircle-xl bg-surface-2 p-3 text-xs">{source}</pre>
             {confirm && (

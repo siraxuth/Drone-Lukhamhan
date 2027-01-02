@@ -146,10 +146,15 @@ void key4() {
 }
 `;
 
-export function blueStage8Practice(flight: FlightConfig, mechanism: 'dual' | 'i2' = 'dual'): FlightConfig {
+export function blueStage8Practice(flight: FlightConfig, mechanism: 'dual' | 'i2' = 'dual', manualBallReload = false): FlightConfig {
   return {
     ...flight,
     duelK1K4: true,
+    manualBallReload,
+    servoGates: manualBallReload && mechanism === 'dual' ? {
+      left: { ...(flight.servoGates ?? defaultGates).left, port: 3 },
+      right: { ...(flight.servoGates ?? defaultGates).right, port: 6 },
+    } : flight.servoGates,
     singleGate: mechanism === 'i2' ? flight.singleGate ?? 3 : undefined,
     fan: mechanism === 'i2' ? { ...(flight.fan ?? defaultFan), capacity: 20 } : flight.fan,
     initialPayload: { L: 0, R: 0, installed: { 1: 10, 3: 0, 4: 10, 6: 0 } },

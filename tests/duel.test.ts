@@ -392,3 +392,29 @@ for (const mechanism of ['i2', 'dual'] as const) {
     assert.equal(completed.duelScore, 67.5);
   });
 }
+
+test('Shift+S reload actions fill K3 only at Reload with separate ports 3 and 6', () => {
+  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+  const flight = blueStage8Practice({ ...buildScenarioConfig(mission.config), servoMoveMs: 2600 }, 'dual', true);
+  assert.equal(flight.servoGates?.left.port, 3);
+  assert.equal(flight.servoGates?.right.port, 6);
+  const code = simulatorSource(parseProgram(blueStage8K3DualSketch(flight.servoGates)), 120, 30);
+  const env = {
+    difficulty: 'easy' as const, lights: LIGHTS_OFF, launch: { x: 718, y: 675, yaw: 180 },
+    completed: { balls: [], balloons: [], platforms: [], boards: [], visits: ['น้ำเงิน ซุ้ม'], duelScore: 5 },
+  };
+  const empty = simulate(code, flight, 0, 3, env);
+  const prompts = empty.events.filter(event => event.id === 'reload-ready');
+  assert.equal(prompts.length, 2);
+  assert.ok(!empty.events.some(event => event.kind === 'drop' || event.id === 'reload'));
+  const result = simulate(code, flight, 0, 3, {
+    ...env,
+    actions: [{ t: 1, type: 'reload-balls', left: 10, right: 10 },
+      ...prompts.map(event => ({ t: event.t + 0.001, type: 'reload-balls' as const, left: 10, right: 10 }))],
+  });
+  const fills = result.events.filter(event => event.id === 'reload');
+  assert.equal(fills.length, 2);
+  assert.ok(fills.every(event => event.payload?.L === 10 && event.payload.R === 10));
+  assert.deepEqual(bankDuelFlight(env.completed, result).balls.map(item => item.count), [10, 10, 10, 10]);
+  assert.equal(result.score, 67.5);
+});
