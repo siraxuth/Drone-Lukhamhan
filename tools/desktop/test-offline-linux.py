@@ -30,6 +30,10 @@ try:
             'unsquashfs', '-strict-errors', '-no-xattrs', '-offset', str(offset),
             '-d', str(extracted), str(image),
         ], check=True)
+        plugins = extracted / 'usr/lib/gstreamer-1.0'
+        for name in ('libgstapp.so', 'libgstaudioconvert.so', 'libgstaudioresample.so', 'libgstpulseaudio.so'):
+            if not (plugins / name).is_file():
+                raise SystemExit(f'AppImage audio plugin missing: {name}')
         installed = extracted / 'usr/lib/Lukhamhan Drone Studio'
         node = str(installed / 'node/node')
         env.update(DRONE_TEST_NODE=node, DRONE_TEST_WEBAPP=str(installed / 'webapp'), DRONE_TEST_RESOURCES=str(installed / 'drone-studio-resources'))

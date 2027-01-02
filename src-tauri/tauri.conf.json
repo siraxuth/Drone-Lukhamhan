@@ -27,6 +27,7 @@
       }
     },
     "linux": {
+      "appimage": { "bundleMediaFramework": true },
       "deb": { "files": { "/usr/share/mime/packages/drone-studio.xml": "icons/drone-studio.xml" } },
       "rpm": { "files": { "/usr/share/mime/packages/drone-studio.xml": "icons/drone-studio.xml" } }
     },
