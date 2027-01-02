@@ -1,6 +1,7 @@
-import { validGates, type GatePair } from '../flight/servo-gates';
+import { validFan, type FanTune, validGates, type GatePair } from '../flight/servo-gates';
 import { servoPorts, type ServoPortName } from './servo-ports';
 export type ServoTuneSettings = {
+  fan?: FanTune;
   gates?: GatePair;
   singleGate?: ServoPortName;
   armId: 'A1' | 'A2' | 'A3';
@@ -81,6 +82,7 @@ export function readServoTuneSettings(value: unknown): ServoTuneSettings {
     maximum,
     pulse,
     savedValues,
+    ...(item.fan && validFan(item.fan) ? { fan: item.fan } : {}),
     ...(servoPorts.some((p) => p.name === item.singleGate) ? { singleGate: item.singleGate } : {}),
     ...(item.gates && validGates(item.gates) ? { gates: item.gates } : {}),
   };

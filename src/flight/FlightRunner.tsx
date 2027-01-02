@@ -229,7 +229,8 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
   const [pose2d, setPose2d] = useState(HOME);
   const [holdKey, setHoldKey] = useState(0);
   const [loaded, setLoaded] = useState<Payload>(initialPayload ?? EMPTY_PAYLOAD);
-  const [gateAngle,setGateAngle]=useState(90);
+  const [tubeStock,setTubeStock]=useState<number[]>();
+  const [gateAngle,setGateAngle]=useState(cfg.fan?.closed??90);
   const [showGates,setShowGates]=useState(false);
   const [gatePositions, setGatePositions] = useState<GatePositions>({});
   const [holding, setHolding] = useState(false);
@@ -383,7 +384,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     shotSequence.current = 0;
     popSequence.current = 0;
     landingSequence.current = 0;
-    setPose2d(HOME); setResult(null); setPlannedResult(null); setPlaying(false); setDone(false); setNow(0); setMarks(NO_MARKS); setHighlight(null); setShotCallout(null); setPopCallout(null); setDropCallout(null); setLandingCallout(null); setLog([]); setHolding(false); setLoaded(payloadRef.current ?? EMPTY_PAYLOAD); setGatePositions({}); setGateAngle(90); setManualActive(true); setActiveKey(null);
+    setPose2d(HOME); setResult(null); setPlannedResult(null); setPlaying(false); setDone(false); setNow(0); setMarks(NO_MARKS); setHighlight(null); setShotCallout(null); setPopCallout(null); setDropCallout(null); setLandingCallout(null); setLog([]); setHolding(false); setLoaded(payloadRef.current ?? EMPTY_PAYLOAD); setGatePositions({}); setGateAngle(cfg.fan?.closed??90); setTubeStock(undefined); setManualActive(true); setActiveKey(null);
     activeKeyRef.current = null;
     commandFocusRef.current = null;
     onCommandProgress?.(null);
@@ -436,6 +437,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     const a = audio.current;
     const sp = speedRef.current;
     setLog((l) => [...l, e]);
+    if(e.tubeStock)setTubeStock(e.tubeStock);
     if (e.kind === 'takeoff') { run.current.airborne = true; a?.sfx('takeoff'); }
     else if (e.kind === 'land') {
       run.current.airborne = false;
@@ -871,7 +873,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
     setNow(0);
     setPose2d(start ? { x: start.x, y: start.y, yaw: launchPose!.yaw, alt: startAlt } : HOME);
     setLoaded(startPayload);
-    setGatePositions({}); setGateAngle(90);
+    setGatePositions({}); setGateAngle(cfg.fan?.closed??90); setTubeStock(undefined);
     if (flyRadio) {
       setSpeed(1);
       speedRef.current = 1;
@@ -1442,7 +1444,7 @@ export function FlightRunner({ event, code, bigPlay = true, onResult, onCommandP
           <span>{t('สนาม','Field')} {cfg.fieldSize?.width??10} × {cfg.fieldSize?.length??10} {t('ม. รวมขอบ · ในเส้นขาว ≈ 8.33 × 8.33 ม.','m including border · ≈ 8.33 × 8.33 m inside the white line')}</span>
           <Button size="sm" variant="outline" aria-expanded={showGates} onClick={()=>setShowGates(!showGates)}>{t('ชุดปล่อย 3D','3D ball gates')} · {loaded.L} / {loaded.R}</Button>
         </div>
-        {showGates && (cfg.singleGate?<SingleGate playback port={`PORT${cfg.singleGate}`} angle={gateAngle} curves={cfg.servoCurves??null} live={false} change={()=>{}} test={()=>{}}/>:<div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>)}
+        {showGates && (cfg.singleGate?<SingleGate playback fan={cfg.fan} stock={tubeStock} port={`PORT${cfg.singleGate}`} angle={gateAngle} curves={cfg.servoCurves??null} live={false} change={()=>{}} test={()=>{}}/>:<div className="h-80"><GateAssembly pair={cfg.servoGates} open={[gatePositions[1]??0,gatePositions[4]??0]} counts={[loaded.L,loaded.R]}/></div>)}
       </div>}
       <div className={expanded
         ? 'fixed inset-0 z-[100] h-dvh w-screen overflow-hidden bg-surface'

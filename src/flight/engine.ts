@@ -1,4 +1,4 @@
-import { chuteClear,pulseAt, type GatePair, type ServoCurve } from './servo-gates';
+import { fanLayout,defaultFan,type FanTune,pulseAt, type GatePair, type ServoCurve } from './servo-gates';
 import { hovering, judgeDuel, opening } from './duel-judge';
 import type { DroneBlueprint } from '@/drone/blueprint';
 import type { SimulationCommand, PhysicalRun } from '@/drone/simulation';
@@ -88,6 +88,7 @@ export type FlightConfig = {
     requireExit?:boolean;
     blueprint?: DroneBlueprint;
     servoGates?: GatePair;
+    fan?:FanTune;
     singleGate?: import("./servo-gates").GatePort;
     servoCurves?: Record<number, ServoCurve>;
     servoMoveMs?: number;
@@ -145,6 +146,7 @@ export type SimEvent = {
     /** ระยะเวลาของเหตุการณ์ (มิลลิวินาที) */ dur?: number;
     /** จำนวนบอลที่ปล่อยจากแต่ละชุด */ from?: { L: number; R: number };
     payload?: Payload;
+    tubeStock?:number[];
     gatePositions?: GatePositions;
     gateDegrees?: GatePositions;
     /** ปลายทางของลูกดอก (สำหรับวาด) */ to?: { x: number; y: number; z: number };
@@ -349,6 +351,23 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             capacity-=installed[ch];
         }
     }
+    const fan=cfg.fan??defaultFan;
+    const tubeCount=fan.capacity/5;
+    const stock=Array<number>(tubeCount).fill(0);
+    let opened=stock.map(()=>false);
+    const fillTubes=()=>{
+        for(const ch of [1,4] as const){
+            const slots=tubeCount/2;
+            for(let i=0;i<slots;i++) stock[(ch===1?0:slots)+i]=Math.floor((mag[ch]+i)/slots);
+        }
+    };
+    if(cfg.singleGate && cfg.duel){
+        for(const ch of [1,4] as const){
+            installed[ch]=Math.min(installed[ch],fan.capacity/2);
+            mag[ch]=Math.min(mag[ch],installed[ch]);
+        }
+        fillTubes();
+    }
     const gateCalibration: Partial<Record<PayloadChannel, typeof DEFAULT_GATE>> = {};
     const mappedGates = cfg.duel ? cfg.servoGates : undefined;
     if (mappedGates && !cfg.singleGate) {
@@ -403,7 +422,8 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             const station = !cfg.duel || t-(enteredStation??t)>=(cfg.duel.holdMs??1000) ? candidate : undefined;
             if (station && !insideStation && PAYLOAD_CHANNELS.some(ch => mag[ch] < installed[ch])) {
                 Object.assign(mag, installed);
-                events.push({ t, kind: 'info', id: 'reload', payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
+                if(cfg.singleGate)fillTubes();
+                events.push({ t, kind: 'info', id: 'reload', tubeStock:cfg.singleGate?[...stock]:undefined, payload: inventory(), text: 'เติมบอลเต็มแล้ว · ' + station.id });
             }
             insideStation = !!station;
         }
@@ -774,7 +794,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
 
         const at = time === t ? { x, y, z } : frameAt(frames, time);
         const platform = cfg.platforms.find(p => Math.hypot(p.x - at.x, p.y - at.y) <= p.r && !p.padRole && !p.reload && at.z > (p.height ?? PAD_TOP_CM));
-        const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, payload: inventory() };
+        const event = { t: time, kind: "drop" as const, line, n, dur: duration, from, at, tubeStock:cfg.singleGate?[...stock]:undefined,payload: inventory() };
         if (cfg.servoBench) {
             events.push({ ...event, text: `ชุดทดสอบปล่อยบอล ${n} ลูก` });
             return;
@@ -802,7 +822,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
         gateDegrees[channel] = angle;
         gatePositions[channel] = position;
         if (position < 1) delete nextBall[channel];
-        else if (!wasOpen) nextBall[channel] = time + ballInterval;
+        else if (!wasOpen || nextBall[channel]===undefined) nextBall[channel] = time + ballInterval;
     };
     const gateEvent = (line: number, time: number, text: string) =>
         events.push({ t: time, kind: "servo", line, text, gatePositions: { ...gatePositions }, gateDegrees: { ...gateDegrees } });
@@ -816,6 +836,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
             for (const channel of PAYLOAD_CHANNELS) {
                 if (nextBall[channel] !== due || !mag[channel]) continue;
                 amounts[channel] = Math.min(mag[channel], Math.ceil(installed[channel] / 5));
+                if(cfg.singleGate && cfg.duel && (channel===1||channel===4) && opened.some(Boolean)){
+                    let n=0;
+                    for(let i=0;i<tubeCount;i++)if((i<tubeCount/2)===(channel===1)&&opened[i]&&stock[i]>0&&n<mag[channel]){stock[i]--;n++}
+                    amounts[channel]=n;
+                    if(!n){delete nextBall[channel]; continue;}
+                }
                 nextBall[channel] = due + ballInterval;
             }
             release(amounts, due, ballInterval, line);
@@ -1317,8 +1343,9 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     for(const [port,degrees] of pairs) {
                         if(cfg.singleGate){
                             if(port!==cfg.singleGate) continue;
+                            opened=fanLayout(degrees,fan).tubes.map(tube=>tube.clear);
                             for(const ch of [1,4] as const){
-                                const clear=chuteClear(ch===1?-13:13,degrees);
+                                const clear=opened.some((yes,i)=>yes&&(i<tubeCount/2)===(ch===1));
                                 setGate(ch,clear?DEFAULT_GATE.open:DEFAULT_GATE.closed,t);
                                 gateDegrees[ch]=degrees;
                                 labels.push(`PORT${port} · ${degrees}° ${ch===1?'ซ้าย':'ขวา'} ${clear?'เปิด':'ปิด'}`);

@@ -600,6 +600,8 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     try { return servoCurves(config,firmwareSource); } catch { return null; }
   }, [config,firmwareSource]);
   const flightConfig = useMemo(() => ({ ...simFlightConfig, ...(course ? buildScenarioConfig(course.config) : {}),
+    ...(course?.config.duel && servoTune.singleGate && servoTune.fan?.capacity===10 ? {initialPayload:{L:5,R:5}} : {}),
+    fan:servoTune.fan,
     singleGate: servoTune.singleGate ? servoPortNumber(servoTune.singleGate) ?? undefined : undefined,
     servoGates: servoTune.gates ?? defaultGates,
     servoCurves: curves ?? undefined,
@@ -615,7 +617,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landApproachCm: flightRules.approachCm,
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
-  }), [config, model, course, flightRules, servoTune.gates, servoTune.singleGate, curves]);
+  }), [config, model, course, flightRules, servoTune.gates, servoTune.singleGate,servoTune.fan, curves]);
   const simulatorConfig = useMemo(() => course?.config.duel ? flightConfig : useCustomDrone ? { ...flightConfig, blueprint }
     : { ...flightConfig, initialPayload: kitPayload(kit) }, [course, useCustomDrone, flightConfig, blueprint, kit]);
 
@@ -1627,7 +1629,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 const next=[{...m,slug:m.slug.startsWith('local-template-')||m.slug==='local-copy'?'local-'+crypto.randomUUID():m.slug},...saved.filter(item=>item.slug!==m.slug)];
                 localStorage.setItem(missionKey,JSON.stringify(next));setSaved(next);applyKit(m.kit);setUseCustomDrone(false);setCourseId(next[0].slug);
               }}/>
-              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">โดรนฝึก · บอล 20 ลูก · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
+              {course?.config.duel ? <p className="mb-2 text-xs text-muted-foreground">โดรนฝึก · บอล {servoTune.singleGate?Math.min(20,servoTune.fan?.capacity??20):20} ลูก · <a className="underline" href="/downloads/duel-guide.pdf" target="_blank">กติกาและขนาดสนาม (PDF)</a></p> : useCustomDrone ? <p className="mb-2 text-xs text-muted-foreground">ใช้ชุดอุปกรณ์จากตัวออกแบบโดรน · {blueprint.name}</p>
                 : <PracticeEquipment kit={kit} apply={applyKit} />}
               <FlightRunner key={`${profileId}:studio-simulator:${remoteSim}:${courseId}:${useCustomDrone ? 'custom' : JSON.stringify(kit)}`} dedicatedRemote={remoteSim} event={currentSeason.events.find(e=>e.id===course?.config.event)??simEvent} code={previewCode} config={simulatorConfig} scene={simScene} maxPoints={course ? maxScore(course.config) : undefined}
                 bigPlay={false} fullHeightField studioMode playLabel={t('เริ่มจำลองภารกิจ', 'Run mission')} />

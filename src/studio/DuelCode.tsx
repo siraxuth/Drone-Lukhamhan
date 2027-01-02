@@ -21,8 +21,8 @@ export function DuelCode({
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const source = useMemo(
-    () => duelSketch(config, flight.servoGates, flight.singleGate),
-    [config, flight.servoGates, flight.singleGate],
+    () => duelSketch(config, flight.servoGates, flight.singleGate, flight.fan),
+    [config, flight.servoGates, flight.singleGate, flight.fan],
   );
   const score = useMemo(() => {
     if (!source || !open) return null;
@@ -68,7 +68,13 @@ export function DuelCode({
             </p>
             <p className="text-xs text-muted-foreground">
               {flight.singleGate
-                ? 'ก้านเดียว PORT' + flight.singleGate + ' · ปิด 90° เปิด 0°'
+                ? 'ก้านเดียว PORT' +
+                  flight.singleGate +
+                  ' · ปิด ' +
+                  (flight.fan?.closed ?? 90) +
+                  '° เปิด ' +
+                  (flight.fan?.open ?? 0) +
+                  '°'
                 : 'ตั้งพอร์ตและมุมเปิด–ปิดได้ที่แท็บเซอร์โว → ช่องปล่อยบอลคู่'}
             </p>
             <pre className="max-h-[45dvh] overflow-auto squircle-xl bg-surface-2 p-3 text-xs">{source}</pre>

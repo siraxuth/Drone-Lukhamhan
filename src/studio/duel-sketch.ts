@@ -1,13 +1,13 @@
-import { defaultGates, dualCommand, validGates } from '../flight/servo-gates';
+import { defaultFan, defaultGates, dualCommand, validGates } from '../flight/servo-gates';
 import { deliveryCount, laneCount, teamNames } from '@/field/duel';
 import type { ScenarioConfig } from '@/lib/scenarios';
 
 // Studio's preview and C++ parser both understand these DroneEasy commands.
 // Distances are measured along the axes of the south-facing launch pad.
-export function duelSketch(config: ScenarioConfig, gates = defaultGates, singleGate?: number) {
+export function duelSketch(config: ScenarioConfig, gates = defaultGates, singleGate?: number, fan = defaultFan) {
   if (!validGates(gates)) return null;
   const gateCommand = (state: 'open' | 'closed') =>
-    singleGate ? `drone.servoAngle(PORT${singleGate}, ${state === 'open' ? 0 : 90});` : dualCommand(gates, state);
+    singleGate ? `drone.servoAngle(PORT${singleGate}, ${fan[state]});` : dualCommand(gates, state);
   if (!config.duel || config.start?.yaw !== 180) return null;
   const { side, stage, holdMs = 1000 } = config.duel;
   const team = config.objects.filter((o) => o.team === side);

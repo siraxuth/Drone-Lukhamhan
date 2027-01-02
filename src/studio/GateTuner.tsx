@@ -18,6 +18,7 @@ export function GateTuner({
   draft,
   setDraft,
   preview,
+  switching,
   saved = defaultGates,
   curves,
   live,
@@ -27,6 +28,7 @@ export function GateTuner({
   draft: GatePair;
   setDraft: (pair: GatePair) => void;
   preview: (side: keyof GatePair, value: number) => void;
+  switching?: boolean;
   saved?: GatePair;
   curves: Record<number, ServoCurve> | null;
   live: boolean;
@@ -35,6 +37,7 @@ export function GateTuner({
 }) {
   const t = useStudioLocale();
 
+  const [linked, setLinked] = useState(false);
   const [selected, setSelected] = useState('');
   const valid =
     validGates(draft) &&
@@ -44,7 +47,7 @@ export function GateTuner({
         b = pulseAt(g.closed, curves[g.port]);
       return a !== b && Math.min(a, b) >= 300 && Math.max(a, b) <= 3000;
     });
-  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+  const changed = switching || JSON.stringify(draft) !== JSON.stringify(saved);
   return (
     <details open className="squircle-2xl border border-line bg-canvas p-3">
       <summary className="cursor-pointer text-sm font-semibold">
@@ -57,11 +60,27 @@ export function GateTuner({
             'Remove propellers and balls before testing. Test one port at a time over USB and check the mechanism.',
           )}
         </p>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={linked}
+            onChange={(e) => {
+              setLinked(e.target.checked);
+              if (e.target.checked) setDraft({ ...draft, right: { ...draft.left, port: draft.right.port } });
+            }}
+          />
+          ใช้มุมเปิดและปิดเดียวกันทั้งสองพอร์ต
+        </label>
         {(['left', 'right'] as const).map((side) => {
           const gate = draft[side];
           const label = side === 'left' ? t('ซ้าย', 'Left') : t('ขวา', 'Right');
           const update = (patch: Partial<typeof gate>) => {
-            setDraft({ ...draft, [side]: { ...gate, ...patch } });
+            const next = { ...draft, [side]: { ...gate, ...patch } };
+            if (linked && patch.port === undefined) {
+              const other = side === 'left' ? 'right' : 'left';
+              next[other] = { ...next[other], ...patch };
+            }
+            setDraft(next);
             preview(side, patch.open !== undefined ? 1 : 0);
             setSelected('');
           };

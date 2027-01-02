@@ -241,7 +241,7 @@ test('hard mode repeats every Studio route within 5 cm of the first flight', () 
 });
 
 import { restingLaunch } from '../src/flight/placement';
-import { chuteClear } from '../src/flight/servo-gates';
+import { fanLayout, defaultFan } from '../src/flight/servo-gates';
 
 test('blue KEY 2 resumes at KEY 1 checkpoint touchdown with the exact heading', () => {
   const config = buildScenarioConfig(courses.find((m) => m.slug === 'duel-8-blue')!.config);
@@ -268,7 +268,7 @@ test('blue KEY 2 resumes at KEY 1 checkpoint touchdown with the exact heading', 
 
 test('one horizontal arm switches outlets and full delivery works on a single port', () => {
   assert.deepEqual(
-    [0, 55, 90, 125, 180].map((a) => [-13, 13].map((x) => chuteClear(x, a))),
+    [0, 55, 90, 125, 180].map((a) => fanLayout(a, { ...defaultFan, capacity: 10 }).tubes.map((t) => t.clear)),
     [
       [true, true],
       [false, true],
@@ -286,4 +286,32 @@ test('one horizontal arm switches outlets and full delivery works on a single po
     1,
   );
   assert.equal(result.score, 100);
+});
+
+test('one port drives 2, 4 or 6 outlets with independent calibration', () => {
+  for (const capacity of [10, 20, 30] as const) {
+    const fan = { ...defaultFan, capacity, linked: false, left: 134, right: 57, closed: 93, open: 12 };
+    assert.deepEqual(readServoTuneSettings({ fan, singleGate: 'PORT6' }).fan, fan);
+    for (const angle of [fan.closed, fan.left, fan.right, fan.open]) {
+      const { tubes } = fanLayout(angle, fan);
+      assert.equal(tubes.length, capacity / 5);
+      for (const tube of tubes)
+        assert.equal(tube.clear, angle === fan.open || angle === (tube.x < 0 ? fan.left : fan.right));
+      assert.ok(Math.abs(Math.hypot(tubes[1].x - tubes[0].x, tubes[1].z - tubes[0].z) - 26) < 0.001);
+    }
+    const source = duelSketch(red.config, undefined, 6, fan)!;
+    assert.ok(source.includes('servoAngle(PORT6, 12)') && source.includes('servoAngle(PORT6, 93)'));
+    const result = simulate(
+      simulatorSource(parseProgram(source), 120, 30),
+      { ...cfg, singleGate: 6, fan, servoMoveMs: 2600 },
+      0,
+      1,
+    );
+    if (capacity !== 10) assert.equal(result.score, 100);
+    const drops = result.events.filter((e) => e.kind === 'drop');
+    assert.equal(
+      drops.reduce((sum, e) => sum + (e.n ?? 0), 0),
+      Math.min(capacity, 20) * 4,
+    );
+  }
 });
