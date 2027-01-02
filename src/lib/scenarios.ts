@@ -1,5 +1,6 @@
 import { duelMax, laneCount, type Duel } from '../field/duel';
 import { z } from 'zod';
+import { fitsMissionAction, missionRulesSchema, type MissionRules } from './mission-rules';
 import type { EventId } from '@/rules/types';
 
 /**
@@ -32,6 +33,7 @@ export type StartPoint = { x: number; y: number; yaw: number };
 export type BaseSpec = { mode: 'start' | 'custom' | 'none'; x?: number; y?: number };
 export type ScenarioConfig = {
   duel?: Duel;
+  missionRules?: MissionRules;
   takeoffHoop?: boolean;
   pattern: ScenarioPattern;
   event: EventId;
@@ -74,6 +76,7 @@ const objectSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('target'), cz: num(30, 250).optional(), r: num(10, 100).optional() }),
 ]);
 const configSchema = z.object({
+  missionRules: missionRulesSchema.optional(),
   duel: z.object({side:z.enum(['red','blue']),stage:num(1,8).int(),seconds:num(30,300).int().optional(),holdMs:num(200,5000).int().optional(),radius:num(10,60).optional(),ceiling:num(80,300).optional(),gatePoints:num(0,20).optional(),landingPoints:num(0,50).optional()}).optional(),
   takeoffHoop: z.boolean().optional(),
   pattern: z.enum(['standard', 'grid5', 'blank']),
@@ -100,7 +103,29 @@ export function parseConfigStrict(raw: unknown): { ok: true; config: ScenarioCon
   let v = raw;
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return { ok: false, error: 'อ่านข้อมูลสนามไม่ได้ ลองบันทึกอีกครั้ง' }; } }
   const r = configSchema.safeParse(v);
-  if (r.success) return { ok: true, config: r.data as ScenarioConfig };
+  if (r.success) {
+    const config = r.data as ScenarioConfig;
+    const rules = config.missionRules;
+    if (rules) {
+      if (config.duel || config.pattern === 'standard') return { ok: false, error: 'ภารกิจกำหนดเองต้องใช้สนามที่จัดวางได้' };
+      const ids = new Set(config.objects.map(object => object.id));
+      if (ids.size !== config.objects.length) return { ok: false, error: 'ชื่อวัตถุในสนามต้องไม่ซ้ำกัน' };
+      const keys = new Set<number>();
+      let previous: number | undefined;
+      for (const [index, step] of rules.steps.entries()) {
+        const object = config.objects.find(item => item.id === step.objectId);
+        if (!object || !fitsMissionAction(object, step.action)) return { ok: false, error: `K${step.key} · ตรวจวัตถุ “${step.objectId}” ในลำดับภารกิจ` };
+        if (previous !== step.key && keys.has(step.key)) return { ok: false, error: `จัดขั้นของ K${step.key} ให้อยู่ติดกัน` };
+        if (step.action === 'reload' && rules.steps[index + 1]?.key === step.key) {
+          return { ok: false, error: `K${step.key} · ให้ขั้นเติมบอลอยู่ท้ายปุ่ม แล้วใช้ปุ่มใหม่เพื่อบินต่อ` };
+        }
+        keys.add(step.key);
+        previous = step.key;
+      }
+      if (!rules.steps.some(step => step.weight > 0 && step.action !== 'reload')) return { ok: false, error: 'กำหนดน้ำหนักคะแนนให้มีอย่างน้อยหนึ่งขั้น' };
+    }
+    return { ok: true, config };
+  }
   const issue = r.error.issues[0];
   if (!issue) return { ok: false, error: 'ตรวจรายละเอียดในสนามอีกครั้ง' };
   const path = issue.path.map(String);
@@ -133,6 +158,7 @@ export const cellName = (x: number, y: number) => `${'ABCDE'[Math.round(x) + 2] 
 
 /** คะแนนเต็มโดยประมาณของโจทย์ฝึกบนสนามอิสระ (ใช้โชว์ "x / เต็ม") */
 export function maxScore(c: ScenarioConfig): number | null {
+  if (c.missionRules) return 100;
   if (c.duel) {
     const {stage,gatePoints=5,landingPoints=10}=c.duel;
     return duelMax[stage-1]+(gatePoints-5)*(1+laneCount[stage-1])+(stage===8?landingPoints-10:0);

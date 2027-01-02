@@ -24,6 +24,7 @@ import { type SceneObject, type ScenarioConfig, baseAt, startOf } from '@/lib/sc
 import { readMission, surfaces, surfaceMat, templates, type StudentMission } from './mission-files';
 import { kitPayload } from '@/flight/practice-kit';
 import { items, newItem, missingEquipment, place, moveObject, type Kind, type Point } from './mission-design';
+import { CustomMissionEditor } from './CustomMissionEditor';
 import { MissionInspector } from './MissionInspector';
 import { PracticeEquipment } from './PracticeEquipment';
 
@@ -33,6 +34,7 @@ const tabs = [
   ['แบบฝึก', Layers],
   ['พื้นสนาม', MapIcon],
   ['ปรับแต่ง', SlidersHorizontal],
+  ['ลำดับและคะแนน', Layers],
 ] as const;
 const modes = [
   ['mission', 'ปล่อยบอล'],
@@ -271,6 +273,10 @@ function Editor({
     'group overflow-hidden squircle-xl border border-line bg-surface text-left text-xs hover:border-primary focus-visible:ring-2 ring-primary aria-pressed:border-primary aria-pressed:ring-1 disabled:opacity-40';
   const library = (
     <>
+      {tab === 4 && <>
+        <CustomMissionEditor config={cfg} change={change} />
+        <Button variant="ghost" onClick={() => load({ ...draft, surface: 'plain', config: { event: 'mission', pattern: 'blank', objects: [] } })}>เริ่มสนามว่าง</Button>
+      </>}
       {(tab === 0 || tab === 3) && (
         <>
           <p className="text-xs text-muted-foreground">
@@ -367,7 +373,7 @@ function Editor({
                   surface: 'plain',
                   config: {
                     ...cfg,
-                    event, duel:undefined,
+                    event, duel:undefined, missionRules:undefined,
                     pattern: 'standard',
                     objects: cfg.objects.filter((o) => o.type === 'hoop' || o.type === 'waypoint'),
                   },
@@ -541,8 +547,8 @@ function Editor({
         </section>
         {!preview && (
           <>
-            <aside className="flex h-[40dvh] min-h-0 flex-col border-line max-lg:border-t lg:order-first lg:h-full lg:w-65 lg:border-r">
-              <div className="flex gap-1 border-b border-line p-2">
+            <aside className={`flex h-[40dvh] min-h-0 flex-col border-line max-lg:border-t lg:order-first lg:h-full lg:border-r ${tab === 4 ? "lg:w-84" : "lg:w-65"}`}>
+              <div className="flex flex-wrap gap-1 border-b border-line p-2">
                 {tabs.map(([name, Icon], i) => (
                   <Button
                     key={name}

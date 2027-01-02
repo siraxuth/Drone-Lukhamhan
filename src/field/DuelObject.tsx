@@ -49,6 +49,53 @@ function BasketNet({ radius, rimHeight, color }: { radius: number; rimHeight: nu
   </group>;
 }
 
+function basketFace(source: THREE.Texture, center: { x: number; y: number }, width: number, color: string, lane?: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+  const image = source.image as HTMLImageElement;
+  const size = image.width * width / rcsa2027.field;
+  // Keep the original emblem at the centre and redraw the track at full resolution.
+  ctx.drawImage(image, image.width * (0.5 + center.x / rcsa2027.field) - size / 2,
+    image.height * (0.5 - center.y / rcsa2027.field) - size / 2, size, size, 0, 0, 1024, 1024);
+  ctx.translate(512, 512);
+  ctx.beginPath();
+  ctx.arc(0, 0, 504, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.strokeStyle = '#101822';
+  ctx.lineWidth = 120;
+  ctx.beginPath();
+  ctx.arc(0, 0, 450, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  for (const [radius, thickness] of [[490, 8], [445, 4], [403, 3]]) {
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 6;
+  for (let tick = 0; tick < 24; tick++) {
+    const angle = tick * Math.PI / 12;
+    const inner = tick % 6 === 0 ? 410 : 458;
+    ctx.beginPath();
+    ctx.moveTo(inner * Math.cos(angle), inner * Math.sin(angle));
+    ctx.lineTo(480 * Math.cos(angle), 480 * Math.sin(angle));
+    ctx.stroke();
+  }
+  ctx.font = 'bold 62px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#101822';
+  ctx.fillRect(-119, 317, 238, 70);
+  ctx.fillStyle = '#f5f7fa';
+  ctx.fillText(lane === undefined ? 'BONUS' : String(lane), 0, 354);
+  const face = new THREE.CanvasTexture(canvas);
+  face.colorSpace = THREE.SRGBColorSpace;
+  face.anisotropy = 8;
+  return face;
+}
+
 function Deck({ o, register, printed, measured }: Props) {
   const source = useTexture(measured ? rcsa2027Mat.url : duelMat.url);
   const map = useMemo(() => {
@@ -87,7 +134,6 @@ function Deck({ o, register, printed, measured }: Props) {
       face.anisotropy = 8;
       return face;
     }
-    const tex = source.clone();
     const original =
       (measured ? measuredArtwork : duelCourses[0].config.objects).find(
         (v) =>
@@ -96,11 +142,14 @@ function Deck({ o, register, printed, measured }: Props) {
           v.lane === o.lane &&
           (v.type !== 'pad' || (o.type === 'pad' && v.role === o.role)),
       ) ?? o;
+    if (measured && o.type === 'platform') {
+      const radius = original.type === 'platform' ? original.r ?? rcsa2027.targetRadius : rcsa2027.targetRadius;
+      return basketFace(source, original, radius * 2, teamColors[o.team!], o.lane);
+    }
+    const tex = source.clone();
     tex.colorSpace = THREE.SRGBColorSpace;
-    if (measured && (o.type === 'pad' || o.type === 'platform')) {
-      const width = original.type === 'platform'
-        ? 2 * (original.r ?? rcsa2027.targetRadius)
-        : original.type === 'pad' ? (original.size ?? rcsa2027.padSize) : rcsa2027.padSize;
+    if (measured && o.type === 'pad') {
+      const width = original.type === 'pad' ? original.size ?? rcsa2027.padSize : rcsa2027.padSize;
       const repeat = width / rcsa2027.field;
       tex.repeat.set(repeat, repeat);
       tex.offset.set(0.5 + original.x / rcsa2027.field - repeat / 2, 0.5 + original.y / rcsa2027.field - repeat / 2);
@@ -118,7 +167,7 @@ function Deck({ o, register, printed, measured }: Props) {
     height = (o.height ?? 15) / 100;
   const round = o.type === 'platform',
     size = round ? (o.r ?? 0.425) * 2 : (o.size ?? 0.85);
-  if (round && measured) {
+  if (round && (measured || !printed)) {
     const radius = size / 2;
     const wall = 0.02;
     return (
@@ -126,8 +175,12 @@ function Deck({ o, register, printed, measured }: Props) {
         <mesh position-y={wall / 2}><cylinderGeometry args={[radius, radius, wall, 64]}/><meshStandardMaterial color="#202936" /></mesh>
         <mesh rotation-x={-Math.PI / 2} position-y={wall + 0.001}>
           <circleGeometry args={[radius - wall, 64]} />
-          <meshBasicMaterial map={map} toneMapped={false} />
+          <meshStandardMaterial map={map} roughness={0.82} />
         </mesh>
+        {[0.81, 0.94].map(scale => <mesh key={scale} rotation-x={-Math.PI / 2} position-y={wall + 0.004}>
+          <torusGeometry args={[(radius - wall) * scale, 0.002, 7, 96]} />
+          <meshStandardMaterial color={color} roughness={0.57} />
+        </mesh>)}
         <mesh position-y={height / 2}>
           <cylinderGeometry args={[radius, radius, height, 64, 1, true]}/>
           <meshStandardMaterial color={color} roughness={0.45} />

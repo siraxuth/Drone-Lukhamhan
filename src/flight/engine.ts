@@ -1,3 +1,4 @@
+import { judgeCustomMission, type MissionProgress } from './custom-mission';
 import { angleForPulse, fanLayout,defaultFan,type FanTune,pulseAt, type GatePair, type ServoCurve } from './servo-gates';
 import { hovering, judgeDuel, opening } from './duel-judge';
 import type { DroneBlueprint } from '@/drone/blueprint';
@@ -89,6 +90,7 @@ export type FlightConfig = {
     duelK1K4?: boolean;
     stage8Rig?: 'dual' | 'i2';
     rcsa2027?: boolean;
+    missionRules?: import('@/lib/mission-rules').MissionRules;
     practiceI2?: boolean;
     bareAirframe?: boolean;
     manualBallReload?: boolean;
@@ -151,6 +153,8 @@ export type SimEvent = {
     id?: string;
     points?: number;
     creditedBalls?: number;
+    missionProgress?: MissionProgress;
+    duelMilestone?: 'returned' | 'landed';
     /** จำนวนบอลที่ปล่อย/บรรจุ (ใช้ซิงก์เสียงและภาพ) */ n?: number;
     /** ระยะเวลาของเหตุการณ์ (มิลลิวินาที) */ dur?: number;
     /** จำนวนบอลที่ปล่อยจากแต่ละชุด */ from?: { L: number; R: number };
@@ -232,6 +236,7 @@ function evalExtras(frames: Frame[], cfg: FlightConfig, completed: string[] = []
         else if (hoop) visits.push({ id, kind: 'hoop', t: 0, points: hoop.points });
     }
     const done = new Set<string>(completed);
+    const inside = new Set<string>();
 
     for (let i = 1; i < frames.length; i++) {
         const a = frames[i - 1], b = frames[i];
@@ -242,8 +247,10 @@ function evalExtras(frames: Frame[], cfg: FlightConfig, completed: string[] = []
             const u = s / steps;
             const px = a.x + (b.x - a.x) * u, py = a.y + (b.y - a.y) * u, pz = a.z + (b.z - a.z) * u, pt = a.t + (b.t - a.t) * u;
             for (const w of wps) {
-                if (done.has(w.id)) continue;
-                if (insideFootprint(w, px, py) && pz >= w.zMin && pz <= w.zMax) {
+                const inZone = insideFootprint(w, px, py) && pz >= w.zMin && pz <= w.zMax;
+                if (!inZone) { inside.delete(w.id); continue; }
+                if (cfg.missionRules ? !inside.has(w.id) : !done.has(w.id)) {
+                    inside.add(w.id);
                     done.add(w.id);
                     visits.push({ id: w.id, kind: "waypoint", t: pt, points: w.points });
                 }
@@ -251,10 +258,10 @@ function evalExtras(frames: Frame[], cfg: FlightConfig, completed: string[] = []
         }
         // ห่วง: เส้นทางช่วงนี้ตัดระนาบของห่วงภายในช่องหรือไม่
         for (const h of hoops) {
-            if (done.has(h.id)) continue;
+            if (!cfg.missionRules && done.has(h.id)) continue;
             const nx = Math.sin(rad(h.yaw)), ny = -Math.cos(rad(h.yaw)); // ทิศตั้งฉากระนาบ (พิกัดเอนจิน y ลง)
             const s0 = (a.x - h.x) * nx + (a.y - h.y) * ny, s1 = (b.x - h.x) * nx + (b.y - h.y) * ny;
-            if (s0 === s1 || s0 * s1 > 0) continue;
+            if (s0 === s1 || (cfg.missionRules ? (s0 < 0) === (s1 < 0) : s0 * s1 > 0)) continue;
             const u = s0 / (s0 - s1);
             const qx = a.x + (b.x - a.x) * u, qy = a.y + (b.y - a.y) * u, qz = a.z + (b.z - a.z) * u;
             const lateral = (qx - h.x) * ny * -1 + (qy - h.y) * nx; // ระยะเยื้องข้างตามแนวระนาบ
@@ -309,12 +316,12 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const runPhase = (seed >>> 0) * 2.399963229728653;
     const conditions = conditionsFor(hard ? 99 : cfg.duel && difficulty === 'easy' ? 0 : seed);
     if (hard) seed = conditions.seed;
-    const limit=cfg.duel?(cfg.duel.seconds??180)*1000:TIME_LIMIT_MS;
+    const limit=cfg.missionRules ? cfg.missionRules.seconds * 1000 : cfg.duel?(cfg.duel.seconds??180)*1000:TIME_LIMIT_MS;
     let timeLimit = Math.min(limit, Math.max(0, environment?.timeLimitMs ?? limit));
-    const timeoutMessage=cfg.duel?'หมดเวลา '+limit/1000+' วินาที โดรนหยุดทำงาน':'หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน';
+    const timeoutMessage=(cfg.duel || cfg.missionRules)?'หมดเวลา '+limit/1000+' วินาที โดรนหยุดทำงาน':'หมดเวลา 2 นาที 30 วินาที โดรนหยุดทำงาน';
     const radio = !!environment?.radio;
     // Sample the entire route so a long move across a station also refills the bays.
-    const stations = cfg.platforms.filter(p => !cfg.stage8Rig && p.reload && (!cfg.duel||p.team===cfg.duel.side));
+    const stations = cfg.platforms.filter(p => !cfg.missionRules && !cfg.stage8Rig && p.reload && (!cfg.duel||p.team===cfg.duel.side));
     const dynamic = !!cfg.duel || stations.length > 0 || radio || difficulty === 'hard' || !!cfg.motionModel?.responseMs || !!environment?.actions?.some(action => action.type !== 'walk');
     const actions = [...(environment?.actions ?? [])].sort((a, b) => a.t - b.t);
     let actionIndex = 0;
@@ -352,7 +359,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
     const hoopCenter = padC ?? cfg.start;
     const onPadAt = (px: number, py: number) => padC !== null && Math.abs(px - padC.x) <= cfg.pad.half && Math.abs(py - padC.y) <= cfg.pad.half;
     const platformAt = (px: number, py: number) => cfg.platforms.find(p => insideFootprint(p, px, py));
-    const twinRig = cfg.practiceI2 ? "i2" : cfg.stage8Rig;
+    const twinRig = cfg.missionRules ? 'dual' : cfg.practiceI2 ? 'i2' : cfg.stage8Rig;
     const lowerExtent = twinRig || cfg.bareAirframe ? RCSA_LEGS_CM : LEG_CM;
     const floorAt = (px: number, py: number) => {
         const platform = platformAt(px, py);
@@ -1410,7 +1417,7 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
                     ev({kind:'error',line:c.line,text:'เซอร์โวคู่ต้องใช้พอร์ตต่างกัน'});
                     break;
                 }
-                if(cfg.duel || twinRig){
+                if(cfg.duel || twinRig || cfg.missionRules){
                     if (cfg.servoMoveMs && !travel(0,0,0,0,cfg.servoMoveMs,c.line)) break;
                     const labels:string[] = [];
                     const pairedRelease = !!(cfg.stage8Rig && cfg.rcsa2027 && mappedGates &&
@@ -1620,8 +1627,13 @@ export function simulate(code: string, cfg: FlightConfig, seed = 0, selectedKey?
 
     if(cfg.duel && (timedOut||crashed)) stopTime=t;
     const extra = cfg.duel ? judgeDuel(cfg, frames, events, environment?.completed) : evalExtras(frames, cfg, environment?.completed?.visits);
-    if(cfg.duel) breakdown.length=0;
-    breakdown.push(...extra.breakdown);
+    if (cfg.missionRules) {
+        breakdown.length = 0;
+        breakdown.push(...judgeCustomMission(cfg, events, extra.visits, frames, environment?.completed?.mission));
+    } else {
+        if (cfg.duel) breakdown.length = 0;
+        breakdown.push(...extra.breakdown);
+    }
     const rawScore = breakdown.reduce((s, b) => s + b.points, 0);
     const score=cfg.duel?Math.max(0,rawScore):rawScore;
 

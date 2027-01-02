@@ -2,8 +2,8 @@ import { LIGHTS_OFF, type FlightEnvironment } from '../src/flight/environment';
 import { twinPayload, loadStage8, blueStage8Practice, blueStage8Sketch } from '../src/studio/blue-stage8';
 import { blueStage8I2Sketch, blueStage8K3DualSketch } from '../src/studio/blue-stage8-i2';
 import { rcsa2027Course, rcsa2027Mat } from '../src/field/rcsa-2027';
-import { rcsa2027Sketch } from '../src/studio/rcsa-2027-code';
-import { bankDuelFlight, stage8PracticeScore } from '../src/flight/duel-judge';
+import { rcsa2027Sketch, readRcsaRouteTuning } from '../src/studio/rcsa-2027-code';
+import { bankDuelFlight, duelRawScore, stage8PracticeScore } from '../src/flight/duel-judge';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expandedMissions } from '../src/lib/mission-expansion';
@@ -444,7 +444,10 @@ for (const rig of ['dual', 'i2'] as const) {
       assert.ok(result.ok, result.events.find(event => event.kind === 'error')?.text ?? `K${key} failed`);
       launch = restingLaunch(result, () => 0.259);
       assert.ok(launch);
+      const livePoints = duelRawScore(result, result.duration, completed.duelScore ?? 0);
+      assert.equal(livePoints, result.breakdown.reduce((sum, row) => sum + row.points, 0));
       completed = bankDuelFlight(completed, result);
+      assert.equal(completed.duelScore, livePoints);
       payload = result.payloadRemaining;
       elapsed += result.duration - result.events.find(event => event.kind === 'takeoff')!.t;
       const crossesBackward = (ring: typeof ring1) => result.frames.some((frame, i) =>
@@ -473,6 +476,38 @@ for (const rig of ['dual', 'i2'] as const) {
     }
   });
 }
+
+test('stage 8 does not grant final landing points for returning empty', () => {
+  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+  const flight = blueStage8Practice(buildScenarioConfig(mission.config));
+  const result = simulate('drone.calibrateAndDelay(3000); drone.takeOff(); drone.wait(3000); drone.autoLand();', flight, 0);
+  assert.equal(result.landedOnPad, true);
+  assert.equal(result.events.find(event => event.kind === 'land')?.points, 0);
+  assert.equal(result.score, 0);
+});
+
+test('recovering in mid-flight banks only points and credited balls through the recovery time', () => {
+  const prior = { visits: [], balls: [], balloons: [], platforms: [], boards: [], duelScore: -5 };
+  const result = simulate('', cfg, 0);
+  result.events = [
+    { t: 100, kind: 'drop', text: '', ok: true, id: 'เป้า 1', n: 15, creditedBalls: 10, points: 7.5 },
+    { t: 200, kind: 'warn', text: '', points: -5 },
+    { t: 300, kind: 'drop', text: '', ok: true, id: 'เป้า 2', creditedBalls: 10, points: 7.5 },
+  ];
+  const recovered = bankDuelFlight(prior, result, 250);
+  assert.equal(recovered.duelScore, -2.5);
+  assert.deepEqual(recovered.balls, [{ id: 'เป้า 1', count: 10 }]);
+});
+
+test('RCSA route preview uses edited timings and rejects invalid stored values', () => {
+  const mission = templates.find(item => item.slug === 'local-template-duel-8-blue')!;
+  const flight = blueStage8Practice(buildScenarioConfig(mission.config));
+  const tuning = readRcsaRouteTuning({ releaseWaitMs: 1950, settleMs: 600, ringBufferCm: -1 });
+  assert.deepEqual(tuning, { settleMs: 600, releaseWaitMs: 1950 });
+  const code = rcsa2027Sketch(flight, tuning);
+  assert.equal(code.match(/drone.wait\(1950\);/g)?.length, 4);
+  assert.ok(code.includes('drone.wait(600);'));
+});
 
 test('Stage 8 loads at the Reload pad without needing any hoop visits', () => {
   const reload = { id: 'Blue Reload', x: 400, y: 600, r: 35, gates: 'any', reload: true, square: true, team: 'blue' } as const;

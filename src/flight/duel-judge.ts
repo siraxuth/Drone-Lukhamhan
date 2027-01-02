@@ -43,17 +43,18 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     high = false;
   const note = (t: number, text: string, points = 0, id?: string) => {
     events.push({ t, kind: points > 0 ? 'info' : 'warn', text, points, id });
-    if (points) breakdown.push({ label: text, points });
+    if (points !== 0) breakdown.push({ label: text, points });
   };
   const drops = events.filter((e) => e.kind === 'drop').sort((a, b) => a.t - b.t);
   const teamTargets = cfg.platforms.filter(p => p.team === side && p.lane);
   const priorBalls = teamTargets.reduce((sum, p) => sum + (counts.get(p.id) ?? 0), 0);
   const priorBonus = cfg.platforms.filter(p => p.team === 'green').reduce((sum, p) => sum + (counts.get(p.id) ?? 0), 0);
   const teamQuota = cfg.duelK1K4 ? teamTargets.length * perTarget : 60;
-  let next = 0,
-    balls = priorBalls,
-    bonus = priorBonus,
-    returned = false;
+  let next = 0;
+  let balls = priorBalls;
+  let bonus = priorBonus;
+  let returned = prior?.duelReturned ?? false;
+  let deliveriesCompleteAt = balls >= teamQuota && bonus >= perTarget ? 0 : Infinity;
   if (prior?.duelScore) breakdown.push({ label: 'คะแนนจากเที่ยวก่อน', points: prior.duelScore });
   function deliver(e: SimEvent) {
     const p = cfg.platforms.find((p) => p.id === e.id);
@@ -85,6 +86,9 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
     counts.set(p.id, before + n);
     if (green) bonus += n;
     else balls += n;
+    if (balls >= teamQuota && bonus >= perTarget && !Number.isFinite(deliveriesCompleteAt)) {
+      deliveriesCompleteAt = e.t;
+    }
     e.points = n * (green ? 1 : 0.75);
     if (cfg.duelK1K4) e.creditedBalls = n;
     e.text = p.id + ' · ' + (before + n) + '/' + perTarget + ' ลูก';
@@ -109,7 +113,10 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
       const lat = (a.x + (b.x - a.x) * u - h.x) * Math.cos(theta) + (a.y + (b.y - a.y) * u - h.y) * Math.sin(theta);
       if (opening(h, lat, a.z + (b.z - a.z) * u, cfg.rcsa2027) < 14) continue;
       const t = a.t + (b.t - a.t) * u;
-      if (start >= 0 && h.shape === 'circle' && balls >= teamQuota) returned = true;
+      if (start >= 0 && h.shape === 'circle' && balls >= teamQuota && !returned) {
+        returned = true;
+        if (cfg.duelK1K4) events.push({ t, kind: 'info', text: 'ลอดห่วงขากลับ', duelMilestone: 'returned' });
+      }
       if (start >= 0 && !(cfg.rcsa2027 && cfg.stage8Rig)) {
         if (h.shape === 'circle' && !returned && !unlocked.has(h.lane!)) note(t, 'ย้อนทาง · ลอดไปทาง Reload เพื่อเปิดเป้า');
         continue;
@@ -144,10 +151,18 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
   while (next < drops.length) deliver(drops[next++]);
   if (balls > priorBalls) breakdown.push({ label: 'ส่งบอลประจำทีม ' + (balls - priorBalls) + ' ลูก', points: (balls - priorBalls) * 0.75 });
   if (bonus > priorBonus) breakdown.push({ label: 'โบนัสเขียว ' + (bonus - priorBonus) + ' ลูก', points: bonus - priorBonus });
+  let landingCredited = prior?.duelLanded ?? false;
   for (const e of events) {
     if (e.kind === 'land' && e.id === 'pad') {
-      e.points = stage === 8 ? landingPoints : 0;
-      e.text = 'ลงจอดบน RCSA สำเร็จ';
+      const eligible = stage === 8 && !landingCredited && (!cfg.stage8Rig || e.t >= deliveriesCompleteAt);
+      e.points = eligible ? landingPoints : 0;
+      e.text = cfg.stage8Rig && !eligible && !landingCredited
+        ? 'จอดบน RCSA · ส่งบอลให้ครบก่อนลงจบภารกิจ'
+        : 'ลงจอดบน RCSA สำเร็จ';
+      if (eligible) {
+        landingCredited = true;
+        e.duelMilestone = 'landed';
+      }
       if (e.points) breakdown.push({ label: e.text, points: e.points });
     }
     if (e.kind === 'error' && e.id?.startsWith('โครงห่วง')) {
@@ -159,16 +174,29 @@ export function judgeDuel(cfg: FlightConfig, frames: Frame[], events: SimEvent[]
 }
 
 
-export function bankDuelFlight(prior: NonNullable<FlightEnvironment['completed']>, result: Result) {
+/** Sum only events that have happened. Keep deductions until the whole mission is scored. */
+export function duelRawScore(result: Pick<Result, 'events'> | null, through: number, carried: number) {
+  return carried + (result?.events.reduce((sum, event) => sum + (event.t <= through ? event.points ?? 0 : 0), 0) ?? 0);
+}
+
+export function bankDuelFlight(prior: NonNullable<FlightEnvironment['completed']>, result: Result, through = Infinity) {
   const balls = new Map(prior.balls.map(({ id, count }) => [id, count]));
+  let duelReturned = prior.duelReturned;
+  let duelLanded = prior.duelLanded;
   for (const event of result.events) {
-    if (event.kind === 'drop' && event.ok && event.id && event.creditedBalls)
+    if (event.t > through) continue;
+    if (event.kind === 'drop' && event.ok && event.id && event.creditedBalls) {
       balls.set(event.id, (balls.get(event.id) ?? 0) + event.creditedBalls);
+    }
+    if (event.duelMilestone === 'returned') duelReturned = true;
+    if (event.duelMilestone === 'landed') duelLanded = true;
   }
   return {
     ...prior,
     balls: Array.from(balls, ([id, count]) => ({ id, count })),
-    visits: [...new Set([...prior.visits, ...result.visits.map(({ id }) => id)])],
-    duelScore: result.score,
+    visits: [...new Set([...prior.visits, ...result.visits.filter(visit => visit.t <= through).map(({ id }) => id)])],
+    duelScore: duelRawScore(result, through, prior.duelScore ?? 0),
+    duelReturned,
+    duelLanded,
   };
 }

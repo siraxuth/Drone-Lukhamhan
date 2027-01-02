@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { PAD_ROLES, padLabels, baseAt, startOf, type ScenarioConfig, type SceneObject } from '@/lib/scenarios';
 import { Copy, Move, Trash2 } from 'lucide-react';
@@ -124,7 +125,21 @@ export function MissionInspector({
                 className="w-16 squircle-lg"
                 src={o.type === 'pad' ? '/field/pad.svg' : '/field/item' + items.findIndex(([t]) => t === o.type) + '.webp'}
               />
-              <strong className="break-all">{o.id}</strong>
+              <label className="grid min-w-0 flex-1 gap-1 text-sm">
+                ชื่อวัตถุ
+                <Input key={o.id} defaultValue={o.id} maxLength={40} onBlur={event => {
+                  const name = event.target.value.trim();
+                  if (!name || cfg.objects.some(item => item !== o && item.id === name)) {
+                    event.target.value = o.id;
+                    return;
+                  }
+                  if (o.id === name) return;
+                  change({ ...cfg, objects: cfg.objects.map(item => item === o ? { ...o, id: name } : item),
+                    missionRules: cfg.missionRules && { ...cfg.missionRules, steps: cfg.missionRules.steps.map(step =>
+                      step.objectId === o.id ? { ...step, objectId: name } : step) } });
+                  choose(name);
+                }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
+              </label>
             </div>
           )}
           <div className="flex gap-1">
@@ -179,7 +194,7 @@ export function MissionInspector({
               {!rules && <><label className="flex items-center justify-between gap-2">จุดเติมบอล
                 <Switch checked={!!o.reload} onCheckedChange={reload => patch({ reload })} />
               </label>
-              {o.reload ? <p className="text-xs text-muted-foreground">บินเหนือฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง</p> : adjust('requiredBalls', 'ต้องลงกี่ลูก', o.requiredBalls ?? 20, 1, 40)}</>}
+              {o.reload ? <p className="text-xs text-muted-foreground">{cfg.missionRules ? 'ลงจอดบนแท่นนี้เพื่อกดเติมบอล' : 'บินเหนือฐานไม่เกิน 100 ซม. เพื่อเติมบอลทุกช่องที่ติดตั้ง'}</p> : adjust('requiredBalls', 'ต้องลงกี่ลูก', o.requiredBalls ?? 20, 1, 40)}</>}
               {adjust('height', 'ความสูงฐาน (ซม.)', o.height ?? 20, 5, 150)}
               {!o.team && <StudioSelect aria-label="ลายฐาน" value={o.skin ?? 'orbit'} onChange={e => patch({ skin: e.target.value as typeof o.skin })}>
                 <StudioOption value="orbit">วงแหวน</StudioOption>
@@ -245,6 +260,20 @@ export function MissionInspector({
               value={start.yaw}
               onChange={(yaw) => change({ ...cfg, start: { ...start, yaw } })}
             />
+          )}
+          {cfg.missionRules && o && (o.type === 'pad' || o.type === 'platform' || o.type === 'hoop') && (
+            <label className="grid gap-1 text-sm">
+              สีวัตถุ
+              <NativeSelect value={o.team ?? ''} onChange={event => {
+                const team = event.target.value as 'red' | 'blue' | 'green' | '';
+                change({ ...cfg, objects: cfg.objects.map(item => item.id === o.id ? { ...item, team: team || undefined } : item) });
+              }}>
+                <NativeSelectOption value="">ค่าเริ่มต้น</NativeSelectOption>
+                <NativeSelectOption value="blue">น้ำเงิน</NativeSelectOption>
+                <NativeSelectOption value="red">แดง</NativeSelectOption>
+                <NativeSelectOption value="green">เขียว</NativeSelectOption>
+              </NativeSelect>
+            </label>
           )}
           {coord('x', 'ซ้าย / ขวา (ม.)')}
           {coord('y', 'หลัง / หน้า (ม.)')}

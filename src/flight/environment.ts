@@ -33,7 +33,10 @@ export type FlightEnvironment = {
   launch?: { x: number; y: number; yaw: number }; // engine centimetres
   timeLimitMs?: number;
   completed?: {
+    mission?: import('./custom-mission').MissionProgress;
     duelScore?: number;
+    duelReturned?: boolean;
+    duelLanded?: boolean;
     balls: Array<{ id: string; count: number }>;
     balloons: string[];
     platforms: string[];

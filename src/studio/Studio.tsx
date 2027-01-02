@@ -647,7 +647,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
     landDescendMs: config.LAND_DESCEND_MS,
     motionModel: { takeoffHeightCm: model.takeoffHeight, climbSpeedCmPerSec: model.climbSpeed, descentSpeedCmPerSec: model.descentSpeed, responseMs: model.responseMs },
   }), [config, model, course, student?.surface, flightRules, servoTune.gates, servoTune.singleGate,servoTune.fan, curves]);
-  const canUseK1K4 = course?.slug === 'local-template-duel-8-blue';
+  const canUseK1K4 = student?.config.duel?.stage === 8 && student.config.duel.side === 'blue' && student.surface === 'duel2027';
   const useK1K4 = canUseK1K4 && practiceK1K4;
   const simulatorConfig = useMemo(() => {
     if (useK1K4) {
@@ -655,7 +655,7 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
       if (attachment==='bare') return { ...practice, bareAirframe:true, initialPayload:{L:0,R:0} };
       return practice;
     }
-    if (course?.config.duel) return flightConfig;
+    if (course?.config.duel || course?.config.missionRules) return flightConfig;
     if (useCustomDrone) return { ...flightConfig, blueprint };
     if (attachment==='bare') return { ...flightConfig, bareAirframe:true, singleGate:undefined, initialPayload:{L:0,R:0} };
     if (attachment==='i2' || attachment==='full') return {
@@ -1735,9 +1735,9 @@ function StudioWorkspace({ user, profileId, projectTitle, profileControls, deskt
                 </Button>
                 {!useK1K4 && (attachment==='i2'||attachment==='full') && <Button size="sm" variant="outline" onClick={()=>setAttachment(attachment==='full'?'i2':'full')}>{attachment==='full'?'เอาบอลออก':'ใส่บอล 40 ลูก'}</Button>}
               </div>}
-              {student?.config.duel && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                <p className="min-w-40 flex-1">{useK1K4 ? 'ลงที่ Reload แล้วกด Load เพื่อเติมบอลทั้งสองฝั่ง' : stages[student.config.duel.stage-1][1].replace('180 วินาที',(student.config.duel.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel.holdMs??1000)/1000)+' วินาที')}</p>
-                <DuelCode config={student.config} flight={simulatorConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
+              {(student?.config.duel || student?.config.missionRules) && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <p className="min-w-40 flex-1">{student.config.missionRules ? 'ภารกิจกำหนดเอง · คะแนนเต็ม 100' : useK1K4 ? 'ลงที่ Reload แล้วกด Load เพื่อเติมบอลทั้งสองฝั่ง' : stages[student.config.duel!.stage-1][1].replace('180 วินาที',(student.config.duel?.seconds??180)+' วินาที').replace(/\b1 วินาที/,((student.config.duel?.holdMs??1000)/1000)+' วินาที')}</p>
+                <DuelCode key={courseId} tuningStorageKey={`${storage}:rcsa-route:${courseId}`} config={student.config} flight={simulatorConfig} apply={next=>{edit(next);setMode('cpp');setStudioCodeFile('Main.ino');setArtifact(null);setMobileTab('code');}}/>
                               </div>}
               <Dialog open={fieldSettings} onOpenChange={setFieldSettings}>
                 <DialogContent data-studio-chrome={chrome} className="max-h-[90dvh] overflow-auto sm:max-w-lg">

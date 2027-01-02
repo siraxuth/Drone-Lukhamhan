@@ -1,3 +1,4 @@
+import { missionInventory } from './custom-mission';
 import { FIELD, balloonId } from '@/field/layout';
 import type { EventId } from '@/rules/types';
 import type { FlightConfig } from './engine';
@@ -75,6 +76,12 @@ export function buildScenarioConfig(sc: ScenarioConfig): FlightConfig {
     cfg.boards = sc.objects.flatMap((o) => (o.type === 'target' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), cz: o.cz ?? 140, r: o.r ?? 50 }] : []));
   }
   cfg.hoops = sc.objects.flatMap((o) => (o.type === 'hoop' ? [{ id: o.id, x: sx(o.x), y: sy(o.y), size: (o.size ?? 1) * 100, shape:o.shape, yaw: o.yaw ?? 0, zMin: o.zMin ?? 55, zMax: o.zMax ?? 150, points: o.points ?? 15 }] : []));
+  if (sc.missionRules) {
+    cfg.missionRules = sc.missionRules;
+    cfg.initialPayload = missionInventory(sc.missionRules, sc.missionRules.startLoaded);
+    cfg.padAt = null;
+    cfg.platforms = cfg.platforms.map(pad => ({ ...pad, square: !!pad.padRole }));
+  }
   if (sc.duel) {
     cfg.duel=sc.duel;
     cfg.stopAtFinish=true;
